@@ -1,5 +1,41 @@
 [
   {
+    "version": "3.66.7",
+    "date": "2026-11-28",
+    "title": "Vanillate Activity: lobby real-time (masih tahap uji tim)",
+    "highlights": [
+      "🎮 Vanillate Activity kini punya lobby real-time: pemain di satu sesi langsung saling melihat",
+      "🔄 Activity yang tertutup sendiri di HP bisa dibuka lagi dan kembali ke lobby yang sama",
+      "🧪 Masih tahap uji tim dan bawaan mati, belum tersedia untuk umum"
+    ]
+  },
+  {
+    "version": "3.66.6",
+    "date": "2026-11-28",
+    "title": "Uji Vanillate Activity di HP (mode langkah)",
+    "highlights": [
+      "🛠️ Vanillate Activity (masih tahap uji tim) kini bisa diuji langkah demi langkah untuk menemukan penyebab Activity tertutup sendiri di HP"
+    ]
+  },
+  {
+    "version": "3.66.5",
+    "date": "2026-11-28",
+    "title": "Uji Vanillate Activity di HP",
+    "highlights": [
+      "🛠️ Vanillate Activity (masih tahap uji tim) kini mencatat langkah pemuatan supaya masalah Activity yang tertutup sendiri di HP bisa ditemukan"
+    ]
+  },
+  {
+    "version": "3.66.4",
+    "date": "2026-11-28",
+    "title": "Persiapan Vanillate Activity (main game langsung di dalam Discord)",
+    "highlights": [
+      "🎮 Fondasi Vanillate Activity mulai dibangun: nanti game Game Hub bisa dimainkan dengan tampilan interaktif langsung di dalam Discord",
+      "🛡️ Login Activity aman: data akun diperiksa langsung ke Discord, bukan dari perangkat pemain",
+      "🧪 Masih tahap uji tim, belum tersedia untuk umum"
+    ]
+  },
+  {
     "version": "3.66.3",
     "date": "2026-11-28",
     "title": "Bersihkan tombol peringkat lama",
