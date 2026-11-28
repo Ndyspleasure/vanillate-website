@@ -1,5 +1,33 @@
 [
   {
+    "version": "3.67.1",
+    "date": "2026-11-28",
+    "title": "Tebak Gambar di Vanillate Activity lebih adil",
+    "highlights": [
+      "🛡️ Gambar yang lebih jelas tidak bisa lagi dibuka lebih awal, jadi skor tetap adil",
+      "⏱️ Jawaban yang masuk setelah waktu habis tidak lagi dihitung",
+      "⚡ Soal langsung ditutup bila semua pemain yang masih bermain sudah menjawab benar"
+    ]
+  },
+  {
+    "version": "3.67.0",
+    "date": "2026-11-28",
+    "title": "Vanillate Activity: Tebak Gambar multiplayer (masih tahap uji tim)",
+    "highlights": [
+      "🖼️ Tebak Gambar kini bisa dimainkan bersama langsung di dalam Discord lewat Vanillate Activity: gambar makin jelas, skor real-time, dan podium",
+      "🏆 Kartu hasil otomatis terkirim ke channel saat game selesai",
+      "🧪 Masih tahap uji tim, belum tersedia untuk umum"
+    ]
+  },
+  {
+    "version": "3.66.8",
+    "date": "2026-11-28",
+    "title": "Persiapan pemasangan Vanillate Activity",
+    "highlights": [
+      "🛠️ Panduan pemasangan Vanillate Activity diperbaiki (masih tahap uji tim, belum tersedia untuk umum)"
+    ]
+  },
+  {
     "version": "3.66.7",
     "date": "2026-11-28",
     "title": "Vanillate Activity: lobby real-time (masih tahap uji tim)",
