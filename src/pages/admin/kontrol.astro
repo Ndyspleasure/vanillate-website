@@ -28,6 +28,7 @@ import AdminPageHeader from '@components/AdminPageHeader.astro';
   />
 
   <div class="px-6 lg:px-10 py-8 max-w-3xl space-y-8">
+    <a class="inline-flex min-h-11 items-center rounded-lg border border-ink-900/15 px-3 text-sm dark:border-cream-100/15" href="/admin/activity">Atur akses game Vanillate Activity</a>
     <!-- STATUS + PEMANTAUAN BOT (live dari bot_stats) -->
     <section
       id="status-bot"
@@ -258,7 +259,7 @@ import AdminPageHeader from '@components/AdminPageHeader.astro';
       wadah.innerHTML = stateBlock('error', pesanError(set.error));
       return;
     }
-    const data = set.data ?? [];
+    const data = (set.data ?? []).filter((row) => !['activity_public_games', 'activity_test_guild_ids'].includes(row.key));
     if (data.length === 0) {
       wadah.innerHTML = stateBlock('empty', 'Akun ini belum menerima pengaturan. Periksa akses CMS dan apakah pengaturan bot sudah diisi di proyek yang terhubung.');
       return;
