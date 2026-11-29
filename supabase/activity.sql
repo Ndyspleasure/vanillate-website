@@ -73,3 +73,8 @@ insert into public.bot_settings (key, label, value, kind, category, help, min_va
   ('activity_tahu_enabled', 'Tahu Bulat (Activity)', 'false', 'boolean', 'activity',
    'Bawaan MATI. Menampilkan Tahu Bulat di lobby Activity untuk satu pemain. Mematikan sakelar menutup lapak yang sedang berjalan dengan penjelasan. Progres memerlukan jalur lokal bot yang aktif. Berlaku dalam 1 sampai 2 menit.', null, null, 90)
 on conflict (key) do nothing;
+
+insert into public.bot_settings (key, label, value, kind, category, help, min_value, max_value, sort) values
+  ('activity_guardian_enabled', 'Sambung Kata Solo (Activity)', 'false', 'boolean', 'activity',
+   'Bawaan MATI. Menampilkan Sambung Kata Solo di lobby Activity untuk satu pemain. Mematikan sakelar mengakhiri pertarungan yang sedang berjalan dengan penjelasan. Progres memerlukan jalur lokal bot yang aktif. Berlaku dalam 1 sampai 2 menit.', null, null, 100)
+on conflict (key) do nothing;
