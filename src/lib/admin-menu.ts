@@ -59,6 +59,7 @@ export const adminMenu: MenuNode[] = [
             ["database-ekonomi","Database & ekonomi"]
           ]),
           { key: "kontrol", label: "Konfigurasi Bot", href: "/admin/kontrol", dinamis: true },
+          { key: "activity", label: "Vanillate Activity", href: "/admin/activity" },
           { key: "games", label: "Monitor Game", href: "/admin/games" },
           tabHalaman("kata", "Kamus Sambung Kata", "/admin/kata", [
             ["statistik","Statistik"],
