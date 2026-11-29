@@ -53,3 +53,8 @@ insert into public.bot_settings (key, label, value, kind, category, help, min_va
   ('activity_uno_enabled', 'UNO (Activity)', 'false', 'boolean', 'activity',
    'Bawaan MATI. Menampilkan UNO di lobby Vanillate Activity (2 sampai 15 pemain). Mematikan mengakhiri game UNO yang sedang berjalan di Activity dengan pesan penjelasan. Tidak memengaruhi UNO di Game Hub Discord. Berlaku 1 sampai 2 menit tanpa restart.', null, null, 50)
 on conflict (key) do nothing;
+
+insert into public.bot_settings (key, label, value, kind, category, help, min_value, max_value, sort) values
+  ('activity_werewolf_enabled', 'Werewolf Klasik (Activity)', 'false', 'boolean', 'activity',
+   'Bawaan MATI. Menampilkan Werewolf Klasik di lobby Vanillate Activity (4 sampai 15 pemain, diskusi lewat voice). Mematikan mengakhiri game Werewolf yang sedang berjalan di Activity dengan pesan penjelasan. Tidak memengaruhi Werewolf di Game Hub Discord. Berlaku 1 sampai 2 menit tanpa restart.', null, null, 60)
+on conflict (key) do nothing;
