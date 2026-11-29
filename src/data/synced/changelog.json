@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.68.0",
+    "date": "2026-11-29",
+    "title": "Vanillate Activity makin seru: animasi, reaksi emoji, dan hitung mundur",
+    "highlights": [
+      "🎉 Tebak Gambar di Vanillate Activity kini penuh animasi: skor naik, papan skor bergeser, kartu jawaban dibalik, dan podium juara dengan confetti",
+      "😂 Reaksi emoji 👏 😂 😮 🔥 😭 ❤️ bisa dikirim kapan saja dan melayang di layar semua pemain",
+      "⏱️ Hitung mundur 3, 2, 1 sebelum soal pertama dan waktu berdenyut saat hampir habis",
+      "🔥 Tanda combo benar beruntun dan ⚡ benar pertama di papan skor",
+      "🛠️ Riwayat permainan Activity kini tercatat lengkap, termasuk soal yang dihentikan di tengah"
+    ]
+  },
+  {
     "version": "3.67.1",
     "date": "2026-11-28",
     "title": "Tebak Gambar di Vanillate Activity lebih adil",
