@@ -54,6 +54,11 @@ begin
     raise exception 'GAGAL: sakelar Vanillate Story harus boolean, kategori activity dan bawaan false';
   end if;
   update public.bot_settings set value = 'true' where key = 'activity_story_enabled';
+  if not exists (select 1 from public.bot_settings where key = 'activity_vdungeon_enabled'
+      and value = 'false' and kind = 'boolean' and category = 'activity') then
+    raise exception 'GAGAL: sakelar Vanillate Dungeon Solo harus boolean, kategori activity dan bawaan false';
+  end if;
+  update public.bot_settings set value = 'true' where key = 'activity_vdungeon_enabled';
   update public.bot_settings set value = 'true' where key = 'activity_enabled';
   update public.bot_settings set value = 'true' where key = 'activity_tebakkata_enabled';
 end $$;
@@ -80,7 +85,10 @@ begin
   if (select value from public.bot_settings where key = 'activity_story_enabled') is distinct from 'true' then
     raise exception 'GAGAL: pemasangan ulang menimpa sakelar Vanillate Story';
   end if;
-  if (select count(*) from public.bot_settings where key like 'activity\_%') <> 11 then
+  if (select value from public.bot_settings where key = 'activity_vdungeon_enabled') is distinct from 'true' then
+    raise exception 'GAGAL: pemasangan ulang menimpa sakelar Vanillate Dungeon Solo';
+  end if;
+  if (select count(*) from public.bot_settings where key like 'activity\_%') <> 12 then
     raise exception 'GAGAL: jumlah baris activity_ salah';
   end if;
 end $$;

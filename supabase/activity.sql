@@ -83,3 +83,8 @@ insert into public.bot_settings (key, label, value, kind, category, help, min_va
   ('activity_story_enabled', 'Vanillate Story (Activity)', 'false', 'boolean', 'activity',
    'Bawaan MATI. Menampilkan perjalanan solo dengan progres yang sama seperti di Discord. Progres memerlukan jalur lokal bot yang aktif.', null, null, 110)
 on conflict (key) do nothing;
+
+insert into public.bot_settings (key, label, value, kind, category, help, min_value, max_value, sort) values
+  ('activity_vdungeon_enabled', 'Vanillate Dungeon Solo (Activity)', 'false', 'boolean', 'activity',
+   'Bawaan MATI. Menampilkan eksplorasi solo dengan run yang sama seperti di Discord. Progres memerlukan jalur lokal bot yang aktif.', null, null, 120)
+on conflict (key) do nothing;
