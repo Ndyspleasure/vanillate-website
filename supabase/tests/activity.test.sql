@@ -19,7 +19,14 @@ begin
   if (select value from public.bot_settings where key = 'activity_hub_button') is distinct from 'false' then
     raise exception 'GAGAL: activity_hub_button harus bawaan false';
   end if;
+  if (select value from public.bot_settings where key = 'activity_tebakgambar_enabled') is distinct from 'true' then
+    raise exception 'GAGAL: activity_tebakgambar_enabled harus bawaan true (Tebak Gambar sudah berjalan)';
+  end if;
+  if (select value from public.bot_settings where key = 'activity_tebakkata_enabled') is distinct from 'false' then
+    raise exception 'GAGAL: activity_tebakkata_enabled harus bawaan false';
+  end if;
   update public.bot_settings set value = 'true' where key = 'activity_enabled';
+  update public.bot_settings set value = 'true' where key = 'activity_tebakkata_enabled';
 end $$;
 
 \i supabase/activity.sql
@@ -29,8 +36,11 @@ begin
   if (select value from public.bot_settings where key = 'activity_enabled') <> 'true' then
     raise exception 'GAGAL: pemasangan ulang tidak boleh menimpa nilai';
   end if;
-  if (select count(*) from public.bot_settings where key in ('activity_enabled', 'activity_hub_button')) <> 2 then
-    raise exception 'GAGAL: harus tepat dua baris';
+  if (select value from public.bot_settings where key = 'activity_tebakkata_enabled') <> 'true' then
+    raise exception 'GAGAL: pemasangan ulang tidak boleh menimpa sakelar game';
+  end if;
+  if (select count(*) from public.bot_settings where key like 'activity\_%') <> 4 then
+    raise exception 'GAGAL: harus tepat empat baris activity_';
   end if;
 end $$;
 
@@ -38,7 +48,7 @@ end $$;
 
 do $$
 begin
-  if exists (select 1 from public.bot_settings where key in ('activity_enabled', 'activity_hub_button'))
+  if exists (select 1 from public.bot_settings where key like 'activity\_%')
      or exists (select 1 from public.bot_setting_categories where key = 'activity') then
     raise exception 'GAGAL: rollback harus menghapus baris dan kategori';
   end if;

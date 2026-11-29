@@ -14,6 +14,12 @@
 --    Discord, hanya tim developer yang bisa meluncurkannya, jadi tombol ini baru dinyalakan
 --    saat rilis publik (uji tim memakai App Launcher).
 --
+--  Sakelar per game `activity_<id>_enabled` (sejak Tebak Kata, docs/discord-activity.md §17 repo bot):
+--    lobby Activity hanya menampilkan game yang sakelarnya hidup; game yang dimatikan saat berjalan
+--    diakhiri dengan penjelasan. Daftar dan bawaan di src/activity/games.js repo bot.
+--    `activity_tebakgambar_enabled` bawaan HIDUP (Tebak Gambar sudah berjalan sebelum sakelar ini ada),
+--    game baru bawaan MATI.
+--
 --  Murni ADITIF dan idempoten (`on conflict do nothing`). Tidak ada tabel baru,
 --  tidak ada polling baru, tidak ada query tambahan dari Activity.
 --  Pemulihan: supabase/activity-rollback.sql
@@ -31,4 +37,14 @@ on conflict (key) do nothing;
 insert into public.bot_settings (key, label, value, kind, category, help, min_value, max_value, sort) values
   ('activity_hub_button', 'Tombol di Game Hub', 'false', 'boolean', 'activity',
    'Bawaan MATI. Menampilkan tombol "Main di Vanillate Activity" di Game Hub /game di SEMUA server, hanya bila Vanillate Activity juga hidup. Nyalakan saat Activity sudah dibuka untuk umum, karena sebelum itu hanya tim developer yang bisa meluncurkannya dan pemain lain akan mendapat pesan gagal. Uji tim cukup lewat tombol roket (App Launcher). Berlaku 1 sampai 2 menit tanpa restart.', null, null, 20)
+on conflict (key) do nothing;
+
+insert into public.bot_settings (key, label, value, kind, category, help, min_value, max_value, sort) values
+  ('activity_tebakgambar_enabled', 'Tebak Gambar (Activity)', 'true', 'boolean', 'activity',
+   'Bawaan HIDUP. Menampilkan Tebak Gambar di lobby Vanillate Activity. Mematikan mengakhiri game Tebak Gambar yang sedang berjalan di Activity dengan pesan penjelasan. Tidak memengaruhi Tebak Gambar di Game Hub Discord. Berlaku 1 sampai 2 menit tanpa restart.', null, null, 30)
+on conflict (key) do nothing;
+
+insert into public.bot_settings (key, label, value, kind, category, help, min_value, max_value, sort) values
+  ('activity_tebakkata_enabled', 'Tebak Kata (Activity)', 'false', 'boolean', 'activity',
+   'Bawaan MATI. Menampilkan Tebak Kata di lobby Vanillate Activity. Mematikan mengakhiri game Tebak Kata yang sedang berjalan di Activity dengan pesan penjelasan. Tidak memengaruhi Tebak Kata di Game Hub Discord. Berlaku 1 sampai 2 menit tanpa restart.', null, null, 40)
 on conflict (key) do nothing;
