@@ -68,3 +68,8 @@ insert into public.bot_settings (key, label, value, kind, category, help, min_va
   ('activity_tebaklagu_enabled', 'Tebak Lagu (Activity)', 'false', 'boolean', 'activity',
    'Bawaan MATI. Menampilkan Tebak Lagu di lobby Activity untuk 1 sampai 15 pemain. Mematikan sakelar mengakhiri ronde yang sedang berjalan dengan penjelasan. Berlaku dalam 1 sampai 2 menit.', null, null, 80)
 on conflict (key) do nothing;
+
+insert into public.bot_settings (key, label, value, kind, category, help, min_value, max_value, sort) values
+  ('activity_tahu_enabled', 'Tahu Bulat (Activity)', 'false', 'boolean', 'activity',
+   'Bawaan MATI. Menampilkan Tahu Bulat di lobby Activity untuk satu pemain. Mematikan sakelar menutup lapak yang sedang berjalan dengan penjelasan. Progres memerlukan jalur lokal bot yang aktif. Berlaku dalam 1 sampai 2 menit.', null, null, 90)
+on conflict (key) do nothing;
