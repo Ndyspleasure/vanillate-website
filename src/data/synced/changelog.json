@@ -1,5 +1,73 @@
 [
   {
+    "version": "3.75.0",
+    "date": "2026-11-29",
+    "title": "Game Vanillate Activity tampil bergambar dan beranimasi",
+    "highlights": [
+      "🎨 Setiap kartu game kini memiliki ilustrasi bergerak. Efek mengikuti preferensi gerakan perangkatmu."
+    ]
+  },
+  {
+    "version": "3.74.0",
+    "date": "2026-11-29",
+    "title": "Vanillate Dungeon Solo hadir di Vanillate Activity",
+    "highlights": [
+      "⚔️ Jelajahi dungeon, pilih target dan gunakan skill. Run solo dapat dilanjutkan dari Activity atau Game Hub Discord."
+    ]
+  },
+  {
+    "version": "3.73.0",
+    "date": "2026-11-29",
+    "title": "Vanillate Story hadir di Vanillate Activity",
+    "highlights": [
+      "🌇 Jelajahi kota bergambar, temui tokoh, dan lanjutkan cerita dengan karakter yang sama seperti di Discord."
+    ]
+  },
+  {
+    "version": "3.72.0",
+    "date": "2026-11-29",
+    "title": "Sambung Kata Solo hadir di Vanillate Activity",
+    "highlights": [
+      "🏰 Tebus masuk dengan satu Golden Key dan taklukkan lima gelombang Dungeon Guardian dengan menyambung kata."
+    ]
+  },
+  {
+    "version": "3.71.0",
+    "date": "2026-11-29",
+    "title": "Tahu Bulat hadir di Vanillate Activity",
+    "highlights": [
+      "🍢 Buka lapak solo, jual tahu dan tingkatkan kendaraanmu. Progres bisa dilanjutkan dari Game Hub Discord."
+    ]
+  },
+  {
+    "version": "3.70.1",
+    "date": "2026-11-29",
+    "title": "Persiapan game berprogres di Vanillate Activity",
+    "highlights": [
+      "🛠️ Bot kini dapat menangani progres game dari Vanillate Activity melalui koneksi lokal."
+    ]
+  },
+  {
+    "version": "3.70.0",
+    "date": "2026-11-29",
+    "title": "Tebak Lagu hadir di Vanillate Activity",
+    "highlights": [
+      "🎵 Pilih kategori bersama teman, dengarkan cuplikan lagu, lalu tebak judulnya langsung di Discord.",
+      "🎉 Main UNO dan Pengacara bersama hingga 25 pemain, Werewolf Klasik hingga 20 pemain, dan kuis hingga 15 pemain."
+    ]
+  },
+  {
+    "version": "3.69.0",
+    "date": "2026-11-29",
+    "title": "Vanillate Activity bersiap punya banyak game",
+    "highlights": [
+      "🎮 Lobby Vanillate Activity kini bisa memilih game, setiap game dibuka bertahap setelah diuji",
+      "🧩 Tebak Kata, 🃏 UNO, 🐺 Werewolf Klasik, dan ⚖️ Pengacara sudah disiapkan untuk Activity dan segera dibuka",
+      "⚖️ Pengacara di Activity menampilkan kronologi kasus dan status setiap bukti saat vonis",
+      "🛠️ Bila host terputus, host pengganti kini bisa melanjutkan game tanpa mengulang"
+    ]
+  },
+  {
     "version": "3.68.0",
     "date": "2026-11-29",
     "title": "Vanillate Activity makin seru: animasi, reaksi emoji, dan hitung mundur",
