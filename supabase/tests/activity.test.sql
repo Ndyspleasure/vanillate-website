@@ -49,6 +49,11 @@ begin
     raise exception 'GAGAL: sakelar Sambung Kata Solo harus boolean, kategori activity dan bawaan false';
   end if;
   update public.bot_settings set value = 'true' where key = 'activity_guardian_enabled';
+  if not exists (select 1 from public.bot_settings where key = 'activity_story_enabled'
+      and value = 'false' and kind = 'boolean' and category = 'activity') then
+    raise exception 'GAGAL: sakelar Vanillate Story harus boolean, kategori activity dan bawaan false';
+  end if;
+  update public.bot_settings set value = 'true' where key = 'activity_story_enabled';
   update public.bot_settings set value = 'true' where key = 'activity_enabled';
   update public.bot_settings set value = 'true' where key = 'activity_tebakkata_enabled';
 end $$;
@@ -72,8 +77,11 @@ begin
   if (select value from public.bot_settings where key = 'activity_guardian_enabled') is distinct from 'true' then
     raise exception 'GAGAL: pemasangan ulang menimpa sakelar Sambung Kata Solo';
   end if;
-  if (select count(*) from public.bot_settings where key like 'activity\_%') <> 10 then
-    raise exception 'GAGAL: harus tepat sepuluh baris activity_';
+  if (select value from public.bot_settings where key = 'activity_story_enabled') is distinct from 'true' then
+    raise exception 'GAGAL: pemasangan ulang menimpa sakelar Vanillate Story';
+  end if;
+  if (select count(*) from public.bot_settings where key like 'activity\_%') <> 11 then
+    raise exception 'GAGAL: jumlah baris activity_ salah';
   end if;
 end $$;
 

@@ -78,3 +78,8 @@ insert into public.bot_settings (key, label, value, kind, category, help, min_va
   ('activity_guardian_enabled', 'Sambung Kata Solo (Activity)', 'false', 'boolean', 'activity',
    'Bawaan MATI. Menampilkan Sambung Kata Solo di lobby Activity untuk satu pemain. Mematikan sakelar mengakhiri pertarungan yang sedang berjalan dengan penjelasan. Progres memerlukan jalur lokal bot yang aktif. Berlaku dalam 1 sampai 2 menit.', null, null, 100)
 on conflict (key) do nothing;
+
+insert into public.bot_settings (key, label, value, kind, category, help, min_value, max_value, sort) values
+  ('activity_story_enabled', 'Vanillate Story (Activity)', 'false', 'boolean', 'activity',
+   'Bawaan MATI. Menampilkan perjalanan solo dengan progres yang sama seperti di Discord. Progres memerlukan jalur lokal bot yang aktif.', null, null, 110)
+on conflict (key) do nothing;
