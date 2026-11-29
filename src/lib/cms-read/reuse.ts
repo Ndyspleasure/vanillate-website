@@ -8,11 +8,12 @@
 //  `node --experimental-strip-types --test tests/cms-read-reuse.test.ts`.
 // ═════════════════════════════════════════════════
 
-export type CmsView = 'serverhub';
+export type CmsView = 'serverhub' | 'activity';
 
 /** Tipe perintah bot per tampilan (SSoT sisi website; harus sama dengan registry bot). */
 export const READ_TYPE: Record<CmsView, string> = {
   serverhub: 'read.serverhub',
+  activity: 'read.activity',
 };
 
 /** Umur maksimum hasil yang boleh dipakai ulang (ms). Sama dengan cache di bot. */
