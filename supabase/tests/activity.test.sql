@@ -34,6 +34,11 @@ begin
   if (select value from public.bot_settings where key = 'activity_pengacara_enabled') is distinct from 'false' then
     raise exception 'GAGAL: activity_pengacara_enabled harus bawaan false';
   end if;
+  if not exists (select 1 from public.bot_settings where key = 'activity_tebaklagu_enabled'
+      and value = 'false' and kind = 'boolean' and category = 'activity') then
+    raise exception 'GAGAL: sakelar Tebak Lagu harus boolean, kategori activity dan bawaan false';
+  end if;
+  update public.bot_settings set value = 'true' where key = 'activity_tebaklagu_enabled';
   update public.bot_settings set value = 'true' where key = 'activity_enabled';
   update public.bot_settings set value = 'true' where key = 'activity_tebakkata_enabled';
 end $$;
@@ -48,8 +53,11 @@ begin
   if (select value from public.bot_settings where key = 'activity_tebakkata_enabled') <> 'true' then
     raise exception 'GAGAL: pemasangan ulang tidak boleh menimpa sakelar game';
   end if;
-  if (select count(*) from public.bot_settings where key like 'activity\_%') <> 7 then
-    raise exception 'GAGAL: harus tepat tujuh baris activity_';
+  if (select value from public.bot_settings where key = 'activity_tebaklagu_enabled') is distinct from 'true' then
+    raise exception 'GAGAL: pemasangan ulang menimpa sakelar Tebak Lagu';
+  end if;
+  if (select count(*) from public.bot_settings where key like 'activity\_%') <> 8 then
+    raise exception 'GAGAL: harus tepat delapan baris activity_';
   end if;
 end $$;
 

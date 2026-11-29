@@ -63,3 +63,8 @@ insert into public.bot_settings (key, label, value, kind, category, help, min_va
   ('activity_pengacara_enabled', 'Pengacara (Activity)', 'false', 'boolean', 'activity',
    'Bawaan MATI. Menampilkan Pengacara (persidangan) di lobby Vanillate Activity (8 sampai 15 pemain, sidang lewat voice). Mematikan mengakhiri sidang yang sedang berjalan di Activity dengan pesan penjelasan. Tidak memengaruhi Pengacara di Game Hub Discord. Berlaku 1 sampai 2 menit tanpa restart.', null, null, 70)
 on conflict (key) do nothing;
+
+insert into public.bot_settings (key, label, value, kind, category, help, min_value, max_value, sort) values
+  ('activity_tebaklagu_enabled', 'Tebak Lagu (Activity)', 'false', 'boolean', 'activity',
+   'Bawaan MATI. Menampilkan Tebak Lagu di lobby Activity untuk 1 sampai 15 pemain. Mematikan sakelar mengakhiri ronde yang sedang berjalan dengan penjelasan. Berlaku dalam 1 sampai 2 menit.', null, null, 80)
+on conflict (key) do nothing;
