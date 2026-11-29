@@ -44,6 +44,11 @@ begin
     raise exception 'GAGAL: sakelar Tahu Bulat harus boolean, kategori activity dan bawaan false';
   end if;
   update public.bot_settings set value = 'true' where key = 'activity_tahu_enabled';
+  if not exists (select 1 from public.bot_settings where key = 'activity_guardian_enabled'
+      and value = 'false' and kind = 'boolean' and category = 'activity') then
+    raise exception 'GAGAL: sakelar Sambung Kata Solo harus boolean, kategori activity dan bawaan false';
+  end if;
+  update public.bot_settings set value = 'true' where key = 'activity_guardian_enabled';
   update public.bot_settings set value = 'true' where key = 'activity_enabled';
   update public.bot_settings set value = 'true' where key = 'activity_tebakkata_enabled';
 end $$;
@@ -64,8 +69,11 @@ begin
   if (select value from public.bot_settings where key = 'activity_tahu_enabled') is distinct from 'true' then
     raise exception 'GAGAL: pemasangan ulang menimpa sakelar Tahu Bulat';
   end if;
-  if (select count(*) from public.bot_settings where key like 'activity\_%') <> 9 then
-    raise exception 'GAGAL: harus tepat sembilan baris activity_';
+  if (select value from public.bot_settings where key = 'activity_guardian_enabled') is distinct from 'true' then
+    raise exception 'GAGAL: pemasangan ulang menimpa sakelar Sambung Kata Solo';
+  end if;
+  if (select count(*) from public.bot_settings where key like 'activity\_%') <> 10 then
+    raise exception 'GAGAL: harus tepat sepuluh baris activity_';
   end if;
 end $$;
 
