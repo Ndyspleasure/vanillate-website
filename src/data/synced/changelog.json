@@ -1,5 +1,30 @@
 [
   {
+    "version": "3.77.1",
+    "date": "2026-11-29",
+    "title": "Perbaikan penyimpanan progres Vanillate Activity",
+    "highlights": [
+      "🎮 Memperbaiki kendala yang memblokir Tahu Bulat, Sambung Kata Solo, Vanillate Story, dan Vanillate Dungeon Solo di Vanillate Activity."
+    ]
+  },
+  {
+    "version": "3.77.0",
+    "date": "2026-11-29",
+    "title": "Akses per game di Vanillate Activity",
+    "highlights": [
+      "🎮 Admin dapat memilih Mati, Uji server, atau Publik untuk setiap game. Lobby hanya menampilkan game yang tersedia untuk pemainnya."
+    ]
+  },
+  {
+    "version": "3.76.0",
+    "date": "2026-11-29",
+    "title": "Lobby dan Monitor Game Vanillate Activity",
+    "highlights": [
+      "🎮 Pilih game dari kartu bergambar dengan filter Bareng dan Solo. Alasan game belum bisa dimulai sekarang terlihat di kartu.",
+      "🛠️ Monitor Game menampilkan status lobby, sakelar, dan kesiapan setiap game Activity."
+    ]
+  },
+  {
     "version": "3.75.0",
     "date": "2026-11-29",
     "title": "Game Vanillate Activity tampil bergambar dan beranimasi",
