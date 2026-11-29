@@ -34,7 +34,8 @@ const { link } = Astro.props;
   type ActivityStatus = {
     sampledAt: number; master: boolean | null; hub: boolean | null; gateway: boolean;
     gatewayReady: boolean | null; gatewayMaster: boolean | null; lobbies: number | null;
-    games: { id: string; label: string; enabled: boolean | null; active: number | null; blocked: string | null }[];
+    testGuildCount?: number | null;
+    games: { id: string; label: string; enabled: boolean | null; public?: boolean | null; active: number | null; blocked: string | null }[];
   };
   const activityBlock: Record<string, string> = {
     bridge_setup: 'Jalur progres perlu disiapkan di VPS.',
@@ -64,15 +65,16 @@ const { link } = Astro.props;
         stat('Tombol Game Hub', on(data.hub), 'Pintasan dari /game'),
         stat('Gateway', ready, data.gateway ? `${data.lobbies ?? 0} lobby · ${active ?? 0} game berjalan` : 'Status lokal belum tersedia'),
       ];
+      if (data.testGuildCount != null) cards.push(stat('Server uji', data.testGuildCount));
       const rows = data.games.map((g) => [
         `<strong>${esc(g.label)}</strong>`,
-        pill(on(g.enabled), g.enabled ? 'info' : 'muted'),
+        pill(g.enabled && g.public != null ? (g.public ? 'Publik' : 'Uji server') : on(g.enabled), g.enabled ? 'info' : 'muted'),
         esc(g.active ?? 'Belum diketahui'),
         esc(g.blocked ? (activityBlock[g.blocked] ?? 'Perlu pemeriksaan.') : !data.gateway || !data.gatewayReady ? 'Belum diketahui' : data.master === false ? 'Sakelar utama mati' : g.enabled === false ? 'Game dimatikan di CMS' : 'Memenuhi konfigurasi dasar'),
       ]);
-      body.innerHTML = `<div class="grid gap-3 sm:grid-cols-3">${cards.join('')}</div>` +
+      body.innerHTML = `<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">${cards.join('')}</div>` +
         (detail ? notice('warn', detail) : '') +
-        table(['Game', 'Sakelar', 'Sesi berjalan', 'Kesiapan'], rows, 'Belum ada data game.');
+        table(['Game', 'Akses', 'Sesi berjalan', 'Kesiapan'], rows, 'Belum ada data game.');
       status.textContent = 'Diperiksa ' + new Date(data.sampledAt).toLocaleString('id-ID') + (response.cached ? ' · hasil tersimpan' : '');
     } catch {
       status.textContent = 'Status Activity belum dapat dimuat. Coba lagi.';

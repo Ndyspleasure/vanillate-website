@@ -88,3 +88,8 @@ insert into public.bot_settings (key, label, value, kind, category, help, min_va
   ('activity_vdungeon_enabled', 'Vanillate Dungeon Solo (Activity)', 'false', 'boolean', 'activity',
    'Bawaan MATI. Menampilkan eksplorasi solo dengan run yang sama seperti di Discord. Progres memerlukan jalur lokal bot yang aktif.', null, null, 120)
 on conflict (key) do nothing;
+
+insert into public.bot_settings (key, label, value, kind, category, help, sort) values
+  ('activity_test_guild_ids', 'Server uji', '', 'text', 'activity', 'ID server Discord untuk pengujian. Pisahkan dengan koma atau baris baru. Maksimal 32 server.', 125),
+  ('activity_public_games', 'Game Activity publik', '', 'text', 'activity', 'Daftar game yang dibuka di luar server uji. Kelola melalui panel Vanillate Activity.', 126)
+on conflict (key) do nothing;

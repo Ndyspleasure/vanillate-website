@@ -15,8 +15,14 @@ import ActivityMonitor from '@components/ActivityMonitor.astro';
       </div>
       <div id="activity-access" class="grid gap-3 sm:grid-cols-2"></div>
       <p id="activity-access-note" class="rounded-xl bg-amber-400/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-200" hidden></p>
+      <div id="activity-test-section" class="space-y-2" hidden>
+        <label for="activity-test-guilds" class="block text-sm font-semibold">Server uji</label>
+        <textarea id="activity-test-guilds" rows="3" maxlength="800" disabled spellcheck="false" aria-describedby="activity-test-help" class="w-full rounded-lg border border-ink-900/15 bg-transparent p-3 font-mono text-sm dark:border-cream-100/15"></textarea>
+        <p id="activity-test-help" class="text-sm text-ink-600 dark:text-cream-200/75">Masukkan ID server Discord, dipisahkan dengan koma atau baris baru. Maksimal 32 server.</p>
+      </div>
       <div id="activity-game-section" class="space-y-3" hidden>
-        <h3 class="font-display text-lg font-semibold">Game di lobby</h3>
+        <h3 class="font-display text-lg font-semibold">Akses game</h3>
+        <p class="text-sm text-ink-600 dark:text-cream-200/75">Mode akses berlaku setelah bot dan gateway memakai v3.77.0 atau lebih baru. Mode Uji server membatasi game ke daftar di atas. Mode Publik menawarkannya di semua lobi yang diizinkan Discord. Mempersempit akses mengakhiri sesi yang terdampak.</p>
         <div id="activity-games" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3"></div>
       </div>
       <div class="flex flex-wrap items-center gap-3">
@@ -36,6 +42,11 @@ import ActivityMonitor from '@components/ActivityMonitor.astro';
   type Setting = { key: string; label: string; value: string | null; help: string | null; updated_at: string | null };
   const masterKey = 'activity_enabled';
   const hubKey = 'activity_hub_button';
+  const testKey = 'activity_test_guild_ids';
+  const publicKey = 'activity_public_games';
+  const tokens = (value: string | null) => (value ?? '').split(/[\s,]+/).filter(Boolean);
+  const normalized = (value: string | null) => [...new Set(tokens(value))].sort().join(',');
+  const gameId = (key: string) => key.slice(9, -8);
   const isGame = (key: string) => /^activity_[a-z0-9]+_enabled$/.test(key);
   const on = (value: string | null) => value === 'true' || value === '1';
   const form = document.getElementById('activity-settings') as HTMLFormElement;
@@ -46,7 +57,10 @@ import ActivityMonitor from '@components/ActivityMonitor.astro';
   let editable = false;
   let busy = false;
   let rows: Setting[] = [];
+  const guilds = document.getElementById('activity-test-guilds') as HTMLTextAreaElement;
   const fields = () => [...form.querySelectorAll<HTMLInputElement>('input[data-setting]')];
+  const modes = () => [...form.querySelectorAll<HTMLSelectElement>('select[data-mode]')];
+  const rolloutReady = () => rows.some(({ key }) => key === publicKey) && rows.some(({ key }) => key === testKey);
 
   document.addEventListener('admin:ready', (event) => {
     const role = (event as CustomEvent).detail?.role;
@@ -55,9 +69,7 @@ import ActivityMonitor from '@components/ActivityMonitor.astro';
   }, { once: true });
 
   function card(row: Setting) {
-    const help = isGame(row.key)
-      ? 'Tampilkan game di lobby Activity. Mematikan sakelar akan mengakhiri sesi Activity game ini.'
-      : row.help ?? '';
+    const help = row.help ?? '';
     return `<label class="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-ink-900/10 bg-white px-4 py-3 dark:border-cream-100/10 dark:bg-ink-900">
       <input class="mt-1 h-5 w-5 shrink-0 accent-amber-500" type="checkbox" data-setting="${esc(row.key)}" ${on(row.value) ? 'checked' : ''} ${editable ? '' : 'disabled'} />
       <span class="min-w-0">
@@ -67,13 +79,45 @@ import ActivityMonitor from '@components/ActivityMonitor.astro';
     </label>`;
   }
 
+  function gameCard(row: Setting, publicIds: Set<string>) {
+    const value = !on(row.value) ? 'off' : publicIds.has(gameId(row.key)) ? 'public' : 'test';
+    const options = [['off', 'Mati'], ['test', 'Uji server'], ['public', 'Publik']];
+    return `<label class="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-ink-900/10 bg-white px-4 py-3 dark:border-cream-100/10 dark:bg-ink-900">
+      <span class="text-sm font-semibold">${esc(row.label.replace(/ \(Activity\)$/, ''))}</span>
+      <select data-mode="${esc(row.key)}" class="min-h-11 rounded-lg border border-ink-900/15 bg-cream-50 px-2 text-sm dark:border-cream-100/15 dark:bg-ink-950" ${editable && rolloutReady() ? '' : 'disabled'}>
+        ${options.map(([id, text]) => `<option value="${id}" ${id === value ? 'selected' : ''}>${text}</option>`).join('')}
+      </select>
+    </label>`;
+  }
+
   function changes() {
-    const current = new Map(fields().map((field) => [field.dataset.setting, field.checked]));
-    return rows.flatMap((row) => {
-      const checked = current.get(row.key);
-      return checked !== undefined && checked !== on(row.value)
-        ? [{ key: row.key, value: String(checked), updated_at: row.updated_at }] : [];
+    const current = new Map(fields().map((field) => [field.dataset.setting, String(field.checked)]));
+    const rollout = modes();
+    const loadedPublic = rows.find((row) => row.key === publicKey);
+    if (loadedPublic && rolloutReady()) {
+      const ids = new Set<string>();
+      for (const mode of rollout) {
+        const key = mode.dataset.mode!;
+        const id = gameId(key);
+        current.set(key, String(mode.value !== 'off'));
+        if (mode.value === 'public') ids.add(id);
+        else ids.delete(id);
+      }
+      current.set(publicKey, [...ids].sort().join(','));
+      current.set(testKey, normalized(guilds.value));
+    }
+    const pending = rows.flatMap((row) => {
+      const value = current.get(row.key);
+      const original = row.key === publicKey || row.key === testKey
+        ? normalized(row.value) : String(on(row.value));
+      return value !== undefined && value !== original
+        ? [{ key: row.key, value, updated_at: row.updated_at }] : [];
     });
+    // Simpan revisi daftar publik bersama perubahan mode agar tab lama tidak membuka game.
+    if (loadedPublic && pending.some(({ key }) => isGame(key)) && !pending.some(({ key }) => key === publicKey)) {
+      pending.push({ key: publicKey, value: normalized(loadedPublic.value), updated_at: loadedPublic.updated_at });
+    }
+    return pending;
   }
 
   function refreshButtons() {
@@ -93,15 +137,20 @@ import ActivityMonitor from '@components/ActivityMonitor.astro';
     status.textContent = 'Memuat setelan…';
     try {
       const { data, error } = await supabase.from('bot_settings')
-        .select('key,label,value,help,updated_at').eq('category', 'activity').eq('kind', 'boolean').order('sort');
+        .select('key,label,value,help,updated_at').eq('category', 'activity').order('sort');
       if (error) throw error;
-      rows = (data ?? []).filter((row) => row.key === masterKey || row.key === hubKey || isGame(row.key));
-      document.getElementById('activity-access')!.innerHTML = rows.filter((row) => !isGame(row.key)).map(card).join('');
+      rows = (data ?? []).filter((row) => row.key === masterKey || row.key === hubKey || isGame(row.key) || row.key === testKey || row.key === publicKey);
+      document.getElementById('activity-access')!.innerHTML = rows.filter((row) => row.key === masterKey || row.key === hubKey).map(card).join('');
       const games = rows.filter((row) => isGame(row.key));
-      document.getElementById('activity-games')!.innerHTML = games.map(card).join('');
+      const publicIds = new Set(tokens(rows.find(({ key }) => key === publicKey)?.value ?? null));
+      guilds.value = tokens(rows.find(({ key }) => key === testKey)?.value ?? null).join('\n');
+      guilds.disabled = !editable || !rolloutReady();
+      document.getElementById('activity-test-section')!.hidden = !rolloutReady();
+      document.getElementById('activity-games')!.innerHTML = games.map((row) => gameCard(row, publicIds)).join('');
       document.getElementById('activity-game-section')!.hidden = games.length === 0;
       save.hidden = !editable || rows.length === 0;
       status.textContent = !rows.length ? 'Setelan Activity belum tersedia di CMS.' :
+        !rolloutReady() ? 'Akses per game masih menunggu pemasangan setelan CMS.' :
         editable ? 'Bot menerapkan perubahan pada siklus sinkronisasi berikutnya.' : 'Akun ini dapat melihat setelan Activity.';
     } catch {
       status.textContent = 'Setelan Activity gagal dimuat. Coba lagi.';
@@ -114,15 +163,21 @@ import ActivityMonitor from '@components/ActivityMonitor.astro';
 
   reload.addEventListener('click', () => void load());
   form.addEventListener('change', refreshButtons);
+  guilds.addEventListener('input', refreshButtons);
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (!editable || busy) return;
+    const ids = tokens(guilds.value);
+    if (ids.length > 32 || ids.some((id) => !/^\d{17,20}$/.test(id))) {
+      status.textContent = 'Gunakan maksimal 32 ID server Discord yang berisi 17 sampai 20 digit.';
+      return;
+    }
     const pending = changes();
     const supabase = getSupabase();
     if (!supabase || !pending.length) return;
     busy = true;
     refreshButtons();
-    fields().forEach((field) => { field.disabled = true; });
+    [...fields(), ...modes(), guilds].forEach((field) => { field.disabled = true; });
     save.textContent = 'Menyimpan…';
     status.textContent = 'Menyimpan setelan…';
     try {
@@ -142,6 +197,7 @@ import ActivityMonitor from '@components/ActivityMonitor.astro';
     } finally {
       busy = false;
       fields().forEach((field) => { field.disabled = false; });
+      [...modes(), guilds].forEach((field) => { field.disabled = !rolloutReady(); });
       refreshButtons();
     }
   });
