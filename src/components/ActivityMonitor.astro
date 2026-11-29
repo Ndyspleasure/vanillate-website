@@ -1,0 +1,84 @@
+---
+interface Props {
+  link: { href: string; label: string };
+}
+const { link } = Astro.props;
+---
+
+<section aria-labelledby="activity-monitor-title" class="rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-white dark:bg-ink-900 p-5 sm:p-6 space-y-4">
+  <div class="flex flex-wrap items-start justify-between gap-4">
+    <div>
+      <h2 id="activity-monitor-title" class="font-display text-xl font-semibold">Vanillate Activity</h2>
+      <p class="text-sm text-ink-500 dark:text-cream-300">Status lobby dan kesiapan game di Discord.</p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <a class="min-h-11 inline-flex items-center rounded-lg border border-ink-900/15 dark:border-cream-100/15 px-3 text-sm" href={link.href}>{link.label}</a>
+      <button id="activity-monitor-load" type="button" class="min-h-11 rounded-lg bg-amber-300 text-ink-900 px-3 text-sm font-semibold disabled:opacity-50" disabled>Muat status</button>
+    </div>
+  </div>
+  <p id="activity-monitor-status" role="status" class="text-sm text-ink-500 dark:text-cream-300">Status Activity dimuat sesuai permintaan.</p>
+  <div id="activity-monitor-body" class="space-y-4"></div>
+</section>
+
+<script>
+  import { bacaCms } from '@/lib/cms-read/client';
+  import { esc } from '@/lib/admin-ui';
+  import { notice, pill, stat, table } from '@/lib/dev-panel/ui';
+
+  document.addEventListener('admin:ready', () => {
+    const activity = document.getElementById('activity-monitor-load') as HTMLButtonElement;
+    activity.disabled = false;
+    activity.addEventListener('click', () => void muatActivity(activity));
+  });
+
+  type ActivityStatus = {
+    sampledAt: number; master: boolean | null; hub: boolean | null; gateway: boolean;
+    gatewayReady: boolean | null; gatewayMaster: boolean | null; lobbies: number | null;
+    games: { id: string; label: string; enabled: boolean | null; active: number | null; blocked: string | null }[];
+  };
+  const activityBlock: Record<string, string> = {
+    bridge_setup: 'Jalur progres perlu disiapkan di VPS.',
+    bridge_down: 'Bot belum membuka jalur progres.',
+    catalog_invalid: 'Katalog tidak dapat dibaca.',
+    catalog_empty: 'Soal belum tersedia.',
+  };
+
+  async function muatActivity(button: HTMLButtonElement) {
+    const status = document.getElementById('activity-monitor-status')!;
+    const body = document.getElementById('activity-monitor-body')!;
+    button.disabled = true;
+    status.textContent = 'Meminta status ke bot…';
+    try {
+      const response = await bacaCms<ActivityStatus>('activity');
+      if (!response.ok) { status.textContent = response.error; return; }
+      const data = response.data;
+      const on = (value: boolean | null) => value === null ? 'Belum diketahui' : value ? 'Aktif' : 'Mati';
+      const ready = !data.gateway ? 'Belum tersedia' : data.gatewayReady ? 'Terhubung' : 'Perlu konfigurasi';
+      const active = data.gateway ? data.games.reduce((sum, g) => sum + (g.active ?? 0), 0) : null;
+      const detail = data.master === false ? 'Sakelar utama mati. Discord tidak membuka Activity meskipun sakelar game aktif.' :
+        data.master === true && data.gatewayMaster === false ? 'Gateway masih membaca sakelar mati. Muat status lagi setelah sinkronisasi.' :
+        data.hub === false ? 'Tombol Game Hub mati. Penguji yang memiliki akses dapat membuka lewat App Launcher Discord.' :
+        !data.gateway ? 'Gateway belum melaporkan status. Periksa apakah gateway sudah diperbarui dan berjalan.' : '';
+      const cards = [
+        stat('Sakelar utama', on(data.master), 'Akses melalui Discord'),
+        stat('Tombol Game Hub', on(data.hub), 'Pintasan dari /game'),
+        stat('Gateway', ready, data.gateway ? `${data.lobbies ?? 0} lobby · ${active ?? 0} game berjalan` : 'Status lokal belum tersedia'),
+      ];
+      const rows = data.games.map((g) => [
+        `<strong>${esc(g.label)}</strong>`,
+        pill(on(g.enabled), g.enabled ? 'info' : 'muted'),
+        esc(g.active ?? 'Belum diketahui'),
+        esc(g.blocked ? (activityBlock[g.blocked] ?? 'Perlu pemeriksaan.') : !data.gateway || !data.gatewayReady ? 'Belum diketahui' : data.master === false ? 'Sakelar utama mati' : g.enabled === false ? 'Game dimatikan di CMS' : 'Memenuhi konfigurasi dasar'),
+      ]);
+      body.innerHTML = `<div class="grid gap-3 sm:grid-cols-3">${cards.join('')}</div>` +
+        (detail ? notice('warn', detail) : '') +
+        table(['Game', 'Sakelar', 'Sesi berjalan', 'Kesiapan'], rows, 'Belum ada data game.');
+      status.textContent = 'Diperiksa ' + new Date(data.sampledAt).toLocaleString('id-ID') + (response.cached ? ' · hasil tersimpan' : '');
+    } catch {
+      status.textContent = 'Status Activity belum dapat dimuat. Coba lagi.';
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+</script>

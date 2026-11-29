@@ -51,6 +51,8 @@ test('semua halaman lama tetap ada dengan href yang sama', () => {
 });
 
 test('jejak konsisten: bot per produk, komunikasi terpusat, konten di satu grup', () => {
+  assert.deepEqual(jejak(adminMenu, 'activity').map((n) => n.label), ['Bot', 'Vanillate.ID', 'Vanillate Activity']);
+  assert.equal(jejak(adminMenu, 'activity').at(-1)?.href, '/admin/activity');
   assert.deepEqual(jejak(adminMenu, 'kata').map((n) => n.label), ['Bot', 'Vanillate.ID', 'Kamus Sambung Kata']);
   assert.deepEqual(jejak(adminMenu, 'dev-server').map((n) => n.label), ['Bot', 'Vanillate.ID', 'Kontrol Server']);
   assert.deepEqual(jejak(adminMenu, 'kontrol').map((n) => n.label), ['Bot', 'Vanillate.ID', 'Konfigurasi Bot']);

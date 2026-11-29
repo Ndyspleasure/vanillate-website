@@ -1,0 +1,148 @@
+---
+import AdminLayout from '@layouts/AdminLayout.astro';
+import AdminPageHeader from '@components/AdminPageHeader.astro';
+import ActivityMonitor from '@components/ActivityMonitor.astro';
+---
+
+<AdminLayout title="Vanillate Activity" active="activity">
+  <AdminPageHeader title="Vanillate Activity" description="Atur akses Activity di Discord dan pilih game yang tersedia di lobby." />
+
+  <div class="px-6 lg:px-10 py-8 space-y-8">
+    <form id="activity-settings" class="space-y-5" aria-labelledby="activity-settings-title">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="activity-settings-title" class="font-display text-xl font-semibold">Konfigurasi</h2>
+        <button id="activity-reload" type="button" class="min-h-11 rounded-lg border border-ink-900/15 px-3 text-sm dark:border-cream-100/15 disabled:opacity-50" hidden>Muat ulang setelan</button>
+      </div>
+      <div id="activity-access" class="grid gap-3 sm:grid-cols-2"></div>
+      <p id="activity-access-note" class="rounded-xl bg-amber-400/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-200" hidden></p>
+      <div id="activity-game-section" class="space-y-3" hidden>
+        <h3 class="font-display text-lg font-semibold">Game di lobby</h3>
+        <div id="activity-games" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3"></div>
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        <button id="activity-save" type="submit" class="min-h-11 rounded-lg bg-amber-300 px-4 text-sm font-semibold text-ink-900 disabled:opacity-50" hidden disabled>Simpan perubahan</button>
+        <p id="activity-settings-status" role="status" class="text-sm text-ink-600 dark:text-cream-200/75">Memuat setelan…</p>
+      </div>
+    </form>
+
+    <ActivityMonitor link={{ href: "/admin/games", label: "Monitor Game" }} />
+  </div>
+</AdminLayout>
+
+<script>
+  import { getSupabase } from '@/lib/supabase';
+  import { esc } from '@/lib/admin-ui';
+
+  type Setting = { key: string; label: string; value: string | null; help: string | null; updated_at: string | null };
+  const masterKey = 'activity_enabled';
+  const hubKey = 'activity_hub_button';
+  const isGame = (key: string) => /^activity_[a-z0-9]+_enabled$/.test(key);
+  const on = (value: string | null) => value === 'true' || value === '1';
+  const form = document.getElementById('activity-settings') as HTMLFormElement;
+  const save = document.getElementById('activity-save') as HTMLButtonElement;
+  const reload = document.getElementById('activity-reload') as HTMLButtonElement;
+  const status = document.getElementById('activity-settings-status')!;
+  const accessNote = document.getElementById('activity-access-note')!;
+  let editable = false;
+  let busy = false;
+  let rows: Setting[] = [];
+  const fields = () => [...form.querySelectorAll<HTMLInputElement>('input[data-setting]')];
+
+  document.addEventListener('admin:ready', (event) => {
+    const role = (event as CustomEvent).detail?.role;
+    editable = role === 'owner' || role === 'admin';
+    void load();
+  }, { once: true });
+
+  function card(row: Setting) {
+    const help = isGame(row.key)
+      ? 'Tampilkan game di lobby Activity. Mematikan sakelar akan mengakhiri sesi Activity game ini.'
+      : row.help ?? '';
+    return `<label class="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-ink-900/10 bg-white px-4 py-3 dark:border-cream-100/10 dark:bg-ink-900">
+      <input class="mt-1 h-5 w-5 shrink-0 accent-amber-500" type="checkbox" data-setting="${esc(row.key)}" ${on(row.value) ? 'checked' : ''} ${editable ? '' : 'disabled'} />
+      <span class="min-w-0">
+        <span class="block text-sm font-semibold">${esc(row.label.replace(/ \(Activity\)$/, ''))}</span>
+        <span class="mt-1 block text-xs text-ink-600 dark:text-cream-200/75">${esc(help)}</span>
+      </span>
+    </label>`;
+  }
+
+  function changes() {
+    const current = new Map(fields().map((field) => [field.dataset.setting, field.checked]));
+    return rows.flatMap((row) => {
+      const checked = current.get(row.key);
+      return checked !== undefined && checked !== on(row.value)
+        ? [{ key: row.key, value: String(checked), updated_at: row.updated_at }] : [];
+    });
+  }
+
+  function refreshButtons() {
+    const master = fields().find((field) => field.dataset.setting === masterKey);
+    accessNote.hidden = master?.checked !== false;
+    accessNote.textContent = 'Selama sakelar utama mati, Activity tidak bisa dibuka. Pilihan game tetap bisa disimpan untuk saat Activity dinyalakan.';
+    reload.disabled = busy || changes().length > 0;
+    save.disabled = busy || !editable || changes().length === 0;
+    save.textContent = 'Simpan perubahan';
+  }
+
+  async function load() {
+    const supabase = getSupabase();
+    if (!supabase) { status.textContent = 'Koneksi CMS belum tersedia.'; return; }
+    busy = true;
+    refreshButtons();
+    status.textContent = 'Memuat setelan…';
+    try {
+      const { data, error } = await supabase.from('bot_settings')
+        .select('key,label,value,help,updated_at').eq('category', 'activity').eq('kind', 'boolean').order('sort');
+      if (error) throw error;
+      rows = (data ?? []).filter((row) => row.key === masterKey || row.key === hubKey || isGame(row.key));
+      document.getElementById('activity-access')!.innerHTML = rows.filter((row) => !isGame(row.key)).map(card).join('');
+      const games = rows.filter((row) => isGame(row.key));
+      document.getElementById('activity-games')!.innerHTML = games.map(card).join('');
+      document.getElementById('activity-game-section')!.hidden = games.length === 0;
+      save.hidden = !editable || rows.length === 0;
+      status.textContent = !rows.length ? 'Setelan Activity belum tersedia di CMS.' :
+        editable ? 'Bot menerapkan perubahan pada siklus sinkronisasi berikutnya.' : 'Akun ini dapat melihat setelan Activity.';
+    } catch {
+      status.textContent = 'Setelan Activity gagal dimuat. Coba lagi.';
+    } finally {
+      busy = false;
+      reload.hidden = false;
+      refreshButtons();
+    }
+  }
+
+  reload.addEventListener('click', () => void load());
+  form.addEventListener('change', refreshButtons);
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!editable || busy) return;
+    const pending = changes();
+    const supabase = getSupabase();
+    if (!supabase || !pending.length) return;
+    busy = true;
+    refreshButtons();
+    fields().forEach((field) => { field.disabled = true; });
+    save.textContent = 'Menyimpan…';
+    status.textContent = 'Menyimpan setelan…';
+    try {
+      const { data, error } = await supabase.rpc('bot_settings_save_batch', { p_changes: pending });
+      if (error || !data) throw error ?? new Error('missing_result');
+      if (!data.ok) {
+        status.textContent = 'Perubahan belum tersimpan. Bila setelan telah diubah dari halaman lain, muat ulang halaman lalu coba lagi.';
+        return;
+      }
+      for (const saved of data.rows as Pick<Setting, 'key' | 'value' | 'updated_at'>[]) {
+        const row = rows.find(({ key }) => key === saved.key);
+        if (row) Object.assign(row, saved);
+      }
+      status.textContent = 'Setelan tersimpan di CMS. Tunggu bot menyinkronkannya.';
+    } catch {
+      status.textContent = 'Hasil penyimpanan belum dapat dikonfirmasi. Muat ulang halaman untuk memeriksa nilai terakhir.';
+    } finally {
+      busy = false;
+      fields().forEach((field) => { field.disabled = false; });
+      refreshButtons();
+    }
+  });
+</script>
