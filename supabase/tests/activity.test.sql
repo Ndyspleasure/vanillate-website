@@ -25,6 +25,9 @@ begin
   if (select value from public.bot_settings where key = 'activity_tebakkata_enabled') is distinct from 'false' then
     raise exception 'GAGAL: activity_tebakkata_enabled harus bawaan false';
   end if;
+  if (select value from public.bot_settings where key = 'activity_uno_enabled') is distinct from 'false' then
+    raise exception 'GAGAL: activity_uno_enabled harus bawaan false';
+  end if;
   update public.bot_settings set value = 'true' where key = 'activity_enabled';
   update public.bot_settings set value = 'true' where key = 'activity_tebakkata_enabled';
 end $$;
@@ -39,8 +42,8 @@ begin
   if (select value from public.bot_settings where key = 'activity_tebakkata_enabled') <> 'true' then
     raise exception 'GAGAL: pemasangan ulang tidak boleh menimpa sakelar game';
   end if;
-  if (select count(*) from public.bot_settings where key like 'activity\_%') <> 4 then
-    raise exception 'GAGAL: harus tepat empat baris activity_';
+  if (select count(*) from public.bot_settings where key like 'activity\_%') <> 5 then
+    raise exception 'GAGAL: harus tepat lima baris activity_';
   end if;
 end $$;
 

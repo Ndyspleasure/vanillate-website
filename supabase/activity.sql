@@ -48,3 +48,8 @@ insert into public.bot_settings (key, label, value, kind, category, help, min_va
   ('activity_tebakkata_enabled', 'Tebak Kata (Activity)', 'false', 'boolean', 'activity',
    'Bawaan MATI. Menampilkan Tebak Kata di lobby Vanillate Activity. Mematikan mengakhiri game Tebak Kata yang sedang berjalan di Activity dengan pesan penjelasan. Tidak memengaruhi Tebak Kata di Game Hub Discord. Berlaku 1 sampai 2 menit tanpa restart.', null, null, 40)
 on conflict (key) do nothing;
+
+insert into public.bot_settings (key, label, value, kind, category, help, min_value, max_value, sort) values
+  ('activity_uno_enabled', 'UNO (Activity)', 'false', 'boolean', 'activity',
+   'Bawaan MATI. Menampilkan UNO di lobby Vanillate Activity (2 sampai 15 pemain). Mematikan mengakhiri game UNO yang sedang berjalan di Activity dengan pesan penjelasan. Tidak memengaruhi UNO di Game Hub Discord. Berlaku 1 sampai 2 menit tanpa restart.', null, null, 50)
+on conflict (key) do nothing;
