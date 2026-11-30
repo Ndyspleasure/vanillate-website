@@ -93,3 +93,16 @@ insert into public.bot_settings (key, label, value, kind, category, help, sort) 
   ('activity_test_guild_ids', 'Server uji', '', 'text', 'activity', 'ID server Discord untuk pengujian. Pisahkan dengan koma atau baris baru. Maksimal 32 server.', 125),
   ('activity_public_games', 'Game Activity publik', '', 'text', 'activity', 'Daftar game yang dibuka di luar server uji. Kelola melalui panel Vanillate Activity.', 126)
 on conflict (key) do nothing;
+
+insert into public.bot_settings (key, label, value, kind, category, help, min_value, max_value, sort) values
+  ('activity_werewolf_adv_enabled', 'Werewolf Lanjutan (Activity)', 'false', 'boolean', 'activity',
+   '4 sampai 25 pemain. Peran dan aksi malam bersifat privat.', null, null, 61),
+  ('activity_skpvp_enabled', 'Sambung Kata PvP (Activity)', 'false', 'boolean', 'activity',
+   'Individual, Duo, Trio, dan Squad. Memerlukan jalur lokal bot.', null, null, 101),
+  ('activity_skbot_enabled', 'Sambung Kata Player vs Bot (Activity)', 'false', 'boolean', 'activity',
+   'Empat tingkat Klasik dan Battle Skill. Memerlukan jalur lokal bot.', null, null, 102),
+  ('activity_skglobal_enabled', 'Sambung Kata Player vs Server (Activity)', 'false', 'boolean', 'activity',
+   'Antrean lintas server dan Elo. Memerlukan jalur lokal bot.', null, null, 103),
+  ('activity_vdungeon_party_enabled', 'Vanillate Dungeon Party (Activity)', 'false', 'boolean', 'activity',
+   '2 sampai 4 pemain, progres bersama layanan bot.', null, null, 121)
+on conflict (key) do nothing;

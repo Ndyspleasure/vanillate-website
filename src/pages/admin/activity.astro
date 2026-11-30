@@ -47,7 +47,7 @@ import ActivityMonitor from '@components/ActivityMonitor.astro';
   const tokens = (value: string | null) => (value ?? '').split(/[\s,]+/).filter(Boolean);
   const normalized = (value: string | null) => [...new Set(tokens(value))].sort().join(',');
   const gameId = (key: string) => key.slice(9, -8);
-  const isGame = (key: string) => /^activity_[a-z0-9]+_enabled$/.test(key);
+  const isGame = (key: string) => key !== masterKey && /^activity_[a-z0-9]+(?:_[a-z0-9]+)*_enabled$/.test(key);
   const on = (value: string | null) => value === 'true' || value === '1';
   const form = document.getElementById('activity-settings') as HTMLFormElement;
   const save = document.getElementById('activity-save') as HTMLButtonElement;
