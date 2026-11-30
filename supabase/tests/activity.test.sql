@@ -60,6 +60,15 @@ begin
   end if;
   update public.bot_settings set value = 'true' where key = 'activity_vdungeon_enabled';
   if (select count(*) from public.bot_settings
+      where key in ('activity_werewolf_adv_enabled', 'activity_skpvp_enabled',
+        'activity_skbot_enabled', 'activity_skglobal_enabled', 'activity_vdungeon_party_enabled')
+        and value = 'false' and kind = 'boolean' and category = 'activity') <> 5 then
+    raise exception 'GAGAL: lima mode tambahan harus boolean, kategori activity dan bawaan false';
+  end if;
+  update public.bot_settings set value = 'true'
+      where key in ('activity_werewolf_adv_enabled', 'activity_skpvp_enabled',
+        'activity_skbot_enabled', 'activity_skglobal_enabled', 'activity_vdungeon_party_enabled');
+  if (select count(*) from public.bot_settings
       where key in ('activity_test_guild_ids', 'activity_public_games') and kind = 'text' and value = '') <> 2 then
     raise exception 'GAGAL: daftar uji dan publik harus kosong secara bawaan';
   end if;
@@ -98,7 +107,12 @@ begin
      or (select value from public.bot_settings where key = 'activity_public_games') is distinct from 'uno' then
     raise exception 'GAGAL: pemasangan ulang menimpa konfigurasi akses';
   end if;
-  if (select count(*) from public.bot_settings where key like 'activity\_%') <> 14 then
+  if (select count(*) from public.bot_settings
+      where key in ('activity_werewolf_adv_enabled', 'activity_skpvp_enabled',
+        'activity_skbot_enabled', 'activity_skglobal_enabled', 'activity_vdungeon_party_enabled') and value = 'true') <> 5 then
+    raise exception 'GAGAL: pemasangan ulang menimpa akses mode tambahan';
+  end if;
+  if (select count(*) from public.bot_settings where key like 'activity\_%') <> 19 then
     raise exception 'GAGAL: jumlah baris activity_ salah';
   end if;
 end $$;
