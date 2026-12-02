@@ -1,5 +1,91 @@
 [
   {
+    "version": "3.84.2",
+    "date": "2026-12-02",
+    "title": "Banner game tayang langsung, panel suara lebih bersih",
+    "highlights": [
+      "🎬 Banner game di Activity kini langsung menayangkan cuplikannya tanpa perlu klik",
+      "🧹 Tombol Tonton cuplikan dihapus dan panel Suara dibuat lebih ringkas"
+    ]
+  },
+  {
+    "version": "3.84.1",
+    "date": "2026-12-02",
+    "title": "Musik dan efek suara Activity selalu menyala",
+    "highlights": [
+      "🔊 Musik latar dan efek suara kini selalu menyala sejak pertama dibuka, tidak bisa dimatikan",
+      "🎚️ Kamu tetap bisa mengecilkan volume musik dan efek suara dari tombol suara",
+      "🎬 Video cuplikan game langsung berbunyi, musik latar dipelankan selama diputar"
+    ]
+  },
+  {
+    "version": "3.84.0",
+    "date": "2026-12-02",
+    "title": "UNO di Activity lebih jelas, lebih pelan, dan lebih hidup",
+    "highlights": [
+      "💡 Panduan satu kalimat di atas meja: kamu tahu persis harus apa (seret kartu hijau, ketuk deck, lewati, tekan UNO!)",
+      "🏷️ Meja diberi label: Deck, Kartu teratas, Warna sekarang, dan Arah giliran dengan teks",
+      "🐢 Bot bermain lebih pelan (3,5 detik per giliran) supaya tidak bikin panik",
+      "✨ Animasi baru: kartu terbang ke tumpukan, ambil kartu dari deck, kartu dibagikan, cincin giliran, dan tumpukan menyala sesuai warna aktif",
+      "📖 Ada 'Cara main UNO' yang bisa dibuka di bawah meja"
+    ]
+  },
+  {
+    "version": "3.83.1",
+    "date": "2026-12-02",
+    "title": "Perbaikan meja Activity kosong saat bermain dengan bot",
+    "highlights": [
+      "🛠️ Perbaikan: kartu dan meja UNO di Activity tidak muncul saat bermain dengan bot pengisi",
+      "🤖 Game Activity lain yang memakai bot pengisi ikut aman dari masalah yang sama"
+    ]
+  },
+  {
+    "version": "3.83.0",
+    "date": "2026-12-02",
+    "title": "UNO di Activity kini bisa disentuh langsung",
+    "highlights": [
+      "👆 UNO di Vanillate Activity: seret kartu ke tumpukan untuk memainkannya",
+      "🃏 Ketuk tumpukan deck di meja untuk mengambil kartu",
+      "✨ Tumpukan menyala saat kartu diseret, kartu kembali bila dilepas di tempat lain"
+    ]
+  },
+  {
+    "version": "3.82.0",
+    "date": "2026-12-02",
+    "title": "Vanillate Activity: Story, Tahu Bulat, dan Dungeon kini lengkap seperti di Discord",
+    "highlights": [
+      "📖 Vanillate Story di Activity: hadiah NPC, toko dan tas, romansa, Vanillagram, quest, jurnal, ulang adegan, papan kerja lengkap, dan petunjuk",
+      "🥟 Tahu Bulat di Activity: pencapaian, statistik, peringkat, dana bantuan, donasi, dan panduan",
+      "🏰 Vanillate Dungeon Solo di Activity: minum ramuan di luar pertarungan, ganti kelas, info skill, panduan, dan rincian hadiah",
+      "🛠️ Pesan hasil dan petunjuk lebih jelas, tampilan HP lebih rapi"
+    ]
+  },
+  {
+    "version": "3.81.0",
+    "date": "2026-12-02",
+    "title": "Vanillate Activity mengikuti pengaturan Game Hub dan makin stabil",
+    "highlights": [
+      "🔧 Game atau mode yang dimatikan di Game Hub kini ikut tertutup di Activity, dan mode maintenance menahan permainan baru yang menyimpan progres",
+      "🐺 Werewolf Klasik di Activity bisa ditemani bot, memberi suara sepanjang siang, dan layar akhirnya menjelaskan kenapa satu pihak menang",
+      "⚖️ Sidang Pengacara ditutup bila Hakim keluar, dan soal kuis langsung tertutup saat pemain terakhir terputus",
+      "🛠️ Perbaikan kestabilan Dungeon Guardian, Dungeon Solo, dan pencocokan Player vs Server"
+    ]
+  },
+  {
+    "version": "3.80.0",
+    "date": "2026-12-01",
+    "title": "Vanillate Activity makin setara dengan Game Hub dan makin hidup",
+    "highlights": [
+      "🃏 UNO di Activity kini bisa ditemani bot, punya voting berhenti, dan pemain yang keluar tidak lagi menahan meja",
+      "🌕 Werewolf Lanjutan di Activity: fase bisa selesai lebih cepat, status kemampuan terlihat, dan layar akhir menjelaskan siapa menang dan kenapa",
+      "🍢 Tahu Bulat di Activity kini lengkap: upgrade peralatan, bahan, pelanggan, kota, promosi, misi harian, rebirth, dan donasi",
+      "⚔️ Vanillate Dungeon di Activity: World Hub untuk ganti kelas, kelola tas, dan beli talenta, serta Party bisa dilanjutkan setelah membuka Activity lagi",
+      "🔤 Sambung Kata di Activity menampilkan hadiah EXP, koin, level, dan quest, dan menekan Stop tidak lagi bisa dipakai menghindari kekalahan",
+      "🎵 Panel Suara baru: musik dan efek suara diatur terpisah, setiap game punya warna suaranya sendiri",
+      "🛠️ Perbaikan Tebak Lagu, Tebak Gambar, Vanillate Story, dan kestabilan koneksi Activity"
+    ]
+  },
+  {
     "version": "3.79.0",
     "date": "2026-11-30",
     "title": "Lima mode baru di Vanillate Activity",
