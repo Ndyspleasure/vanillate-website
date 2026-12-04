@@ -1,5 +1,25 @@
 [
   {
+    "version": "3.87.0",
+    "date": "2026-12-04",
+    "title": "Laporkan kata-kata yang tidak pantas di Tukar Kata-Kata",
+    "highlights": [
+      "🚩 Tombol Laporkan baru di kartu 💌 balasan Streak Tercatat, di sebelah Info Streak dan Api",
+      "📝 Pilih alasan laporan dan tambahkan pesan opsional, identitas pelapor tidak diberitahukan ke penulis",
+      "🛡️ Tim Vanillate meninjau setiap laporan dan bisa membatasi kiriman, mengurangi jatah pelindung, atau memberi ban",
+      "📬 Penulis yang ditindak mendapat pemberitahuan lewat DM"
+    ]
+  },
+  {
+    "version": "3.86.1",
+    "date": "2026-12-04",
+    "title": "Activity: launcher lebih rapi dan voice di HP",
+    "highlights": [
+      "🎮 Game yang dimatikan tidak lagi muncul di daftar game Activity",
+      "🎙️ Voice lobi di HP kini bisa dibuka di Chrome atau Safari lewat tautan yang disalin, jadi tetap jalan saat keluar dari Discord"
+    ]
+  },
+  {
     "version": "3.86.0",
     "date": "2026-12-04",
     "title": "Tebak Lagu Activity tampil sebagai dek kaset interaktif",
