@@ -1,5 +1,26 @@
 [
   {
+    "version": "3.86.0",
+    "date": "2026-12-04",
+    "title": "Tebak Lagu Activity tampil sebagai dek kaset interaktif",
+    "highlights": [
+      "🎮 Tebak Lagu di Activity dirombak: pita kaset bergerak sebagai timer dan poin tampil di counter mekanis",
+      "🎞️ Seret kaset ke sampul jawaban, lalu lihat avatar pemain jatuh ke pilihannya saat jawaban dibuka",
+      "🃏 Dua joker baru: Gunting 50:50 dan Cap Taruhan"
+    ]
+  },
+  {
+    "version": "3.85.0",
+    "date": "2026-12-04",
+    "title": "Tampilan baru Sambung Kata Activity: gaya papan permainan",
+    "highlights": [
+      "🎲 Sambung Kata Activity tampil seperti papan permainan fisik: meja kayu, kartu pemain, ubin huruf, dan bom berwajah",
+      "💣 Bom melompat ke pemain yang kena giliran, dengan stiker efek seperti +N, KILAT!, dan KOMBO",
+      "⌨️ Papan huruf ubin untuk layar sentuh, nyaman dipakai di HP",
+      "🏆 Lobi, antrean, dan layar hasil ikut bergaya papan permainan"
+    ]
+  },
+  {
     "version": "3.84.2",
     "date": "2026-12-02",
     "title": "Banner game tayang langsung, panel suara lebih bersih",
