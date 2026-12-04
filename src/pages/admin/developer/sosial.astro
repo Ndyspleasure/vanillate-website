@@ -8,6 +8,13 @@
 // dari antrean 💌 (social.kata.remove — owner/admin; teks dikosongkan di bot,
 // hari streak penulis tetap, isi & alasan dicatat di channel arsip Discord).
 //
+// 🚩 Laporan Kata-Kata (bot: src/social/streak/reports.js): laporan member atas
+// kartu 💌, dikelompokkan per tulisan (social.kata.reports), keputusan admin
+// (social.kata.report.decide: tolak, atau tindak dengan batasi kiriman, kurangi
+// pelindung, ban, beri tahu penulis), sanksi aktif & cabut (social.kata.sanctions,
+// social.kata.sanction.revoke). Hasil berisi data pemain → dikosongkan bot 5 menit
+// setelah dikirim, jadi dibaca hanya saat tombol ditekan.
+//
 // Isi tulisan kata-kata berasal dari member server — tampilkan hanya untuk
 // pemantauan dan jangan disalin keluar panel.
 import AdminLayout from '@layouts/AdminLayout.astro';
@@ -26,6 +33,7 @@ import AdminPageHeader from '@components/AdminPageHeader.astro';
     <div id="soc-vani"></div>
     <div id="soc-detail"></div>
     <div id="soc-list"></div>
+    <div id="soc-lapor"></div>
     <div id="soc-kata"></div>
   </div>
 </AdminLayout>
@@ -36,6 +44,8 @@ import AdminPageHeader from '@components/AdminPageHeader.astro';
   import { fmtAngka } from '@/lib/admin-auth';
   import { bacaSnapshot, kirimPerintah } from '@/lib/dev-panel/client';
   import { fmtJam, freshness, notice, pill, section, stat, table, KELAS, type Tone } from '@/lib/dev-panel/ui';
+  import { discordMarkdownHtml } from '@/lib/dev-panel/discord-md';
+  import { BATAS, STATUS_LAPORAN, checkDecision, decisionSummary, sanctionLabel } from '@/lib/kata-report';
 
   const PAGE = 10;
   const FTONE: Record<string, Tone> = { configured: 'ok', missing_channel: 'warn', disabled: 'bad', not_configured: 'muted' };
@@ -67,7 +77,186 @@ import AdminPageHeader from '@components/AdminPageHeader.astro';
     renderRingkasan();
     renderVani();
     renderDaftar();
+    renderLaporOverview();
     renderKataOverview();
+  }
+
+  // ─── 🚩 Laporan Kata-Kata ──────────────────────────────────────────────────
+  function renderLaporOverview() {
+    const el = document.getElementById('soc-lapor')!;
+    if (el.dataset.open) return; // sedang membuka daftar laporan / sanksi
+    const r = snap.kata?.reports;
+    el.innerHTML = section('🚩 Laporan Kata-Kata', `
+      <p class="text-sm ${KELAS.muted}">Member yang melihat kartu 💌 di balasan Streak Tercatat bisa melaporkan tulisan itu lewat tombol 🚩 Laporkan (alasan + pesan opsional). Tidak ada sanksi otomatis: tinjau di sini, lalu tolak atau tindak penulisnya. Data laporan dibaca saat tombol ditekan dan dihapus dari hasil perintah setelah 5 menit.</p>
+      ${r ? `<div class="grid gap-4 sm:grid-cols-3">
+        ${stat('Laporan menunggu', fmtAngka(r.open), `${fmtAngka(r.openEntries)} tulisan`)}
+        ${stat('Sanksi aktif', fmtAngka(r.sanctionsActive), 'tulisan dibatasi, pelindung, atau ban')}
+      </div>` : notice('info', 'Ringkasan laporan belum tersedia. Fitur ini butuh bot versi terbaru (Update & Restart).')}
+      ${bolehEdit ? `<div class="flex flex-wrap gap-2">
+        <button type="button" data-lapor="open" class="${KELAS.tombol}">Tinjau laporan</button>
+        <button type="button" data-lapor="selesai" class="${KELAS.tombolNetral}">Riwayat keputusan</button>
+        <button type="button" id="lapor-sanksi" class="${KELAS.tombolNetral}">Sanksi aktif</button>
+      </div>` : `<p class="text-xs ${KELAS.muted}">Meninjau laporan butuh peran owner atau admin.</p>`}`);
+    el.querySelectorAll<HTMLElement>('[data-lapor]').forEach((b) => b.addEventListener('click', () => void bukaLaporan(b.dataset.lapor!, 1)));
+    document.getElementById('lapor-sanksi')?.addEventListener('click', () => void bukaSanksi());
+  }
+
+  function tutupLapor() {
+    const el = document.getElementById('soc-lapor')!;
+    delete el.dataset.open;
+    renderLaporOverview();
+  }
+
+  const orangHtml = (nama: string | null, id: string | null, server?: string | null, serverId?: string | null) =>
+    `${esc(nama ?? 'tanpa nama')}${id ? `<br><code class="text-xs ${KELAS.muted}">${esc(id)}</code>` : ''}${serverId ? `<br><span class="text-xs ${KELAS.muted}">${esc(server ?? `Server ${serverId}`)}</span>` : ''}`;
+
+  function formKeputusan(it: any): string {
+    const id = esc(it.entryId);
+    return `<form data-putus="${id}" class="space-y-3 rounded-xl border border-ink-900/10 dark:border-cream-100/10 p-4">
+      <div class="flex flex-wrap gap-4 text-sm">
+        <label class="inline-flex items-center gap-2"><input type="radio" name="decision" value="tindak"> Tindak penulis</label>
+        <label class="inline-flex items-center gap-2"><input type="radio" name="decision" value="tolak"> Tolak laporan</label>
+      </div>
+      <div data-tindakan class="grid gap-3 sm:grid-cols-2 text-sm">
+        <div class="space-y-1">
+          <label class="inline-flex items-center gap-2"><input type="checkbox" name="kirim"> 🚫 Tulisan tidak dibagikan</label>
+          <label class="${KELAS.label}">Lama (hari, 0 = permanen)<input name="kirimDays" type="number" min="0" max="${BATAS.maxDays}" value="7" class="${KELAS.input} mt-1"></label>
+        </div>
+        <div class="space-y-1">
+          <label class="inline-flex items-center gap-2"><input type="checkbox" name="pelindung"> 🛡️ Kurangi jatah pelindung</label>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="${KELAS.label}">Per minggu<input name="pelindungAmount" type="number" min="1" max="${BATAS.shieldsPerWeek}" value="1" class="${KELAS.input} mt-1"></label>
+            <label class="${KELAS.label}">Lama (hari, 0 = permanen)<input name="pelindungDays" type="number" min="0" max="${BATAS.maxDays}" value="14" class="${KELAS.input} mt-1"></label>
+          </div>
+        </div>
+        <label class="inline-flex items-center gap-2"><input type="checkbox" name="ban"> ⛔ Ban dari bot (seluruh fitur)</label>
+        <label class="inline-flex items-center gap-2"><input type="checkbox" name="notify" checked> ✉️ Beri tahu penulis lewat DM (tanpa identitas pelapor)</label>
+      </div>
+      <label class="${KELAS.label}">Catatan tim (opsional, ikut di DM bila penulis diberi tahu)<textarea name="note" rows="2" maxlength="${BATAS.noteMax}" class="${KELAS.input} mt-1"></textarea></label>
+      <div class="flex items-center gap-3"><button type="submit" class="${KELAS.tombol}">Kirim keputusan</button><span data-st class="text-xs"></span></div>
+    </form>`;
+  }
+
+  function kartuLaporan(it: any): string {
+    const w = it.writer ?? {};
+    const sanksi = (w.sanctions ?? []).map((x: any) => pill(sanctionLabel(x), 'warn')).join(' ');
+    const isi = it.content
+      ? `<blockquote class="border-l-4 border-pink-400 pl-3 text-sm whitespace-pre-line">${esc(it.content)}</blockquote>`
+      : `<p class="text-xs ${KELAS.muted}">(salinan isi tidak disimpan lagi)</p>`;
+    const baris = (it.reports ?? []).map((r: any) => [
+      orangHtml(r.reporterName, r.reporterId, r.reporterGuildName, r.reporterGuildId),
+      esc(r.reasonLabel ?? r.reason),
+      r.message ? `<div class="text-sm">${discordMarkdownHtml(String(r.message))}</div>` : `<span class="text-xs ${KELAS.muted}">tidak ada</span>`,
+      `<span class="text-xs">${esc(fmtJam(r.createdAt))}</span>`,
+      `<span class="text-xs">${esc(STATUS_LAPORAN[r.status] ?? r.status)}${r.resolution ? `<br>${esc(r.resolution)}` : ''}${r.resolvedBy ? `<br>oleh ${esc(r.resolvedBy)}` : ''}</span>`,
+    ]);
+    return `<div class="${KELAS.kartu} space-y-3">
+      <div class="flex flex-wrap items-center gap-2 text-sm">
+        <strong>Tulisan #${esc(it.entryId)}</strong>
+        <span class="${KELAS.muted}">${esc(it.day ?? '')}</span>
+        ${pill(`${fmtAngka(it.count)} laporan`, it.open ? 'warn' : 'muted')}
+        ${it.open ? pill('Menunggu ditinjau', 'warn') : pill('Sudah diputuskan', 'ok')}
+        ${it.archiveUrl ? `<a href="${esc(it.archiveUrl)}" target="_blank" rel="noopener noreferrer" class="text-xs underline">Log arsip Discord</a>` : ''}
+      </div>
+      ${isi}
+      <div class="text-sm"><span class="${KELAS.muted}">Penulis:</span> ${orangHtml(w.name, w.id, w.guildName, w.guildId)}
+        <div class="mt-1 flex flex-wrap gap-1">
+          ${pill(`${fmtAngka(w.reportedEntries)} tulisan pernah dilaporkan`, w.reportedEntries > 1 ? 'warn' : 'muted')}
+          ${w.banned ? pill('Sedang di-banned', 'bad') : ''}
+          ${sanksi}
+        </div>
+      </div>
+      ${table(['Pelapor', 'Alasan', 'Pesan', 'Waktu', 'Status'], baris, 'Tidak ada laporan.')}
+      ${bolehEdit && it.open ? formKeputusan(it) : ''}
+    </div>`;
+  }
+
+  async function bukaLaporan(status: string, page: number, pesan = '') {
+    const el = document.getElementById('soc-lapor')!;
+    el.dataset.open = 'laporan';
+    el.innerHTML = notice('info', 'Memuat laporan…');
+    const o = await kirimPerintah('social.kata.reports', { status, page });
+    if (!o.ok) { el.innerHTML = section('🚩 Laporan Kata-Kata', `${notice('error', o.error ?? 'Gagal.')}<button type="button" id="lapor-back" class="${KELAS.tombolNetral}">← Kembali</button>`); document.getElementById('lapor-back')!.addEventListener('click', tutupLapor); return; }
+    const L = o.result;
+    const PIL = [{ value: 'open', label: 'Menunggu ditinjau' }, { value: 'selesai', label: 'Sudah diputuskan' }, { value: 'semua', label: 'Semua' }];
+    el.innerHTML = section('🚩 Laporan Kata-Kata', `
+      <div class="flex flex-wrap items-end gap-3">
+        <label class="text-xs">Tampilkan<select id="lapor-filter" class="${KELAS.input} mt-1">${PIL.map((f) => `<option value="${f.value}" ${f.value === L.status ? 'selected' : ''}>${esc(f.label)}</option>`).join('')}</select></label>
+        <button type="button" id="lapor-back" class="${KELAS.tombolNetral}">← Kembali</button>
+      </div>
+      ${pesan ? notice('ok', pesan) : ''}
+      ${(L.items ?? []).length ? (L.items as any[]).map(kartuLaporan).join('') : `<p class="text-sm ${KELAS.muted}">Tidak ada laporan untuk pilihan ini.</p>`}
+      <div class="flex items-center gap-2 text-xs">
+        <button type="button" id="lapor-prev" class="${KELAS.tombolNetral}" ${L.page <= 1 ? 'disabled' : ''}>◀</button>
+        <span>Halaman ${esc(L.page)}/${esc(L.pages)} · ${esc(fmtAngka(L.count))} tulisan dilaporkan</span>
+        <button type="button" id="lapor-next" class="${KELAS.tombolNetral}" ${L.page >= L.pages ? 'disabled' : ''}>▶</button>
+      </div>`);
+    (document.getElementById('lapor-filter') as HTMLSelectElement).addEventListener('change', (ev) => void bukaLaporan((ev.target as HTMLSelectElement).value, 1));
+    document.getElementById('lapor-back')!.addEventListener('click', tutupLapor);
+    document.getElementById('lapor-prev')!.addEventListener('click', () => void bukaLaporan(L.status, L.page - 1));
+    document.getElementById('lapor-next')!.addEventListener('click', () => void bukaLaporan(L.status, L.page + 1));
+    el.querySelectorAll<HTMLFormElement>('form[data-putus]').forEach((f) => {
+      const sinkron = () => {
+        const tindak = (f.querySelector('input[name="decision"]:checked') as HTMLInputElement | null)?.value === 'tindak';
+        f.querySelector<HTMLElement>('[data-tindakan]')!.classList.toggle('opacity-40', !tindak);
+        f.querySelectorAll<HTMLInputElement>('[data-tindakan] input').forEach((i) => { i.disabled = !tindak; });
+      };
+      f.querySelectorAll('input[name="decision"]').forEach((i) => i.addEventListener('change', sinkron));
+      sinkron();
+      f.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const st = f.querySelector<HTMLElement>('[data-st]')!;
+        const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement | null);
+        const cek = checkDecision({
+          entryId: Number(f.dataset.putus),
+          decision: ((f.querySelector('input[name="decision"]:checked') as HTMLInputElement | null)?.value ?? '') as any,
+          note: String(v('note')?.value ?? ''),
+          kirim: Boolean(v('kirim')?.checked), kirimDays: String(v('kirimDays')?.value ?? ''),
+          pelindung: Boolean(v('pelindung')?.checked), pelindungAmount: String(v('pelindungAmount')?.value ?? ''),
+          pelindungDays: String(v('pelindungDays')?.value ?? ''),
+          ban: Boolean(v('ban')?.checked), notify: Boolean(v('notify')?.checked),
+        });
+        if (!cek.ok) { st.textContent = cek.error; st.className = 'text-xs text-red-600 dark:text-red-400'; return; }
+        if (!window.confirm(`${decisionSummary(cek.payload)}\n\nKirim keputusan untuk tulisan #${cek.payload.entryId}?`)) return;
+        st.textContent = 'Menunggu bot…';
+        st.className = 'text-xs';
+        const r = await kirimPerintah('social.kata.report.decide', cek.payload);
+        if (!r.ok) { st.textContent = r.error ?? 'Gagal.'; st.className = 'text-xs text-red-600 dark:text-red-400'; return; }
+        const dm = r.result?.notified === true ? ' Penulis sudah diberi tahu lewat DM.' : r.result?.notified === false ? ' DM ke penulis gagal (DM tertutup).' : '';
+        void bukaLaporan(L.status, L.page, `Tulisan #${cek.payload.entryId}: ${r.result?.summary ?? 'diputuskan'}.${dm}`);
+        void muat();
+      });
+    });
+  }
+
+  async function bukaSanksi(pesan = '') {
+    const el = document.getElementById('soc-lapor')!;
+    el.dataset.open = 'sanksi';
+    el.innerHTML = notice('info', 'Memuat sanksi…');
+    const o = await kirimPerintah('social.kata.sanctions', {});
+    const kembali = `<button type="button" id="lapor-back" class="${KELAS.tombolNetral}">← Kembali</button>`;
+    if (!o.ok) { el.innerHTML = section('🚩 Sanksi Aktif', `${notice('error', o.error ?? 'Gagal.')}${kembali}`); document.getElementById('lapor-back')!.addEventListener('click', tutupLapor); return; }
+    const rows = (o.result?.rows ?? []) as any[];
+    el.innerHTML = section('🚩 Sanksi Aktif', `
+      ${kembali}
+      ${pesan ? notice('ok', pesan) : ''}
+      ${table(['Penulis', 'Sanksi', 'Dari tulisan', 'Diberikan', 'Aksi'], rows.map((x) => [
+        orangHtml(x.name, x.userId),
+        `${esc(sanctionLabel(x))}${x.reason ? `<br><span class="text-xs ${KELAS.muted}">${esc(x.reason)}</span>` : ''}`,
+        x.entryId ? `#${esc(x.entryId)}` : '<span class="text-xs">tidak ada</span>',
+        `<span class="text-xs">${esc(fmtJam(x.at))}${x.by ? `<br>oleh ${esc(x.by)}` : ''}</span>`,
+        `<button type="button" data-cabut="${esc(x.id)}" data-kind="${esc(x.kind)}" class="${KELAS.tombolNetral}">Cabut</button>`,
+      ]), 'Tidak ada sanksi aktif.')}`);
+    document.getElementById('lapor-back')!.addEventListener('click', tutupLapor);
+    el.querySelectorAll<HTMLButtonElement>('[data-cabut]').forEach((b) => b.addEventListener('click', async () => {
+      const ban = b.dataset.kind === 'ban';
+      if (!window.confirm(ban ? 'Cabut sanksi ini? Ban dari bot juga dicabut.' : 'Cabut sanksi ini?')) return;
+      b.disabled = true;
+      const r = await kirimPerintah('social.kata.sanction.revoke', { id: Number(b.dataset.cabut) });
+      if (!r.ok) { b.disabled = false; alert(r.error ?? 'Gagal.'); return; }
+      void bukaSanksi(ban ? 'Sanksi dan ban dicabut.' : 'Sanksi dicabut.');
+      void muat();
+    }));
   }
 
   function renderRingkasan() {
