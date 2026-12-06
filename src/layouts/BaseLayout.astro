@@ -109,7 +109,11 @@ const { title, description, image, imageAlt, noindex, article, rawTitle } = Astr
                 }
               });
             },
-            { threshold: 0.12, rootMargin: '0px 0px -8% 0px' },
+            // threshold 0 (bukan rasio): elemen yang lebih tinggi dari layar
+            // (mis. section Wallet di /terms, ~10.000 px di HP) tidak pernah
+            // mencapai 12% terlihat sehingga tetap transparan. Margin bawah
+            // -8% menjaga elemen baru muncul setelah masuk sedikit ke layar.
+            { threshold: 0, rootMargin: '0px 0px -8% 0px' },
           );
           revealEls.forEach((el) => io.observe(el));
         }
