@@ -1,5 +1,16 @@
 [
   {
+    "version": "3.88.1",
+    "date": "2026-12-06",
+    "title": "Filter Kata-Kata Tukar Kata jauh lebih ketat",
+    "highlights": [
+      "🛡️ Tulisan kasar, hinaan, ancaman, dan pelecehan lebih sulit lolos, walau disamarkan dengan huruf aneh, spasi, atau angka",
+      "🔗 Link, nomor telepon, akun media sosial, dan promosi judi atau pinjol ikut ditolak lebih rapat",
+      "🔁 Tulisan spam, ketikan acak, dan banjir emoji ditolak",
+      "✅ Kata biasa seperti memekik, pelerin, dan sialang tidak lagi salah ditolak"
+    ]
+  },
+  {
     "version": "3.88.0",
     "date": "2026-12-05",
     "title": "Werewolf di Vanillate Activity jadi desa kertas yang hidup",
