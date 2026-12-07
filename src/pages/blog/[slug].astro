@@ -11,6 +11,7 @@
 import BaseLayout from '@layouts/BaseLayout.astro';
 import RedirectStub from '@components/RedirectStub.astro';
 import PostCard from '@components/blog/PostCard.astro';
+import ArticleCta from '@components/blog/ArticleCta.astro';
 import { getBlog } from '@/lib/blog/sanity';
 import type { BlogPost } from '@/lib/blog/model';
 import {
@@ -179,7 +180,7 @@ const linkMuted = 'hover:text-amber-600 dark:hover:text-amber-400 transition-col
       <div class="container-page mt-12 grid gap-12 lg:grid-cols-[minmax(0,1fr)_260px]">
         <div class="min-w-0 max-w-[720px]">
           {post.tldr.length > 0 && (
-            <section aria-labelledby="poin-penting" class="mb-10 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-6">
+            <section id="poin-penting-ringkas" aria-labelledby="poin-penting" class="mb-10 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-6">
               <h2 id="poin-penting" class="font-mono text-xs uppercase tracking-[0.2em] text-amber-700 dark:text-amber-400 mb-3">Poin penting</h2>
               <ul class="space-y-2">
                 {post.tldr.map((t) => (
@@ -202,6 +203,8 @@ const linkMuted = 'hover:text-amber-600 dark:hover:text-amber-400 transition-col
 
           <div class="blog-isi" set:html={html} />
           {adAkhir && <Fragment set:html={adAkhir} />}
+
+          <ArticleCta products={produk} />
 
           {faqHtml.length > 0 && (
             <section aria-labelledby="faq-artikel" class="mt-14">

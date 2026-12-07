@@ -1,0 +1,36 @@
+---
+// CTA di akhir isi artikel (SXO). Ada produk terkait → kartu ajakan ke produk
+// itu (maks. 2). Kosong → kartu default yang mengajak mencoba layanan utama.
+import { site } from '@data/site';
+import { url } from '@utils/url';
+import type { ProductLite } from '@/lib/blog/product-card';
+
+export interface Props {
+  products?: ProductLite[];
+}
+
+const { products = [] } = Astro.props;
+const shown = products.slice(0, 2);
+const card =
+  'group block rounded-2xl border border-amber-500/30 bg-amber-500/5 p-6 hover:border-amber-500/60 transition-colors';
+const title =
+  'font-display text-xl font-semibold tracking-tightest group-hover:text-amber-700 dark:group-hover:text-amber-400 transition-colors';
+---
+
+<section class="mt-12 grid gap-4" aria-label="Ajakan mencoba">
+  {shown.length > 0 ? (
+    shown.map((p) => (
+      <a href={url(`/products/${p.slug}`)} class={card}>
+        <p class="eyebrow mb-2">Coba sekarang</p>
+        <p class={title}>Coba {p.name} →</p>
+        {p.tagline && <p class="mt-2 text-sm text-ink-600 dark:text-cream-200/80 leading-relaxed">{p.tagline}</p>}
+      </a>
+    ))
+  ) : (
+    <a href={site.url} class={card}>
+      <p class="eyebrow mb-2">Coba sekarang</p>
+      <p class={title}>Coba layanan {site.name} →</p>
+      <p class="mt-2 text-sm text-ink-600 dark:text-cream-200/80 leading-relaxed">{site.tagline}</p>
+    </a>
+  )}
+</section>

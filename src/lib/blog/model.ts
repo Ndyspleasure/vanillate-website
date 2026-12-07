@@ -327,6 +327,9 @@ export function canonicalUrl(siteUrl: string, path: string): string {
 
 const abs = (site: SiteInfo, path: string) => canonicalUrl(site.url, path);
 
+/** Selector h1 judul dan kontainer tldr "Poin penting" (id di [slug].astro). */
+export const SPEAKABLE_SELECTORS = ['h1', '#poin-penting-ringkas'];
+
 export function blogPostingJsonLd(post: BlogPost, site: SiteInfo, ogImage: string | null) {
   const url = abs(site, postPath(post.slug));
   const node: Record<string, unknown> = {
@@ -342,6 +345,8 @@ export function blogPostingJsonLd(post: BlogPost, site: SiteInfo, ogImage: strin
     wordCount: post.wordCount,
     publisher: { '@id': `${site.url}/#organization` },
     isPartOf: { '@id': `${site.url}/#website` },
+    // Bagian yang layak dibacakan asisten suara: judul (h1) dan "Poin penting".
+    speakable: { '@type': 'SpeakableSpecification', cssSelector: SPEAKABLE_SELECTORS },
   };
   if (ogImage) node.image = [ogImage];
   if (post.author) {
@@ -349,6 +354,7 @@ export function blogPostingJsonLd(post: BlogPost, site: SiteInfo, ogImage: strin
       '@type': 'Person',
       name: post.author.name,
       url: abs(site, authorPath(post.author.slug)),
+      ...(post.author.role ? { jobTitle: post.author.role } : {}),
       ...(post.author.links.length ? { sameAs: post.author.links } : {}),
     };
   } else {
