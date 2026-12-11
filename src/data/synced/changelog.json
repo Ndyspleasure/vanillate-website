@@ -1,5 +1,16 @@
 [
   {
+    "version": "3.89.0",
+    "date": "2026-12-07",
+    "title": "Bot pengisi lobi kini punya kepribadian dan bisa ngobrol",
+    "highlights": [
+      "🎭 Bot pengisi di UNO dan Werewolf punya nama dan gaya bicara sendiri, bisa menyapa, bereaksi, dan berkomentar saat menang atau kalah",
+      "🐺 Di Werewolf, bot yang kamu tuduh akan membela diri",
+      "🎮 Obrolan bot juga muncul di chat room Vanillate Activity",
+      "🛡️ Lobi yang hanya berisi satu pemain dan bot pengisi tidak lagi memberi VP aktivitas harian"
+    ]
+  },
+  {
     "version": "3.88.1",
     "date": "2026-12-06",
     "title": "Filter Kata-Kata Tukar Kata jauh lebih ketat",
