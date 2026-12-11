@@ -960,9 +960,9 @@ export function mountServerPage(cfg: PageConfig): void {
     if (!data || !editable()) return '';
     const n = changes().length;
     if (!n) reviewOpen = false;
-    // Tab edit (Game/Social Hub) selalu menampilkan bar (tombol nonaktif bila
-    // tidak ada perubahan); tab lain hanya bila ada draft yang belum disimpan.
-    if (!SECTION_OF_TAB[tab] && !n && !saving) return '';
+    // Bar hanya tampil bila ada draft yang belum disimpan (atau sedang menyimpan),
+    // supaya tidak memakan tempat saat admin tidak mengubah apa pun.
+    if (!n && !saving) return '';
     return `
       <div class="pointer-events-none fixed bottom-28 left-3 right-3 z-30 sm:bottom-4 sm:left-1/2 sm:right-auto sm:w-[min(44rem,calc(100vw-14rem))] sm:-translate-x-1/2" data-region="savebar">
         <div class="pointer-events-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-2xl border px-3 py-2.5 shadow-lg backdrop-blur sm:px-4 sm:py-3 ${
