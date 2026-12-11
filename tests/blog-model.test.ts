@@ -184,6 +184,23 @@ test('JSON-LD BlogPosting lengkap & aman dari </script>', () => {
   assert.equal(jsonLdString(ld).includes('</script>'), false);
 });
 
+test('JSON-LD BlogPosting: speakable dan author.jobTitle/sameAs', () => {
+  const site = { url: 'https://vanillate.id', name: 'Vanillate Studio', logo: 'https://vanillate.id/logo.png' };
+  const dengan = buildBlogData({
+    authors: [{ id: 'a', name: 'Andi', slug: 'andi', role: 'Pendiri', links: ['https://example.com/andi'] }],
+    posts: [raw({ authorId: 'a' })],
+  });
+  const ld = blogPostingJsonLd(dengan.posts[0], site, null);
+  assert.deepEqual(ld.speakable, { '@type': 'SpeakableSpecification', cssSelector: ['h1', '#poin-penting-ringkas'] });
+  assert.equal((ld.author as any).jobTitle, 'Pendiri');
+  assert.deepEqual((ld.author as any).sameAs, ['https://example.com/andi']);
+
+  const tanpa = buildBlogData({ authors: [{ id: 'b', name: 'Budi', slug: 'budi' }], posts: [raw({ authorId: 'b' })] });
+  const ld2 = blogPostingJsonLd(tanpa.posts[0], site, null);
+  assert.equal('jobTitle' in (ld2.author as object), false);
+  assert.equal('sameAs' in (ld2.author as object), false);
+});
+
 // ─── Editor CMS (src/lib/blog/editor.ts) ─────────────────────────────────────
 import { isoKeLokal, lokalKeIso, rapikanTulisanAi, seoChecklist, skorSeo } from '../src/lib/blog/editor.ts';
 

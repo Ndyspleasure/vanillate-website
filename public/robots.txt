@@ -6,4 +6,31 @@ Allow: /
 # penjagaan data ada di Row Level Security Supabase.
 Disallow: /admin
 
+# Crawler AI/pencari AI: diizinkan eksplisit (sama dengan aturan umum).
+# Grup yang menyebut User-agent sendiri tidak mewarisi grup *, jadi
+# Disallow /admin diulang di tiap blok.
+User-agent: GPTBot
+Allow: /
+Disallow: /admin
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /admin
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /admin
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /admin
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /admin
+
 Sitemap: https://vanillate.id/sitemap-index.xml

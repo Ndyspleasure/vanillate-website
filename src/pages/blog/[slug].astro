@@ -11,6 +11,7 @@
 import BaseLayout from '@layouts/BaseLayout.astro';
 import RedirectStub from '@components/RedirectStub.astro';
 import PostCard from '@components/blog/PostCard.astro';
+import ArticleCta from '@components/blog/ArticleCta.astro';
 import { getBlog } from '@/lib/blog/sanity';
 import type { BlogPost } from '@/lib/blog/model';
 import {
@@ -179,7 +180,7 @@ const linkMuted = 'hover:text-amber-600 dark:hover:text-amber-400 transition-col
       <div class="container-page mt-12 grid gap-12 lg:grid-cols-[minmax(0,1fr)_260px]">
         <div class="min-w-0 max-w-[720px]">
           {post.tldr.length > 0 && (
-            <section aria-labelledby="poin-penting" class="mb-10 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-6">
+            <section id="poin-penting-ringkas" aria-labelledby="poin-penting" class="mb-10 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-6">
               <h2 id="poin-penting" class="font-mono text-xs uppercase tracking-[0.2em] text-amber-700 dark:text-amber-400 mb-3">Poin penting</h2>
               <ul class="space-y-2">
                 {post.tldr.map((t) => (
@@ -202,6 +203,8 @@ const linkMuted = 'hover:text-amber-600 dark:hover:text-amber-400 transition-col
 
           <div class="blog-isi" set:html={html} />
           {adAkhir && <Fragment set:html={adAkhir} />}
+
+          <ArticleCta products={produk} />
 
           {faqHtml.length > 0 && (
             <section aria-labelledby="faq-artikel" class="mt-14">
@@ -284,17 +287,10 @@ const linkMuted = 'hover:text-amber-600 dark:hover:text-amber-400 transition-col
         </aside>
       </div>
 
-      <!-- PRODUK & FAQ TERKAIT -->
-      {(produk.length > 0 || faqTerkait.length > 0) && (
-        <section class="container-page mt-16" aria-label="Produk dan panduan terkait">
+      <!-- FAQ TERKAIT (kartu produk ada di ArticleCta) -->
+      {faqTerkait.length > 0 && (
+        <section class="container-page mt-16" aria-label="Panduan terkait">
           <div class="grid gap-6 md:grid-cols-2 max-w-5xl">
-            {produk.map((p) => (
-              <a href={url(`/products/${p.slug}`)} class="group rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/40 dark:bg-ink-900/40 p-6 hover:border-amber-500/40 transition-colors">
-                <p class="eyebrow mb-2">Coba produknya</p>
-                <p class="font-display text-xl font-semibold tracking-tightest group-hover:text-amber-700 dark:group-hover:text-amber-400 transition-colors">{p.name} →</p>
-                <p class="mt-2 text-sm text-ink-600 dark:text-cream-200/80 leading-relaxed">{p.tagline}</p>
-              </a>
-            ))}
             {faqTerkait.length > 0 && (
               <div class="rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-6">
                 <p class="eyebrow mb-3">Panduan & FAQ terkait</p>
