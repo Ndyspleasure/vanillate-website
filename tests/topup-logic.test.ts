@@ -38,10 +38,17 @@ test('callback Duitku: tanda tangan benar diterima, dipalsukan ditolak', () => {
 
 test('tanda tangan relay cocok dengan rumus relay di repo bot (topup/relay/core.js)', async () => {
   const body = '{"ref_id":"VT261213AAAAAAAA"}';
-  assert.equal(relaySigningString(100, 'post', '/v1/order', body), `100\nPOST\n/v1/order\n${body}`);
-  const h = await relayHeaders('s'.repeat(40), 'POST', '/v1/order', body, 100);
+  const n = 'abcdef0123456789abcdef01';
+  assert.equal(relaySigningString(100, n, 'post', '/v1/order', body), `100\n${n}\nPOST\n/v1/order\n${body}`);
+  const h = await relayHeaders('s'.repeat(40), 'POST', '/v1/order', body, 100, n);
   assert.equal(h['x-relay-ts'], '100');
-  assert.equal(h['x-relay-sig'], createHmac('sha256', 's'.repeat(40)).update(`100\nPOST\n/v1/order\n${body}`).digest('hex'));
+  assert.equal(h['x-relay-nonce'], n);
+  assert.equal(h['x-relay-sig'], createHmac('sha256', 's'.repeat(40)).update(`100\n${n}\nPOST\n/v1/order\n${body}`).digest('hex'));
+  // Nonce bawaan acak dan lolos pola relay (/^[A-Za-z0-9_-]{16,64}$/).
+  const a = await relayHeaders('s'.repeat(40), 'GET', '/v1/balance', '', 100);
+  const b = await relayHeaders('s'.repeat(40), 'GET', '/v1/balance', '', 100);
+  assert.match(a['x-relay-nonce'], /^[A-Za-z0-9_-]{16,64}$/);
+  assert.notEqual(a['x-relay-sig'], b['x-relay-sig']);
 });
 
 test('harga jual: markup, pembulatan ke atas, tidak di bawah modal', () => {

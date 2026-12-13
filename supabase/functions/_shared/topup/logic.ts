@@ -66,13 +66,20 @@ export function safeEqual(a: string, b: string): boolean {
 
 // ─── Relay VPS (repo bot: topup/relay/core.js, format HARUS sama) ───────────
 
-export function relaySigningString(ts: number, method: string, pathWithQuery: string, body: string): string {
-  return `${ts}\n${method.toUpperCase()}\n${pathWithQuery}\n${body || ''}`;
+export function relaySigningString(ts: number, nonce: string, method: string, pathWithQuery: string, body: string): string {
+  return `${ts}\n${nonce}\n${method.toUpperCase()}\n${pathWithQuery}\n${body || ''}`;
 }
 
-export async function relayHeaders(secret: string, method: string, pathWithQuery: string, body: string, nowSec = Math.floor(Date.now() / 1000)) {
-  const sig = await hmacHex(secret, relaySigningString(nowSec, method, pathWithQuery, body));
-  return { 'x-relay-ts': String(nowSec), 'x-relay-sig': sig };
+/** Nonce acak per permintaan (24 karakter hex) supaya permintaan identik di detik yang sama tidak dianggap replay. */
+export function relayNonce(): string {
+  const b = new Uint8Array(12);
+  crypto.getRandomValues(b);
+  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+export async function relayHeaders(secret: string, method: string, pathWithQuery: string, body: string, nowSec = Math.floor(Date.now() / 1000), nonce = relayNonce()) {
+  const sig = await hmacHex(secret, relaySigningString(nowSec, nonce, method, pathWithQuery, body));
+  return { 'x-relay-ts': String(nowSec), 'x-relay-nonce': nonce, 'x-relay-sig': sig };
 }
 
 // ─── Duitku ──────────────────────────────────────────────────────────────────

@@ -17,7 +17,7 @@ Supabase CMS (lvfwopnvvqncopvathop)
    │  Edge Function `topup-webhook` (callback Duitku + petunjuk Sancay)
    │  Edge Function `topup-admin` (aksi CMS, peran dicek dari admin_users)
    │
-   │  HTTPS + HMAC (X-Relay-Ts, X-Relay-Sig), lewat Cloudflare Tunnel
+   │  HTTPS + HMAC (X-Relay-Ts, X-Relay-Nonce, X-Relay-Sig), lewat Cloudflare Tunnel
    ▼
 Relay di VPS bot (PM2 "vanillate topup", 127.0.0.1:8790)
    │  satu-satunya pemegang SANCAY_API_KEY, IP VPS di whitelist Sancay
