@@ -1,0 +1,117 @@
+// Tes logika murni Top Up (supabase/functions/_shared/topup/logic.ts).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash, createHmac } from 'node:crypto';
+import {
+  duitkuCallbackSignature, duitkuDatetime, duitkuInquirySignature, duitkuMethodsSignature, duitkuStatusSignature,
+  gameRow, INVOICE_RE, md5, newInvoice, newLookupKey, normalizeWa, parseCheckout, parseDuitkuCallback,
+  productRows, publicOrder, relayHeaders, relaySigningString, sellPrice, verifyDuitkuCallback, voucherDiscount,
+  type Voucher,
+} from '../supabase/functions/_shared/topup/logic.ts';
+
+test('md5 sama dengan node:crypto (ASCII, UTF-8, panjang batas blok)', () => {
+  for (const s of ['', 'a', 'abc', 'D0001VT261213ABCDEFGH21700kunci', 'é💳 top up', 'x'.repeat(55), 'x'.repeat(56), 'x'.repeat(64), 'x'.repeat(1000)]) {
+    assert.equal(md5(s), createHash('md5').update(s, 'utf8').digest('hex'), JSON.stringify(s.slice(0, 10)));
+  }
+});
+
+test('tanda tangan Duitku sesuai rumus dokumentasi', async () => {
+  const m = (s: string) => createHash('md5').update(s).digest('hex');
+  assert.equal(duitkuInquirySignature('D0001', 'VT261213AAAAAAAA', 21700, 'KEY'), m('D0001VT261213AAAAAAAA21700KEY'));
+  assert.equal(duitkuCallbackSignature('D0001', '21700', 'VT261213AAAAAAAA', 'KEY'), m('D000121700VT261213AAAAAAAAKEY'));
+  assert.equal(duitkuStatusSignature('D0001', 'VT261213AAAAAAAA', 'KEY'), m('D0001VT261213AAAAAAAAKEY'));
+  assert.equal(await duitkuMethodsSignature('D0001', 10000, '2026-12-13 10:00:00', 'KEY'),
+    createHash('sha256').update('D0001100002026-12-13 10:00:00KEY').digest('hex'));
+  assert.equal(duitkuDatetime(new Date('2026-12-13T03:00:00Z')), '2026-12-13 10:00:00');
+});
+
+test('callback Duitku: tanda tangan benar diterima, dipalsukan ditolak', () => {
+  const sig = duitkuCallbackSignature('D0001', '21700', 'VT261213AAAAAAAA', 'KEY');
+  const raw = new URLSearchParams({ merchantCode: 'D0001', amount: '21700', merchantOrderId: 'VT261213AAAAAAAA', resultCode: '00', reference: 'DS1', signature: sig }).toString();
+  const cb = parseDuitkuCallback(raw)!;
+  assert.ok(verifyDuitkuCallback(cb, 'D0001', 'KEY'));
+  assert.ok(!verifyDuitkuCallback({ ...cb, amount: '1' }, 'D0001', 'KEY'), 'nominal diubah');
+  assert.ok(!verifyDuitkuCallback(cb, 'D0002', 'KEY'), 'merchant lain');
+  assert.ok(!verifyDuitkuCallback(cb, 'D0001', ''), 'tanpa kunci');
+  assert.equal(parseDuitkuCallback('merchantCode=D0001'), null);
+});
+
+test('tanda tangan relay cocok dengan rumus relay di repo bot (topup/relay/core.js)', async () => {
+  const body = '{"ref_id":"VT261213AAAAAAAA"}';
+  const n = 'abcdef0123456789abcdef01';
+  assert.equal(relaySigningString(100, n, 'post', '/v1/order', body), `100\n${n}\nPOST\n/v1/order\n${body}`);
+  const h = await relayHeaders('s'.repeat(40), 'POST', '/v1/order', body, 100, n);
+  assert.equal(h['x-relay-ts'], '100');
+  assert.equal(h['x-relay-nonce'], n);
+  assert.equal(h['x-relay-sig'], createHmac('sha256', 's'.repeat(40)).update(`100\n${n}\nPOST\n/v1/order\n${body}`).digest('hex'));
+  // Nonce bawaan acak dan lolos pola relay (/^[A-Za-z0-9_-]{16,64}$/).
+  const a = await relayHeaders('s'.repeat(40), 'GET', '/v1/balance', '', 100);
+  const b = await relayHeaders('s'.repeat(40), 'GET', '/v1/balance', '', 100);
+  assert.match(a['x-relay-nonce'], /^[A-Za-z0-9_-]{16,64}$/);
+  assert.notEqual(a['x-relay-sig'], b['x-relay-sig']);
+});
+
+test('harga jual: markup, pembulatan ke atas, tidak di bawah modal', () => {
+  assert.equal(sellPrice(21500, { pct: 5, flat: 0, roundTo: 100 }), 22600);
+  assert.equal(sellPrice(21500, { pct: 0, flat: 250, roundTo: 500 }), 22000);
+  assert.equal(sellPrice(21500, { pct: 0, flat: 0, roundTo: 1000 }), 22000);
+  assert.equal(sellPrice(999, { pct: -50, flat: -10, roundTo: 1 }), 999);
+});
+
+const V = (o: Partial<Voucher>): Voucher => ({ code: 'X', kind: 'percent', value: 10, max_discount: null, min_amount: 0, quota: null, used: 0, game_slug: null, active: true, starts_at: null, ends_at: null, ...o });
+
+test('voucher: persen, batas, kuota, game, masa berlaku, tidak di bawah modal', () => {
+  assert.deepEqual(voucherDiscount(V({}), 20000, 10000, 'ml'), { ok: true, discount: 2000 });
+  assert.deepEqual(voucherDiscount(V({ max_discount: 500 }), 20000, 10000, 'ml'), { ok: true, discount: 500 });
+  assert.deepEqual(voucherDiscount(V({ kind: 'flat', value: 5000 }), 20000, 18000, 'ml'), { ok: true, discount: 2000 });
+  assert.equal(voucherDiscount(V({ quota: 1, used: 1 }), 20000, 10000, 'ml').ok, false);
+  assert.equal(voucherDiscount(V({ game_slug: 'ff' }), 20000, 10000, 'ml').ok, false);
+  assert.equal(voucherDiscount(V({ ends_at: '2020-01-01T00:00:00Z' }), 20000, 10000, 'ml').ok, false);
+  assert.equal(voucherDiscount(V({ min_amount: 50000 }), 20000, 10000, 'ml').ok, false);
+  assert.equal(voucherDiscount(V({}), 20000, 20000, 'ml').ok, false);
+  assert.equal(voucherDiscount(null, 20000, 10000, 'ml').ok, false);
+});
+
+test('invoice & kunci: format tetap, cocok dengan pola ref_id relay', () => {
+  const inv = newInvoice(new Date('2026-12-13T20:00:00Z'));
+  assert.match(inv, INVOICE_RE);
+  assert.ok(inv.startsWith('VT261214'), 'tanggal WIB');
+  assert.match(inv, /^VT[A-Z0-9-]{6,40}$/);
+  assert.equal(newLookupKey().length, 24);
+  assert.notEqual(newLookupKey(), newLookupKey());
+});
+
+test('validasi checkout', () => {
+  const base = { product_id: 3312, target: '12345678', zone: '2201', wa: '0812-3456-7890', method: 'sp' };
+  const ok = parseCheckout(base);
+  assert.ok(ok.ok);
+  if (ok.ok) {
+    assert.equal(ok.input.wa, '6281234567890');
+    assert.equal(ok.input.method, 'SP');
+  }
+  assert.equal(parseCheckout({ ...base, wa: '', email: '' }).ok, false, 'kontak wajib');
+  assert.equal(parseCheckout({ ...base, target: '<script>' }).ok, false);
+  assert.equal(parseCheckout({ ...base, product_id: 'x' }).ok, false);
+  assert.equal(parseCheckout({ ...base, voucher: 'a b' }).ok, false);
+  assert.equal(normalizeWa('+62 812 3456 789'), '628123456789');
+  assert.equal(normalizeWa('12345'), null);
+});
+
+test('order publik tidak membocorkan modal, kunci, kontak, atau catatan internal', () => {
+  const o = publicOrder({ invoice: 'VT261213AAAAAAAA', status: 'success', cost: 1, cost_actual: 1, lookup_key: 'k', contact_email: 'a@b.c', contact_wa: '62', message: 'internal', sn: 'SN1', pay_url: 'https://p', total: 5 });
+  const s = JSON.stringify(o);
+  for (const bocor of ['lookup_key', '"cost', 'contact_', 'internal']) assert.ok(!s.includes(bocor), bocor);
+  assert.equal(o.sn, 'SN1');
+  assert.equal(o.pay_url, null, 'tautan bayar disembunyikan setelah lunas');
+  // Fee yang ditampilkan ke pembeli = bagian yang benar-benar ia bayar.
+  assert.equal(publicOrder({ status: 'paid', price: 23000, discount: 1000, fee: 200, total: 22200 }).fee, 200);
+  assert.equal(publicOrder({ status: 'paid', price: 23000, discount: 0, fee: 200, total: 23000 }).fee, 0);
+});
+
+test('katalog Sancay → baris tabel', () => {
+  const g = gameRow({ id: 12, slug: 'mobile-legends', name: 'Mobile Legends', image: 'http://x', fields: [{ name: 'target', label: 'User ID', required: true }, { name: 'evil', label: 'x' }] });
+  assert.equal(g.image, null, 'hanya https');
+  assert.equal(g.fields.length, 1);
+  const rows = productRows('mobile-legends', [{ id: 1, name: 'A', price: 21500, stock_status: 'out' }, { id: 'x', price: 1 }], { pct: 5, flat: 0, roundTo: 100 });
+  assert.deepEqual(rows.map((r) => [r.id, r.cost, r.price, r.in_stock]), [[1, 21500, 22600, false]]);
+});

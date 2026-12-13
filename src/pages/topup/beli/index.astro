@@ -1,0 +1,229 @@
+---
+// Top Up Vanillate: formulir beli satu game (?g=<slug>). docs/TOPUP.md §3.
+// Biaya: 1 RPC topup_game saat dibuka, 1 panggilan metode bayar per nominal
+// (di-cache Edge Function), cek nama akun dan voucher hanya saat diklik.
+import BaseLayout from '@layouts/BaseLayout.astro';
+const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-4 py-2.5 text-sm outline-none focus:border-amber-500 transition-colors';
+const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/40 dark:bg-ink-900/40 p-5';
+const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-amber-500 text-sm font-semibold text-ink-900';
+---
+
+<BaseLayout title="Beli Top Up" description="Isi ID akun, pilih nominal, lalu bayar. Top up diproses otomatis." noindex={true}>
+  <section class="container-page pt-12 pb-20">
+    <a href="/topup/" class="text-sm text-ink-500 dark:text-cream-300/60 hover:text-amber-600">Kembali ke daftar game</a>
+    <div id="kosong" class="hidden mt-10 text-sm"></div>
+
+    <div id="isi" class="hidden mt-6 grid gap-6 lg:grid-cols-[1fr_340px]">
+      <div class="space-y-5">
+        <header class="flex items-center gap-4">
+          <img id="g-img" alt="" class="hidden h-16 w-16 rounded-2xl object-cover" />
+          <div>
+            <h1 id="g-nama" class="font-display text-3xl font-semibold tracking-tightest"></h1>
+            <p id="g-pub" class="text-sm text-ink-500 dark:text-cream-300/60"></p>
+          </div>
+        </header>
+        <p id="g-note" class="hidden rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm whitespace-pre-line"></p>
+
+        <section class={CARD}>
+          <h2 class="flex items-center gap-3 font-semibold"><span class={STEP}>1</span> Data akun</h2>
+          <div id="fields" class="mt-4 grid gap-4 sm:grid-cols-2"></div>
+          <div class="mt-3 flex flex-wrap items-center gap-3">
+            <button type="button" id="b-nick" class="hidden rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm hover:bg-ink-900/5 dark:hover:bg-cream-100/5">Cek nama akun</button>
+            <p id="nick" class="text-sm" role="status" aria-live="polite"></p>
+          </div>
+        </section>
+
+        <section class={CARD}>
+          <h2 class="flex items-center gap-3 font-semibold"><span class={STEP}>2</span> Pilih nominal</h2>
+          <div id="produk" class="mt-4 grid gap-3 grid-cols-2 sm:grid-cols-3"></div>
+        </section>
+
+        <section class={CARD}>
+          <h2 class="flex items-center gap-3 font-semibold"><span class={STEP}>3</span> Metode pembayaran</h2>
+          <div id="metode" class="mt-4 grid gap-3 sm:grid-cols-2">
+            <p class="text-sm text-ink-500 dark:text-cream-300/60">Pilih nominal dulu.</p>
+          </div>
+        </section>
+
+        <section class={CARD}>
+          <h2 class="flex items-center gap-3 font-semibold"><span class={STEP}>4</span> Kontak untuk bukti pesanan</h2>
+          <div class="mt-4 grid gap-4 sm:grid-cols-2">
+            <div><label class="block text-sm font-medium mb-1.5" for="email">Email</label><input id="email" type="email" maxlength="120" class={INPUT} placeholder="nama@email.com" /></div>
+            <div><label class="block text-sm font-medium mb-1.5" for="wa">WhatsApp</label><input id="wa" inputmode="tel" maxlength="20" class={INPUT} placeholder="081234567890" /></div>
+          </div>
+          <p class="mt-2 text-xs text-ink-500 dark:text-cream-300/60">Isi salah satu. Email dipakai untuk mengirim bukti dan untuk cek pesanan.</p>
+        </section>
+      </div>
+
+      <aside class="lg:sticky lg:top-24 h-fit space-y-4">
+        <section class={CARD}>
+          <h2 class="font-semibold">Ringkasan</h2>
+          <dl class="mt-4 space-y-2 text-sm">
+            <div class="flex justify-between gap-3"><dt class="text-ink-500 dark:text-cream-300/60">Produk</dt><dd id="r-produk" class="text-right">Belum dipilih</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-500 dark:text-cream-300/60">Harga</dt><dd id="r-harga">Rp0</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-500 dark:text-cream-300/60">Potongan voucher</dt><dd id="r-diskon">Rp0</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-500 dark:text-cream-300/60">Biaya pembayaran</dt><dd id="r-fee">Rp0</dd></div>
+            <div class="flex justify-between gap-3 border-t border-ink-900/10 dark:border-cream-100/10 pt-2 font-semibold"><dt>Total</dt><dd id="r-total">Rp0</dd></div>
+          </dl>
+          <div class="mt-4 flex gap-2">
+            <input id="voucher" maxlength="24" class={INPUT} placeholder="Kode voucher" aria-label="Kode voucher" />
+            <button type="button" id="b-voucher" class="rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-3 text-sm">Pakai</button>
+          </div>
+          <p id="v-msg" class="mt-2 text-xs" role="status" aria-live="polite"></p>
+          <button type="button" id="b-bayar" class="mt-5 w-full rounded-xl bg-amber-500 px-4 py-3 font-semibold text-ink-900 hover:bg-amber-400 disabled:opacity-50">Bayar sekarang</button>
+          <p id="msg" class="mt-3 text-sm text-rose-600" role="alert"></p>
+          <p class="mt-3 text-xs text-ink-500 dark:text-cream-300/60">Dengan membayar kamu setuju ID akun yang diisi sudah benar. Top up ke ID yang salah tidak bisa dibatalkan.</p>
+        </section>
+      </aside>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  import { esc } from '@/lib/admin-ui';
+  import { checkout, loadGame, methods, nickname, rupiah, voucher, type GameDetail, type PayMethod, type Product } from '@/lib/topup/client';
+
+  const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-4 py-2.5 text-sm outline-none focus:border-amber-500 transition-colors';
+  const PILIH = 'border-amber-500 ring-2 ring-amber-500/40';
+  const $ = (id: string) => document.getElementById(id)!;
+  const slug = new URLSearchParams(location.search).get('g') ?? '';
+
+  let game: GameDetail | null = null;
+  let produk: Product | null = null;
+  let metode: PayMethod | null = null;
+  let daftarMetode: PayMethod[] = [];
+  let diskon = 0;
+  let kodeVoucher = '';
+  let nickOk: string | null = null;
+
+  const val = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value.trim() ?? '';
+
+  function ringkas() {
+    const harga = produk?.price ?? 0;
+    const fee = metode && game?.fee_by_buyer ? metode.fee : 0;
+    $('r-produk').textContent = produk ? (produk.denom_label ?? produk.name) : 'Belum dipilih';
+    $('r-harga').textContent = rupiah(harga);
+    $('r-diskon').textContent = diskon ? `−${rupiah(diskon)}` : 'Rp0';
+    $('r-fee').textContent = rupiah(fee);
+    $('r-total').textContent = rupiah(Math.max(0, harga - diskon) + fee);
+  }
+
+  async function muatMetode() {
+    const box = $('metode');
+    metode = null;
+    if (!produk) return;
+    box.innerHTML = '<p class="text-sm text-ink-500 dark:text-cream-300/60">Memuat metode pembayaran…</p>';
+    const { data, error } = await methods(Math.max(1000, produk.price - diskon));
+    if (error || !data) {
+      box.innerHTML = `<p class="text-sm text-rose-600">${esc(error ?? 'Metode pembayaran gagal dimuat.')}</p>`;
+      return;
+    }
+    daftarMetode = data.methods;
+    box.innerHTML = daftarMetode.map((m) => `
+      <button type="button" data-code="${esc(m.code)}" class="flex items-center gap-3 rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-3 py-2.5 text-left text-sm">
+        ${m.image ? `<img src="${esc(m.image)}" alt="" class="h-6 w-12 object-contain" loading="lazy" />` : ''}
+        <span class="flex-1">${esc(m.name)}</span>
+        ${game?.fee_by_buyer ? `<span class="text-xs text-ink-500 dark:text-cream-300/60">+${rupiah(m.fee)}</span>` : ''}
+      </button>`).join('') || '<p class="text-sm">Tidak ada metode pembayaran untuk nominal ini.</p>';
+    ringkas();
+  }
+
+  function renderProduk() {
+    $('produk').innerHTML = game!.products.map((p) => `
+      <button type="button" data-id="${p.id}" ${p.in_stock ? '' : 'disabled'} class="rounded-xl border border-ink-900/15 dark:border-cream-100/15 p-3 text-left disabled:opacity-40">
+        <span class="block text-sm font-medium">${esc(p.denom_label ?? p.name)}</span>
+        <span class="mt-1 block text-sm text-amber-700 dark:text-amber-400">${rupiah(p.price)}</span>
+        ${p.in_stock ? '' : '<span class="mt-1 block text-xs">Stok habis</span>'}
+      </button>`).join('') || '<p class="text-sm">Belum ada nominal yang dijual.</p>';
+  }
+
+  async function init() {
+    const { data, error } = await loadGame(slug);
+    if (error || !data) {
+      $('kosong').innerHTML = esc(error ?? 'Game tidak ditemukan atau toko sedang ditutup.') + ' <a class="text-amber-600 underline" href="/topup/">Lihat game lain</a>';
+      $('kosong').classList.remove('hidden');
+      return;
+    }
+    game = data;
+    document.title = `Top Up ${game.name} | Vanillate`;
+    $('g-nama').textContent = game.name;
+    $('g-pub').textContent = game.publisher ?? '';
+    if (game.image) { (($('g-img')) as HTMLImageElement).src = game.image; $('g-img').classList.remove('hidden'); }
+    const note = [game.notice, game.note].filter(Boolean).join('\n');
+    if (note) { $('g-note').textContent = note; $('g-note').classList.remove('hidden'); }
+    const fields = game.fields.length ? game.fields : [{ name: 'target', label: 'ID Akun', required: true }];
+    $('fields').innerHTML = fields.map((f) => `
+      <div><label class="block text-sm font-medium mb-1.5" for="f-${f.name}">${esc(f.label || (f.name === 'zone' ? 'Server' : 'ID Akun'))}${f.required ? '' : ' (opsional)'}</label>
+      <input id="f-${f.name}" maxlength="${f.name === 'zone' ? 32 : 64}" autocomplete="off" class="${INPUT}" /></div>`).join('');
+    if (game.nickname) $('b-nick').classList.remove('hidden');
+    renderProduk();
+    ringkas();
+    $('isi').classList.remove('hidden');
+  }
+
+  $('fields').addEventListener('input', () => { nickOk = null; $('nick').textContent = ''; });
+
+  $('b-nick').addEventListener('click', async () => {
+    const t = val('f-target');
+    if (!t) { $('nick').textContent = 'Isi ID akun dulu.'; return; }
+    $('nick').textContent = 'Memeriksa…';
+    const { data, error } = await nickname(slug, t, val('f-zone'));
+    if (error || !data) { $('nick').textContent = error ?? 'Gagal memeriksa.'; return; }
+    nickOk = data.found ? data.nickname ?? null : null;
+    $('nick').innerHTML = data.found ? `Nama akun: <b>${esc(data.nickname ?? '')}</b>` : esc(data.message ?? 'Akun tidak ditemukan.');
+  });
+
+  $('produk').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest('button[data-id]') as HTMLButtonElement | null;
+    if (!b || b.disabled) return;
+    produk = game!.products.find((p) => p.id === Number(b.dataset.id)) ?? null;
+    $('produk').querySelectorAll('button').forEach((x) => x.classList.remove(...PILIH.split(' ')));
+    b.classList.add(...PILIH.split(' '));
+    diskon = 0; kodeVoucher = ''; $('v-msg').textContent = '';
+    muatMetode();
+  });
+
+  $('metode').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest('button[data-code]') as HTMLButtonElement | null;
+    if (!b) return;
+    metode = daftarMetode.find((m) => m.code === b.dataset.code) ?? null;
+    $('metode').querySelectorAll('button').forEach((x) => x.classList.remove(...PILIH.split(' ')));
+    b.classList.add(...PILIH.split(' '));
+    ringkas();
+  });
+
+  $('b-voucher').addEventListener('click', async () => {
+    const code = val('voucher').toUpperCase();
+    if (!produk) { $('v-msg').textContent = 'Pilih nominal dulu.'; return; }
+    if (!code) { diskon = 0; kodeVoucher = ''; $('v-msg').textContent = ''; ringkas(); return; }
+    const { data, error } = await voucher(code, produk.id);
+    if (error || !data?.ok) { diskon = 0; kodeVoucher = ''; $('v-msg').textContent = error ?? data?.error ?? 'Voucher tidak berlaku.'; }
+    else { diskon = data.discount ?? 0; kodeVoucher = code; $('v-msg').textContent = `Hemat ${rupiah(diskon)}.`; }
+    await muatMetode();
+  });
+
+  $('b-bayar').addEventListener('click', async () => {
+    const msg = $('msg');
+    msg.textContent = '';
+    if (!val('f-target')) { msg.textContent = 'Isi ID akun.'; return; }
+    if (game!.fields.some((f) => f.name === 'zone' && f.required) && !val('f-zone')) { msg.textContent = 'Isi server atau zone.'; return; }
+    if (!produk) { msg.textContent = 'Pilih nominal.'; return; }
+    if (!metode) { msg.textContent = 'Pilih metode pembayaran.'; return; }
+    if (!val('email') && !val('wa')) { msg.textContent = 'Isi email atau WhatsApp.'; return; }
+    const btn = $('b-bayar') as HTMLButtonElement;
+    btn.disabled = true; btn.textContent = 'Membuat tagihan…';
+    const { data, error } = await checkout({
+      product_id: produk.id, target: val('f-target'), zone: val('f-zone'), email: val('email'), wa: val('wa'),
+      method: metode.code, voucher: kodeVoucher, nickname: nickOk,
+    });
+    if (error || !data) {
+      msg.textContent = error ?? 'Pesanan gagal dibuat.';
+      btn.disabled = false; btn.textContent = 'Bayar sekarang';
+      return;
+    }
+    try { localStorage.setItem(`topup:${data.invoice}`, data.key); } catch { /* abaikan */ }
+    location.href = `/topup/invoice/?id=${encodeURIComponent(data.invoice)}&k=${encodeURIComponent(data.key)}`;
+  });
+
+  init();
+</script>

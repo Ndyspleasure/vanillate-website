@@ -1,0 +1,325 @@
+// ════════════════════════════════════════════════════════════════════════════
+//  Top Up Vanillate: logika murni bersama (docs/TOPUP.md).
+//  Dipakai Edge Function topup, topup-webhook, dan topup-admin. Hanya Web Crypto,
+//  tanpa I/O, sehingga berjalan sama di Deno (Supabase) dan Node (tests/topup-*.test.ts).
+// ════════════════════════════════════════════════════════════════════════════
+
+// ─── Hash ────────────────────────────────────────────────────────────────────
+
+/** MD5 hex dari string UTF-8. Duitku memakai MD5; Web Crypto tidak menyediakannya. */
+export function md5(input: string): string {
+  const bytes = new TextEncoder().encode(input);
+  const len = bytes.length;
+  const words = new Uint32Array((((len + 8) >>> 6) + 1) * 16);
+  for (let i = 0; i < len; i += 1) words[i >>> 2] |= bytes[i] << ((i % 4) * 8);
+  words[len >>> 2] |= 0x80 << ((len % 4) * 8);
+  words[words.length - 2] = (len * 8) >>> 0;
+  words[words.length - 1] = Math.floor((len * 8) / 0x100000000);
+  const S = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+  const K = new Uint32Array(64);
+  for (let i = 0; i < 64; i += 1) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 0x100000000) >>> 0;
+  let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+  for (let off = 0; off < words.length; off += 16) {
+    let a = a0, b = b0, c = c0, d = d0;
+    for (let i = 0; i < 64; i += 1) {
+      let f: number, g: number;
+      if (i < 16) { f = (b & c) | (~b & d); g = i; }
+      else if (i < 32) { f = (d & b) | (~d & c); g = (5 * i + 1) % 16; }
+      else if (i < 48) { f = b ^ c ^ d; g = (3 * i + 5) % 16; }
+      else { f = c ^ (b | ~d); g = (7 * i) % 16; }
+      const tmp = d;
+      d = c;
+      c = b;
+      const sum = (a + f + K[i] + words[off + g]) >>> 0;
+      const s = S[(i >>> 4) * 4 + (i % 4)];
+      b = (b + ((sum << s) | (sum >>> (32 - s)))) >>> 0;
+      a = tmp;
+    }
+    a0 = (a0 + a) >>> 0; b0 = (b0 + b) >>> 0; c0 = (c0 + c) >>> 0; d0 = (d0 + d) >>> 0;
+  }
+  let hex = '';
+  for (const w of [a0, b0, c0, d0]) for (let i = 0; i < 4; i += 1) hex += ((w >>> (i * 8)) & 0xff).toString(16).padStart(2, '0');
+  return hex;
+}
+
+function toHex(buf: ArrayBuffer): string {
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function sha256Hex(input: string): Promise<string> {
+  return toHex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input)));
+}
+
+export async function hmacHex(secret: string, message: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return toHex(await crypto.subtle.sign('HMAC', key, enc.encode(message)));
+}
+
+/** Bandingkan dua string tanpa bocor waktu. */
+export function safeEqual(a: string, b: string): boolean {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+// ─── Relay VPS (repo bot: topup/relay/core.js, format HARUS sama) ───────────
+
+export function relaySigningString(ts: number, nonce: string, method: string, pathWithQuery: string, body: string): string {
+  return `${ts}\n${nonce}\n${method.toUpperCase()}\n${pathWithQuery}\n${body || ''}`;
+}
+
+/** Nonce acak per permintaan (24 karakter hex) supaya permintaan identik di detik yang sama tidak dianggap replay. */
+export function relayNonce(): string {
+  const b = new Uint8Array(12);
+  crypto.getRandomValues(b);
+  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+export async function relayHeaders(secret: string, method: string, pathWithQuery: string, body: string, nowSec = Math.floor(Date.now() / 1000), nonce = relayNonce()) {
+  const sig = await hmacHex(secret, relaySigningString(nowSec, nonce, method, pathWithQuery, body));
+  return { 'x-relay-ts': String(nowSec), 'x-relay-nonce': nonce, 'x-relay-sig': sig };
+}
+
+// ─── Duitku ──────────────────────────────────────────────────────────────────
+
+export function duitkuBase(sandbox: boolean): string {
+  return sandbox ? 'https://sandbox.duitku.com/webapi/api/merchant' : 'https://passport.duitku.com/webapi/api/merchant';
+}
+
+/** v2/inquiry: MD5(merchantCode + merchantOrderId + paymentAmount + apiKey). */
+export const duitkuInquirySignature = (mc: string, orderId: string, amount: number, key: string) => md5(`${mc}${orderId}${amount}${key}`);
+/** Callback: MD5(merchantCode + amount + merchantOrderId + apiKey). */
+export const duitkuCallbackSignature = (mc: string, amount: string | number, orderId: string, key: string) => md5(`${mc}${amount}${orderId}${key}`);
+/** transactionStatus: MD5(merchantCode + merchantOrderId + apiKey). */
+export const duitkuStatusSignature = (mc: string, orderId: string, key: string) => md5(`${mc}${orderId}${key}`);
+/** getpaymentmethod: SHA256(merchantCode + amount + datetime + apiKey). */
+export const duitkuMethodsSignature = (mc: string, amount: number, datetime: string, key: string) => sha256Hex(`${mc}${amount}${datetime}${key}`);
+
+/** "YYYY-MM-DD HH:mm:ss" waktu WIB, format yang diminta getpaymentmethod. */
+export function duitkuDatetime(now = new Date()): string {
+  return new Date(now.getTime() + 7 * 3600_000).toISOString().replace('T', ' ').slice(0, 19);
+}
+
+export interface DuitkuCallback {
+  merchantCode: string;
+  amount: string;
+  merchantOrderId: string;
+  resultCode: string;
+  reference: string;
+  signature: string;
+  paymentCode: string;
+}
+
+/** Callback Duitku berbentuk application/x-www-form-urlencoded. */
+export function parseDuitkuCallback(raw: string): DuitkuCallback | null {
+  const p = new URLSearchParams(raw);
+  const out = {
+    merchantCode: p.get('merchantCode') ?? '',
+    amount: p.get('amount') ?? '',
+    merchantOrderId: p.get('merchantOrderId') ?? '',
+    resultCode: p.get('resultCode') ?? '',
+    reference: p.get('reference') ?? '',
+    signature: (p.get('signature') ?? '').toLowerCase(),
+    paymentCode: p.get('paymentCode') ?? '',
+  };
+  if (!out.merchantCode || !out.merchantOrderId || !out.signature || !/^[0-9]+(\.[0-9]+)?$/.test(out.amount)) return null;
+  return out;
+}
+
+export function verifyDuitkuCallback(cb: DuitkuCallback, merchantCode: string, apiKey: string): boolean {
+  if (!merchantCode || !apiKey || cb.merchantCode !== merchantCode) return false;
+  return safeEqual(cb.signature, duitkuCallbackSignature(cb.merchantCode, cb.amount, cb.merchantOrderId, apiKey));
+}
+
+// ─── Harga & voucher ─────────────────────────────────────────────────────────
+
+export interface PriceRule { pct: number; flat: number; roundTo: number }
+
+/** Harga jual = modal + markup persen + markup tetap, dibulatkan ke atas. Tidak pernah di bawah modal. */
+export function sellPrice(cost: number, rule: PriceRule): number {
+  const round = Math.max(1, Math.floor(rule.roundTo || 1));
+  const raw = cost * (1 + Math.max(0, rule.pct) / 100) + Math.max(0, rule.flat);
+  return Math.max(cost, Math.ceil(raw / round) * round);
+}
+
+export interface Voucher {
+  code: string; kind: 'percent' | 'flat'; value: number; max_discount: number | null; min_amount: number;
+  quota: number | null; used: number; game_slug: string | null; active: boolean;
+  starts_at: string | null; ends_at: string | null;
+}
+
+export type VoucherCheck = { ok: true; discount: number } | { ok: false; reason: string };
+
+/** Diskon voucher untuk harga jual. Diskon tidak pernah membuat harga di bawah modal. */
+export function voucherDiscount(v: Voucher | null, price: number, cost: number, gameSlug: string, now = new Date()): VoucherCheck {
+  if (!v || !v.active) return { ok: false, reason: 'Kode voucher tidak ditemukan atau sudah tidak berlaku.' };
+  if (v.starts_at && new Date(v.starts_at) > now) return { ok: false, reason: 'Voucher ini belum bisa dipakai.' };
+  if (v.ends_at && new Date(v.ends_at) < now) return { ok: false, reason: 'Masa berlaku voucher sudah habis.' };
+  if (v.quota !== null && v.used >= v.quota) return { ok: false, reason: 'Kuota voucher sudah habis.' };
+  if (v.game_slug && v.game_slug !== gameSlug) return { ok: false, reason: 'Voucher ini tidak berlaku untuk game ini.' };
+  if (price < (v.min_amount || 0)) return { ok: false, reason: `Minimal pembelian untuk voucher ini Rp${rupiah(v.min_amount)}.` };
+  let d = v.kind === 'percent' ? Math.floor((price * v.value) / 100) : v.value;
+  if (v.max_discount) d = Math.min(d, v.max_discount);
+  d = Math.max(0, Math.min(d, price - cost));
+  if (d <= 0) return { ok: false, reason: 'Voucher tidak memberi potongan untuk produk ini.' };
+  return { ok: true, discount: d };
+}
+
+export function rupiah(n: number): string {
+  return Math.round(n).toLocaleString('id-ID');
+}
+
+// ─── Invoice ─────────────────────────────────────────────────────────────────
+
+const B32 = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+function randomChars(n: number, alphabet = B32): string {
+  const buf = new Uint8Array(n);
+  crypto.getRandomValues(buf);
+  return [...buf].map((b) => alphabet[b % alphabet.length]).join('');
+}
+
+/** Nomor invoice VTyymmddXXXXXXXX. Juga dipakai sebagai ref_id Sancay dan merchantOrderId Duitku. */
+export function newInvoice(now = new Date()): string {
+  const wib = new Date(now.getTime() + 7 * 3600_000).toISOString();
+  return `VT${wib.slice(2, 4)}${wib.slice(5, 7)}${wib.slice(8, 10)}${randomChars(8)}`;
+}
+
+export const INVOICE_RE = /^VT[0-9]{6}[A-Z0-9]{8}$/;
+
+/** Kunci rahasia halaman invoice (mencegah orang menebak invoice orang lain). */
+export function newLookupKey(): string {
+  return randomChars(24, 'abcdefghijkmnpqrstuvwxyz23456789');
+}
+
+// ─── Validasi input pembeli ──────────────────────────────────────────────────
+
+export interface CheckoutInput {
+  product_id: number; target: string; zone: string | null; email: string | null; wa: string | null;
+  method: string; voucher: string | null; nickname: string | null;
+}
+
+export function normalizeWa(v: string): string | null {
+  const d = v.replace(/[\s.-]/g, '');
+  const m = /^(?:\+?62|0)(8[0-9]{7,12})$/.exec(d);
+  return m ? `62${m[1]}` : null;
+}
+
+export function parseCheckout(body: Record<string, unknown>): { ok: true; input: CheckoutInput } | { ok: false; error: string } {
+  const productId = Number(body.product_id);
+  if (!Number.isInteger(productId) || productId <= 0) return { ok: false, error: 'Pilih nominal top up dulu.' };
+  const target = String(body.target ?? '').trim();
+  if (!target || target.length > 64 || !/^[\w.@+-]+$/.test(target)) return { ok: false, error: 'ID akun tidak valid.' };
+  const zoneRaw = String(body.zone ?? '').trim();
+  if (zoneRaw && (zoneRaw.length > 32 || !/^[\w.-]+$/.test(zoneRaw))) return { ok: false, error: 'Server atau zone tidak valid.' };
+  const emailRaw = String(body.email ?? '').trim().toLowerCase();
+  if (emailRaw && (emailRaw.length > 120 || !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(emailRaw))) return { ok: false, error: 'Alamat email tidak valid.' };
+  const waRaw = String(body.wa ?? '').trim();
+  const wa = waRaw ? normalizeWa(waRaw) : null;
+  if (waRaw && !wa) return { ok: false, error: 'Nomor WhatsApp tidak valid. Contoh: 081234567890.' };
+  if (!emailRaw && !wa) return { ok: false, error: 'Isi email atau nomor WhatsApp untuk bukti pesanan.' };
+  const method = String(body.method ?? '').trim().toUpperCase();
+  if (!/^[A-Z0-9]{2,4}$/.test(method)) return { ok: false, error: 'Pilih metode pembayaran.' };
+  const voucherRaw = String(body.voucher ?? '').trim().toUpperCase();
+  if (voucherRaw && !/^[A-Z0-9]{3,24}$/.test(voucherRaw)) return { ok: false, error: 'Format kode voucher tidak valid.' };
+  const nick = String(body.nickname ?? '').trim().slice(0, 64);
+  return {
+    ok: true,
+    input: { product_id: productId, target, zone: zoneRaw || null, email: emailRaw || null, wa, method, voucher: voucherRaw || null, nickname: nick || null },
+  };
+}
+
+// ─── Status order ────────────────────────────────────────────────────────────
+
+export type OrderStatus = 'unpaid' | 'paid' | 'processing' | 'success' | 'failed' | 'expired' | 'refunded';
+
+export const STATUS_LABEL: Record<OrderStatus, string> = {
+  unpaid: 'Menunggu pembayaran',
+  paid: 'Pembayaran diterima',
+  processing: 'Sedang diproses',
+  success: 'Berhasil',
+  failed: 'Gagal',
+  expired: 'Kedaluwarsa',
+  refunded: 'Dana dikembalikan',
+};
+
+/** Peta state Sancay ke status order kita. */
+export function fromSancayState(state: unknown): 'processing' | 'success' | 'failed' {
+  if (state === 'success') return 'success';
+  if (state === 'failed') return 'failed';
+  return 'processing';
+}
+
+/** Kode galat Sancay yang aman diulang otomatis (saldo tidak terpotong). */
+export function retryableSancayError(code: unknown): boolean {
+  return code === 'INSUFFICIENT_BALANCE' || code === 'SERVICE_OFF_HOURS' || code === 'RESTOCK' || code === 'SERVICE_UNAVAILABLE';
+}
+
+/** Kolom order yang boleh dilihat pembeli (tanpa modal, tanpa kunci). */
+export function publicOrder(o: Record<string, any>) {
+  return {
+    invoice: o.invoice,
+    status: o.status,
+    status_label: STATUS_LABEL[o.status as OrderStatus] ?? o.status,
+    game_slug: o.game_slug,
+    game_name: o.game_name,
+    product_name: o.product_name,
+    target: o.target,
+    zone: o.zone,
+    nickname: o.nickname,
+    price: o.price,
+    discount: o.discount,
+    // Biaya yang ditanggung pembeli saja (fee toko tidak ditampilkan ke pembeli).
+    fee: Math.max(0, (Number(o.total) || 0) - ((Number(o.price) || Number(o.total) || 0) - (Number(o.discount) || 0))),
+    total: o.total,
+    pay_method: o.pay_method,
+    pay_name: o.pay_name,
+    pay_url: o.status === 'unpaid' ? o.pay_url : null,
+    pay_code: o.status === 'unpaid' ? o.pay_code : null,
+    qr_string: o.status === 'unpaid' ? o.qr_string : null,
+    pay_expires_at: o.pay_expires_at,
+    sn: o.status === 'success' ? o.sn : null,
+    message: o.status === 'failed' || o.status === 'refunded' ? o.public_message : null,
+    created_at: o.created_at,
+    paid_at: o.paid_at,
+    done_at: o.done_at,
+  };
+}
+
+// ─── Katalog Sancay → baris tabel ────────────────────────────────────────────
+
+export function gameRow(g: Record<string, any>) {
+  const fields = Array.isArray(g.fields)
+    ? g.fields
+        .filter((f: any) => f && (f.name === 'target' || f.name === 'zone'))
+        .map((f: any) => ({ name: f.name, label: String(f.label ?? '').slice(0, 60), required: Boolean(f.required) }))
+    : [];
+  return {
+    slug: String(g.slug),
+    sancay_id: Number.isInteger(g.id) ? g.id : null,
+    name: String(g.name ?? g.slug).slice(0, 120),
+    category: g.category ? String(g.category).slice(0, 40) : null,
+    publisher: g.publisher ? String(g.publisher).slice(0, 80) : null,
+    image: typeof g.image === 'string' && /^https:\/\//.test(g.image) ? g.image : null,
+    fields,
+    custom_methods: g.account_mode === 'custom_methods',
+  };
+}
+
+export function productRows(gameSlug: string, products: any[], rule: PriceRule) {
+  return (Array.isArray(products) ? products : [])
+    .filter((p) => Number.isInteger(p?.id) && Number.isInteger(p?.price) && p.price > 0)
+    .map((p) => ({
+      id: p.id,
+      game_slug: gameSlug,
+      code: p.code ? String(p.code).slice(0, 20) : null,
+      name: String(p.name ?? '').slice(0, 120),
+      denom_label: p.denom_label ? String(p.denom_label).slice(0, 120) : null,
+      description: p.description ? String(p.description).slice(0, 600) : null,
+      cost: p.price,
+      price: sellPrice(p.price, rule),
+      in_stock: p.stock_status !== 'out',
+    }));
+}

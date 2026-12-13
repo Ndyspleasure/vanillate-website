@@ -1,0 +1,71 @@
+---
+// Top Up Vanillate: cek pesanan (invoice + email/WA) dan riwayat untuk pembeli
+// yang login Google (RPC topup_my_orders, hanya miliknya). docs/TOPUP.md §3.
+import BaseLayout from '@layouts/BaseLayout.astro';
+const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-4 py-2.5 text-sm outline-none focus:border-amber-500 transition-colors';
+const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/40 dark:bg-ink-900/40 p-6';
+---
+
+<BaseLayout title="Cek Pesanan Top Up" description="Cek status pesanan top up atau lihat riwayat pembelianmu." noindex={true}>
+  <section class="container-page max-w-3xl pt-12 pb-20 space-y-6">
+    <a href="/topup/" class="text-sm text-ink-500 dark:text-cream-300/60 hover:text-amber-600">Kembali ke daftar game</a>
+    <h1 class="font-display text-3xl font-semibold tracking-tightest">Cek pesanan</h1>
+
+    <form id="f-cari" class={`${CARD} grid gap-4 sm:grid-cols-[1fr_1fr_auto] items-end`} novalidate>
+      <div><label class="block text-sm font-medium mb-1.5" for="c-inv">Nomor invoice</label><input id="c-inv" maxlength="16" class={`${INPUT} uppercase`} placeholder="VT261213XXXXXXXX" /></div>
+      <div><label class="block text-sm font-medium mb-1.5" for="c-kontak">Email atau WhatsApp</label><input id="c-kontak" maxlength="120" class={INPUT} /></div>
+      <button class="rounded-xl bg-amber-500 px-4 py-2.5 font-semibold text-ink-900 hover:bg-amber-400">Cari</button>
+      <p id="c-msg" class="sm:col-span-3 text-sm text-rose-600" role="alert"></p>
+    </form>
+
+    <section class={CARD}>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 class="font-semibold">Riwayat pembelian</h2>
+        <div id="akun" class="text-sm"></div>
+      </div>
+      <p class="mt-2 text-sm text-ink-500 dark:text-cream-300/60">Masuk dengan Google sebelum membeli supaya pesananmu tersimpan di sini.</p>
+      <div id="riwayat" class="mt-4 space-y-2"></div>
+    </section>
+  </section>
+</BaseLayout>
+
+<script>
+  import { esc } from '@/lib/admin-ui';
+  import { getChatSupabase, signInWithGoogle } from '@/lib/customer-auth';
+  import { find, myOrders, rupiah, STATUS_LABEL, STATUS_STYLE } from '@/lib/topup/client';
+
+  const $ = (id: string) => document.getElementById(id)!;
+
+  $('f-cari').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('c-msg').textContent = '';
+    const inv = ($('c-inv') as HTMLInputElement).value.trim().toUpperCase();
+    const kontak = ($('c-kontak') as HTMLInputElement).value.trim();
+    const { data, error } = await find(inv, kontak);
+    if (error || !data) { $('c-msg').textContent = error ?? 'Pesanan tidak ditemukan.'; return; }
+    location.href = `/topup/invoice/?id=${encodeURIComponent(data.invoice)}&k=${encodeURIComponent(data.key)}`;
+  });
+
+  async function riwayat() {
+    const sb = getChatSupabase();
+    const akun = $('akun');
+    if (!sb) { akun.textContent = 'Login belum tersedia.'; return; }
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) {
+      akun.innerHTML = '<button type="button" id="b-login" class="rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2">Masuk dengan Google</button>';
+      $('b-login').addEventListener('click', () => signInWithGoogle(location.href));
+      return;
+    }
+    akun.innerHTML = `${esc(session.user.email ?? '')} <button type="button" id="b-keluar" class="ml-2 underline">Keluar</button>`;
+    $('b-keluar').addEventListener('click', async () => { await sb.auth.signOut(); location.reload(); });
+    const { data, error } = await myOrders();
+    const box = $('riwayat');
+    if (error) { box.innerHTML = `<p class="text-sm text-rose-600">${esc(error)}</p>`; return; }
+    box.innerHTML = (data ?? []).map((o) => `
+      <a href="/topup/invoice/?id=${encodeURIComponent(o.invoice)}&k=${encodeURIComponent(o.key)}" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink-900/10 dark:border-cream-100/10 px-4 py-3 hover:border-amber-500/60">
+        <span><span class="font-mono text-sm">${esc(o.invoice)}</span><br><span class="text-sm">${esc(o.game_name)} ${esc(o.product_name)}</span></span>
+        <span class="text-right text-sm"><span class="rounded-full px-2 py-0.5 text-xs ${STATUS_STYLE[o.status] ?? ''}">${esc(STATUS_LABEL[o.status] ?? o.status)}</span><br>${rupiah(o.total)}</span>
+      </a>`).join('') || '<p class="text-sm text-ink-500 dark:text-cream-300/60">Belum ada pesanan.</p>';
+  }
+  riwayat();
+</script>

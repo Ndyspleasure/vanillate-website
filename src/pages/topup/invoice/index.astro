@@ -1,0 +1,93 @@
+---
+// Top Up Vanillate: halaman invoice (?id=<invoice>&k=<kunci>). docs/TOPUP.md §3.
+// Biaya: satu panggilan status saat dibuka, lalu tiap 10 detik HANYA selama
+// pesanan belum final dan tab terlihat, berhenti setelah 30 menit.
+import BaseLayout from '@layouts/BaseLayout.astro';
+const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/40 dark:bg-ink-900/40 p-6';
+---
+
+<BaseLayout title="Invoice Top Up" description="Status pesanan top up." noindex={true}>
+  <section class="container-page max-w-2xl pt-12 pb-20">
+    <a href="/topup/" class="text-sm text-ink-500 dark:text-cream-300/60 hover:text-amber-600">Kembali ke daftar game</a>
+    <div id="box" class={`mt-6 ${CARD}`}>
+      <p class="text-sm text-ink-500 dark:text-cream-300/60">Memuat pesanan…</p>
+    </div>
+    <p class="mt-4 text-xs text-ink-500 dark:text-cream-300/60">Simpan alamat halaman ini untuk melihat status pesanan kapan saja. Butuh bantuan? <a class="underline" href="/support">Hubungi kami</a> dan sertakan nomor invoice.</p>
+  </section>
+</BaseLayout>
+
+<script>
+  import { esc } from '@/lib/admin-ui';
+  import { rupiah, status, STATUS_STYLE } from '@/lib/topup/client';
+
+  const box = document.getElementById('box')!;
+  const p = new URLSearchParams(location.search);
+  const invoice = (p.get('id') ?? '').toUpperCase();
+  let key = p.get('k') ?? '';
+  try { key = key || localStorage.getItem(`topup:${invoice}`) || ''; } catch { /* abaikan */ }
+  const mulai = Date.now();
+  let timer: number | undefined;
+
+  const baris = (k: string, v: string) => `<div class="flex justify-between gap-4 py-1.5"><dt class="text-ink-500 dark:text-cream-300/60">${k}</dt><dd class="text-right break-all">${v}</dd></div>`;
+  const waktu = (iso: string | null) => (iso ? new Date(iso).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : 'belum ada');
+
+  function render(o: any) {
+    const pembayaran = o.status === 'unpaid' ? `
+      <div class="mt-6 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm space-y-3">
+        <p>Bayar <b>${rupiah(o.total)}</b> lewat <b>${esc(o.pay_name ?? o.pay_method)}</b> sebelum <b>${esc(waktu(o.pay_expires_at))}</b>.</p>
+        ${o.pay_code ? `<p>Nomor pembayaran: <b class="font-mono text-base">${esc(o.pay_code)}</b> <button type="button" data-copy="${esc(o.pay_code)}" class="ml-2 underline">Salin</button></p>` : ''}
+        ${o.pay_url ? `<a href="${esc(o.pay_url)}" target="_blank" rel="noopener" class="inline-block rounded-xl bg-amber-500 px-4 py-2.5 font-semibold text-ink-900 hover:bg-amber-400">Buka halaman pembayaran</a>` : ''}
+        <p class="text-xs text-ink-500 dark:text-cream-300/60">Status di halaman ini berubah otomatis setelah pembayaran diterima.</p>
+      </div>` : '';
+    const hasil = o.status === 'success'
+      ? `<div class="mt-6 rounded-xl border border-teal-500/30 bg-teal-500/10 p-4 text-sm">Top up berhasil masuk ke akunmu.${o.sn ? `<br>SN: <b class="font-mono">${esc(o.sn)}</b>` : ''}</div>`
+      : o.message ? `<div class="mt-6 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm">${esc(o.message)}</div>`
+      : (o.status === 'paid' || o.status === 'processing') ? '<div class="mt-6 rounded-xl border border-sky-500/30 bg-sky-500/10 p-4 text-sm">Pembayaran diterima. Top up sedang diproses, biasanya selesai dalam beberapa menit.</div>' : '';
+    box.innerHTML = `
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div><p class="text-xs uppercase tracking-wider text-ink-500 dark:text-cream-300/60">Invoice</p>
+        <h1 class="font-mono text-xl font-semibold">${esc(o.invoice)}</h1></div>
+        <span class="rounded-full px-3 py-1 text-sm ${STATUS_STYLE[o.status] ?? ''}">${esc(o.status_label)}</span>
+      </div>
+      ${pembayaran}${hasil}
+      <dl class="mt-6 divide-y divide-ink-900/5 dark:divide-cream-100/5 text-sm">
+        ${baris('Game', esc(o.game_name))}
+        ${baris('Nominal', esc(o.product_name))}
+        ${baris('ID akun', esc(o.target) + (o.zone ? ` (${esc(o.zone)})` : '') + (o.nickname ? `<br><span class="text-xs">${esc(o.nickname)}</span>` : ''))}
+        ${baris('Harga', rupiah(o.price))}
+        ${o.discount ? baris('Potongan voucher', `−${rupiah(o.discount)}`) : ''}
+        ${o.fee ? baris('Biaya pembayaran', rupiah(o.fee)) : ''}
+        ${baris('Total', `<b>${rupiah(o.total)}</b>`)}
+        ${baris('Dibuat', esc(waktu(o.created_at)))}
+        ${o.paid_at ? baris('Dibayar', esc(waktu(o.paid_at))) : ''}
+        ${o.done_at && o.status === 'success' ? baris('Selesai', esc(waktu(o.done_at))) : ''}
+      </dl>
+      ${['unpaid', 'paid', 'processing'].includes(o.status) ? '<button type="button" id="b-cek" class="mt-5 rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm">Cek status</button>' : ''}`;
+  }
+
+  async function muat() {
+    window.clearTimeout(timer);
+    const { data, error } = await status(invoice, key);
+    if (error || !data) {
+      box.innerHTML = `<p class="text-sm text-rose-600">${esc(error ?? 'Pesanan tidak ditemukan.')}</p><p class="mt-3 text-sm"><a class="underline" href="/topup/riwayat/">Cari pesanan dengan invoice dan email</a></p>`;
+      return;
+    }
+    render(data.order);
+    const berjalan = ['unpaid', 'paid', 'processing'].includes(data.order.status);
+    if (berjalan && Date.now() - mulai < 30 * 60_000) timer = window.setTimeout(() => { if (!document.hidden) muat(); else jadwal(); }, 10_000);
+  }
+  function jadwal() { timer = window.setTimeout(() => (document.hidden ? jadwal() : muat()), 10_000); }
+
+  box.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    if (t.id === 'b-cek') muat();
+    const c = t.closest('[data-copy]') as HTMLElement | null;
+    if (c) navigator.clipboard?.writeText(c.dataset.copy ?? '').then(() => { c.textContent = 'Tersalin'; });
+  });
+
+  if (!/^VT[0-9]{6}[A-Z0-9]{8}$/.test(invoice) || !key) {
+    box.innerHTML = '<p class="text-sm">Tautan invoice tidak lengkap. <a class="underline" href="/topup/riwayat/">Cari pesanan dengan invoice dan email</a>.</p>';
+  } else {
+    muat();
+  }
+</script>

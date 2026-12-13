@@ -61,6 +61,7 @@ test('jejak konsisten: bot per produk, komunikasi terpusat, konten di satu grup'
   assert.equal(jejak(adminMenu, 'dev-broadcast')[0].key, 'grup-komunikasi');
   assert.equal(jejak(adminMenu, 'partnership-broadcast')[0].key, 'grup-komunikasi');
   assert.equal(jejak(adminMenu, 'produk')[0].key, 'grup-konten');
+  assert.deepEqual(jejak(adminMenu, 'topup-katalog').map((n) => n.key), ['grup-topup', 'topup-katalog']);
   assert.deepEqual(jejak(adminMenu, 'tidak-ada'), []);
   assert.deepEqual(jejak(adminMenu, undefined), []);
 });
@@ -77,7 +78,7 @@ test('satu halaman hanya punya satu kategori dan navigasi maksimum empat tingkat
   walk(adminMenu);
   assert.equal(new Set(urls).size, urls.length);
   assert.ok(urls.includes('/admin/bots'));
-  assert.equal(adminMenu.length, 8);
+  assert.equal(adminMenu.length, 9);
 });
 
 test('simpulAktif menandai seluruh leluhur', () => {

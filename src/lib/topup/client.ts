@@ -1,0 +1,84 @@
+// Klien browser Top Up Vanillate (docs/TOPUP.md §3). Hanya anon key + JWT
+// pembeli (bila login Google). Tidak ada rahasia di sini: harga dan modal
+// dihitung di database, pembayaran di Edge Function `topup`.
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { getChatSupabase } from '@/lib/customer-auth';
+import { getSupabase } from '@/lib/supabase';
+
+/** Klien yang membawa sesi pembeli (login Google) bila ada, supaya pesanan masuk riwayat. */
+export function topupClient(): SupabaseClient | null {
+  return getChatSupabase() ?? getSupabase();
+}
+
+export interface CatalogGame { slug: string; name: string; category: string | null; publisher: string | null; image: string | null; popular: boolean; from_price: number | null }
+export interface Catalog { enabled: boolean; notice: string | null; games: CatalogGame[] }
+export interface Field { name: 'target' | 'zone'; label: string; required: boolean }
+export interface Product { id: number; name: string; denom_label: string | null; description: string | null; price: number; in_stock: boolean }
+export interface GameDetail { slug: string; name: string; category: string | null; publisher: string | null; image: string | null; fields: Field[]; nickname: boolean; note: string | null; notice: string | null; fee_by_buyer: boolean; products: Product[] }
+export interface PayMethod { code: string; name: string; image: string | null; fee: number }
+
+export function rupiah(n: number | null | undefined): string {
+  return `Rp${Math.round(Number(n) || 0).toLocaleString('id-ID')}`;
+}
+
+async function call<T>(body: Record<string, unknown>): Promise<{ data?: T; error?: string }> {
+  const sb = topupClient();
+  if (!sb) return { error: 'Toko top up belum dikonfigurasi.' };
+  const { data, error } = await sb.functions.invoke('topup', { body });
+  if (error) {
+    // Pesan dari Edge Function ada di badan respons.
+    const ctx: any = (error as any).context;
+    try {
+      const j = ctx && typeof ctx.json === 'function' ? await ctx.json() : null;
+      if (j?.error) return { error: String(j.error) };
+    } catch { /* abaikan */ }
+    return { error: 'Tidak bisa terhubung ke server. Coba lagi.' };
+  }
+  if ((data as any)?.error) return { error: String((data as any).error) };
+  return { data: data as T };
+}
+
+export async function loadCatalog(): Promise<{ data?: Catalog; error?: string }> {
+  const sb = topupClient();
+  if (!sb) return { error: 'Toko top up belum dikonfigurasi.' };
+  const { data, error } = await sb.rpc('topup_catalog');
+  return error ? { error: 'Katalog gagal dimuat.' } : { data: data as Catalog };
+}
+
+export async function loadGame(slug: string): Promise<{ data?: GameDetail | null; error?: string }> {
+  const sb = topupClient();
+  if (!sb) return { error: 'Toko top up belum dikonfigurasi.' };
+  const { data, error } = await sb.rpc('topup_game', { p_slug: slug });
+  return error ? { error: 'Data game gagal dimuat.' } : { data: (data as GameDetail) ?? null };
+}
+
+export const methods = (amount: number) => call<{ methods: PayMethod[] }>({ action: 'methods', amount });
+export const nickname = (game: string, target: string, zone: string) =>
+  call<{ supported: boolean; found?: boolean; nickname?: string | null; message?: string | null }>({ action: 'nickname', game, target, zone });
+export const voucher = (code: string, product_id: number) => call<{ ok: boolean; discount?: number; error?: string }>({ action: 'voucher', code, product_id });
+export const checkout = (b: Record<string, unknown>) => call<{ invoice: string; key: string; total: number; pay_url: string | null }>({ action: 'checkout', ...b });
+export const status = (invoice: string, key: string) => call<{ order: any }>({ action: 'status', invoice, key });
+export const find = (invoice: string, contact: string) => call<{ invoice: string; key: string }>({ action: 'find', invoice, contact });
+
+/** Riwayat pembeli yang login (RPC, hanya baris miliknya). */
+export async function myOrders(): Promise<{ data?: any[]; error?: string }> {
+  const sb = getChatSupabase();
+  if (!sb) return { error: 'Login belum dikonfigurasi.' };
+  const { data, error } = await sb.rpc('topup_my_orders');
+  return error ? { error: 'Riwayat gagal dimuat.' } : { data: (data as any[]) ?? [] };
+}
+
+export const STATUS_STYLE: Record<string, string> = {
+  unpaid: 'bg-amber-500/15 text-amber-700 dark:text-amber-400',
+  paid: 'bg-sky-500/15 text-sky-700 dark:text-sky-400',
+  processing: 'bg-sky-500/15 text-sky-700 dark:text-sky-400',
+  success: 'bg-teal-500/15 text-teal-700 dark:text-teal-400',
+  failed: 'bg-rose-500/15 text-rose-700 dark:text-rose-400',
+  expired: 'bg-ink-500/15 text-ink-600 dark:text-cream-300/70',
+  refunded: 'bg-violet-500/15 text-violet-700 dark:text-violet-400',
+};
+
+export const STATUS_LABEL: Record<string, string> = {
+  unpaid: 'Menunggu pembayaran', paid: 'Pembayaran diterima', processing: 'Sedang diproses',
+  success: 'Berhasil', failed: 'Gagal', expired: 'Kedaluwarsa', refunded: 'Dana dikembalikan',
+};

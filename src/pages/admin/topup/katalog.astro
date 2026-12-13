@@ -1,0 +1,218 @@
+---
+// Top Up: Katalog & Pengaturan. Setelan toko dan markup, game yang dijual,
+// override harga per nominal, tambah game dari katalog Sancay (lewat relay).
+// Biaya: SELECT saat dibuka; panggilan relay hanya saat tombol diklik.
+// Acuan: docs/TOPUP.md §5.
+import AdminLayout from '@layouts/AdminLayout.astro';
+import AdminPageHeader from '@components/AdminPageHeader.astro';
+const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500';
+const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
+const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 space-y-4';
+---
+
+<AdminLayout title="Top Up: Katalog" active="topup-katalog">
+  <AdminPageHeader eyebrow="Top Up" title="Katalog & Pengaturan" description="Pilih game yang dijual, atur markup, dan buka atau tutup toko." />
+  <div class="px-6 lg:px-10 py-8 space-y-6">
+    <p id="gate" class="hidden text-sm text-amber-700 dark:text-amber-400">Peran kamu hanya bisa melihat.</p>
+
+    <section class={CARD}>
+      <h2 class="font-display text-lg font-semibold">Pengaturan toko</h2>
+      <form id="f-set" class="grid gap-4 sm:grid-cols-3" novalidate>
+        <label class="flex items-center gap-2 text-sm sm:col-span-3"><input type="checkbox" id="s-enabled" /> Toko dibuka untuk umum</label>
+        <div><label class="block text-sm mb-1" for="s-pct">Markup bawaan (%)</label><input id="s-pct" type="number" min="0" max="300" step="0.1" class={INPUT} /></div>
+        <div><label class="block text-sm mb-1" for="s-flat">Markup tetap (Rp)</label><input id="s-flat" type="number" min="0" step="1" class={INPUT} /></div>
+        <div><label class="block text-sm mb-1" for="s-round">Bulatkan ke atas (Rp)</label><input id="s-round" type="number" min="1" step="1" class={INPUT} /></div>
+        <div><label class="block text-sm mb-1" for="s-exp">Batas bayar (menit)</label><input id="s-exp" type="number" min="10" max="1440" class={INPUT} /></div>
+        <label class="flex items-center gap-2 text-sm sm:col-span-2 self-end"><input type="checkbox" id="s-fee" /> Biaya Duitku ditanggung pembeli</label>
+        <div class="sm:col-span-3"><label class="block text-sm mb-1" for="s-notice">Pengumuman di toko (opsional)</label><input id="s-notice" maxlength="300" class={INPUT} /></div>
+        <div class="sm:col-span-3 flex flex-wrap items-center gap-3">
+          <button class={BTN} id="b-simpan">Simpan</button>
+          <button type="button" class={BTN} id="b-sync">Sinkron semua harga dari Sancay</button>
+          <span id="set-msg" class="text-sm" role="status"></span>
+        </div>
+        <p class="sm:col-span-3 text-xs text-ink-500 dark:text-cream-300/60">Harga jual = modal Sancay + markup, dibulatkan ke atas. Setelah mengubah markup, klik Sinkron supaya harga jual dihitung ulang. Harga juga diperbarui otomatis saat Sancay mengirim kabar perubahan harga.</p>
+      </form>
+    </section>
+
+    <section class={CARD}>
+      <h2 class="font-display text-lg font-semibold">Tambah game dari Sancay</h2>
+      <div class="flex flex-wrap gap-3">
+        <input id="q" class={`${INPUT} max-w-xs`} placeholder="Cari game di katalog Sancay" />
+        <button type="button" id="b-cari" class={BTN}>Cari</button>
+      </div>
+      <div id="hasil" class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3"></div>
+    </section>
+
+    <section class={CARD}>
+      <h2 class="font-display text-lg font-semibold">Game di toko</h2>
+      <div id="games" class="space-y-3"></div>
+    </section>
+  </div>
+</AdminLayout>
+
+<script>
+  import { getSupabase } from '@/lib/supabase';
+  import { esc, stateBlock, pesanError } from '@/lib/admin-ui';
+  import { adminAction, rp, tgl } from '@/lib/topup/admin';
+
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const BTN = 'rounded-lg border border-ink-900/15 dark:border-cream-100/15 px-3 py-1.5 text-xs hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
+  const INP = 'rounded-lg border border-ink-900/15 dark:border-cream-100/15 bg-transparent px-2 py-1 text-xs w-24';
+  let edit = false;
+  let nickCodes: { code: string; label: string }[] = [];
+
+  document.addEventListener('admin:ready', (e) => {
+    const r = (e as CustomEvent).detail?.role;
+    edit = r === 'owner' || r === 'admin';
+    if (!edit) el('gate').classList.remove('hidden');
+    el('f-set').addEventListener('submit', simpan);
+    el('b-sync').addEventListener('click', () => void syncSemua());
+    el('b-cari').addEventListener('click', () => void cari());
+    el('hasil').addEventListener('click', tambah);
+    el('games').addEventListener('click', aksiGame);
+    el('games').addEventListener('change', ubahGame);
+    void muatSetelan();
+    void muatGame();
+    if (edit) void adminAction('nickname_games').then(({ data }) => { nickCodes = data?.items ?? []; void muatGame(); });
+  });
+
+  async function muatSetelan() {
+    const sb = getSupabase()!;
+    const { data } = await sb.from('topup_settings').select('*').eq('id', 1).maybeSingle();
+    if (!data) return;
+    el<HTMLInputElement>('s-enabled').checked = data.enabled;
+    el<HTMLInputElement>('s-pct').value = String(data.markup_pct);
+    el<HTMLInputElement>('s-flat').value = String(data.markup_flat);
+    el<HTMLInputElement>('s-round').value = String(data.round_to);
+    el<HTMLInputElement>('s-exp').value = String(data.pay_expiry_min);
+    el<HTMLInputElement>('s-fee').checked = data.fee_by_buyer;
+    el<HTMLInputElement>('s-notice').value = data.notice ?? '';
+    el('set-msg').textContent = data.last_sync_at ? `Sinkron terakhir ${tgl(data.last_sync_at)}.` : 'Belum pernah sinkron.';
+  }
+
+  async function simpan(e: Event) {
+    e.preventDefault();
+    if (!edit) return;
+    const sb = getSupabase()!;
+    const { error } = await sb.from('topup_settings').update({
+      enabled: el<HTMLInputElement>('s-enabled').checked,
+      markup_pct: Number(el<HTMLInputElement>('s-pct').value) || 0,
+      markup_flat: Math.round(Number(el<HTMLInputElement>('s-flat').value) || 0),
+      round_to: Math.max(1, Math.round(Number(el<HTMLInputElement>('s-round').value) || 100)),
+      pay_expiry_min: Math.round(Number(el<HTMLInputElement>('s-exp').value) || 60),
+      fee_by_buyer: el<HTMLInputElement>('s-fee').checked,
+      notice: el<HTMLInputElement>('s-notice').value.trim() || null,
+      updated_at: new Date().toISOString(),
+    }).eq('id', 1);
+    el('set-msg').textContent = error ? pesanError(error) : 'Tersimpan. Klik Sinkron bila markup berubah.';
+  }
+
+  async function syncSemua() {
+    el('set-msg').textContent = 'Menyinkron semua game aktif…';
+    const { data, error } = await adminAction('sync');
+    if (error) { el('set-msg').textContent = error; return; }
+    const gagal = (data.results ?? []).filter((r: any) => !r.ok);
+    el('set-msg').textContent = `${(data.results ?? []).length - gagal.length} game tersinkron${gagal.length ? `, ${gagal.length} gagal: ${gagal.map((g: any) => g.slug).join(', ')}` : ''}.`;
+    void muatGame();
+  }
+
+  async function cari() {
+    el('hasil').innerHTML = stateBlock('loading', 'Mencari di Sancay…');
+    const { data, error } = await adminAction('sancay_search', { q: el<HTMLInputElement>('q').value });
+    if (error) { el('hasil').innerHTML = stateBlock('error', error); return; }
+    el('hasil').innerHTML = (data.games ?? []).map((g: any) => `
+      <div class="flex items-center gap-3 rounded-xl border border-ink-900/10 dark:border-cream-100/10 p-2">
+        ${g.image ? `<img src="${esc(g.image)}" alt="" class="h-10 w-10 rounded-lg object-cover" loading="lazy" />` : ''}
+        <div class="flex-1 text-sm"><p class="font-medium">${esc(g.name)}</p><p class="text-xs">${esc(g.category ?? '')} · ${g.denom_count ?? 0} nominal · mulai ${rp(g.from_price)}</p></div>
+        ${edit ? `<button type="button" class="${BTN}" data-tambah="${esc(g.slug)}">Tambah</button>` : ''}
+      </div>`).join('') || stateBlock('empty', 'Tidak ada hasil.');
+  }
+
+  async function tambah(e: Event) {
+    const b = (e.target as HTMLElement).closest('button[data-tambah]') as HTMLButtonElement | null;
+    if (!b) return;
+    b.disabled = true; b.textContent = 'Menambah…';
+    const { data, error } = await adminAction('add_game', { slug: b.dataset.tambah });
+    b.textContent = error ? 'Gagal' : `Ditambah (${data.products} nominal)`;
+    if (error) alert(error);
+    void muatGame();
+  }
+
+  async function muatGame() {
+    const sb = getSupabase()!;
+    const box = el('games');
+    const [{ data: games, error }, { data: prods }] = await Promise.all([
+      sb.from('topup_games').select('*').order('active', { ascending: false }).order('sort').order('name'),
+      sb.from('topup_products').select('id,game_slug,name,denom_label,cost,price,price_override,in_stock,active,gone').order('cost'),
+    ]);
+    if (error) { box.innerHTML = stateBlock('error', pesanError(error)); return; }
+    if (!games?.length) { box.innerHTML = stateBlock('empty', 'Belum ada game. Tambahkan dari katalog Sancay di atas.'); return; }
+    const opsi = (cur: string | null) => `<option value="">Tanpa cek nama</option>` + nickCodes.map((n) => `<option value="${esc(n.code)}" ${n.code === cur ? 'selected' : ''}>${esc(n.label)}</option>`).join('')
+      + (cur && !nickCodes.some((n) => n.code === cur) ? `<option value="${esc(cur)}" selected>${esc(cur)}</option>` : '');
+    const dis = edit ? '' : 'disabled';
+    box.innerHTML = games.map((g: any) => {
+      const p = (prods ?? []).filter((x: any) => x.game_slug === g.slug && !x.gone);
+      return `<details class="rounded-xl border border-ink-900/10 dark:border-cream-100/10 p-3">
+        <summary class="flex flex-wrap items-center gap-3 cursor-pointer">
+          <span class="font-medium">${esc(g.name)}</span>
+          <span class="text-xs">${p.length} nominal · sinkron ${esc(tgl(g.synced_at))}</span>
+          <span class="rounded-full px-2 py-0.5 text-xs ${g.active ? 'bg-teal-500/15 text-teal-700 dark:text-teal-400' : 'bg-ink-500/10'}">${g.active ? 'Dijual' : 'Disembunyikan'}</span>
+        </summary>
+        <div class="mt-3 grid gap-3 text-xs sm:grid-cols-6 items-end" data-game="${esc(g.slug)}">
+          <label class="flex items-center gap-1"><input type="checkbox" data-f="active" ${g.active ? 'checked' : ''} ${dis} /> Dijual</label>
+          <label class="flex items-center gap-1"><input type="checkbox" data-f="popular" ${g.popular ? 'checked' : ''} ${dis} /> Populer</label>
+          <label>Markup %<br><input class="${INP}" type="number" step="0.1" data-f="markup_pct" value="${g.markup_pct ?? ''}" placeholder="bawaan" ${dis} /></label>
+          <label>Markup Rp<br><input class="${INP}" type="number" data-f="markup_flat" value="${g.markup_flat ?? ''}" placeholder="bawaan" ${dis} /></label>
+          <label>Urutan<br><input class="${INP}" type="number" data-f="sort" value="${g.sort}" ${dis} /></label>
+          <label>Cek nama<br><select class="${INP} w-36" data-f="nickname_code" ${dis}>${opsi(g.nickname_code)}</select></label>
+          <label class="sm:col-span-6">Catatan untuk pembeli<br><input class="${INP} w-full" maxlength="500" data-f="note" value="${esc(g.note ?? '')}" ${dis} /></label>
+          ${edit ? `<div class="sm:col-span-6 flex gap-2"><button type="button" class="${BTN}" data-sync="${esc(g.slug)}">Sinkron game ini</button><button type="button" class="${BTN}" data-hapus="${esc(g.slug)}">Hapus dari toko</button></div>` : ''}
+        </div>
+        <table class="mt-3 w-full text-xs"><thead><tr class="text-left text-ink-500 dark:text-cream-300/60"><th class="py-1">Nominal</th><th>Modal</th><th>Harga jual</th><th>Override</th><th>Laba</th><th>Dijual</th></tr></thead><tbody>
+        ${p.map((x: any) => { const jual = x.price_override ?? x.price; return `<tr class="border-t border-ink-900/5 dark:border-cream-100/5" data-prod="${x.id}">
+          <td class="py-1">${esc(x.denom_label ?? x.name)}${x.in_stock ? '' : ' <span class="text-rose-600">(stok habis)</span>'}</td>
+          <td>${rp(x.cost)}</td><td>${rp(x.price)}</td>
+          <td><input class="${INP}" type="number" data-pf="price_override" value="${x.price_override ?? ''}" placeholder="tidak ada" ${dis} /></td>
+          <td class="${jual < x.cost ? 'text-rose-600' : ''}">${rp(jual - x.cost)}</td>
+          <td><input type="checkbox" data-pf="active" ${x.active ? 'checked' : ''} ${dis} /></td></tr>`; }).join('')}
+        </tbody></table></details>`;
+    }).join('');
+  }
+
+  async function ubahGame(e: Event) {
+    if (!edit) return;
+    const t = e.target as HTMLInputElement;
+    const sb = getSupabase()!;
+    const num = (v: string) => (v === '' ? null : Number(v));
+    if (t.dataset.f) {
+      const slug = (t.closest('[data-game]') as HTMLElement).dataset.game!;
+      const f = t.dataset.f;
+      const v = t.type === 'checkbox' ? t.checked : f === 'markup_pct' || f === 'markup_flat' ? num(t.value) : f === 'sort' ? Number(t.value) || 0 : (t.value.trim() || null);
+      const { error } = await sb.from('topup_games').update({ [f]: v }).eq('slug', slug);
+      if (error) alert(pesanError(error));
+      else if (f === 'markup_pct' || f === 'markup_flat') alert('Markup tersimpan. Klik "Sinkron game ini" supaya harga jual dihitung ulang.');
+    } else if (t.dataset.pf) {
+      const id = Number((t.closest('[data-prod]') as HTMLElement).dataset.prod);
+      const v = t.type === 'checkbox' ? t.checked : num(t.value);
+      const { error } = await sb.from('topup_products').update({ [t.dataset.pf]: v }).eq('id', id);
+      if (error) alert(pesanError(error));
+      void muatGame();
+    }
+  }
+
+  async function aksiGame(e: Event) {
+    const b = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
+    if (!b) return;
+    if (b.dataset.sync) {
+      b.disabled = true; b.textContent = 'Menyinkron…';
+      const { data, error } = await adminAction('sync', { slug: b.dataset.sync });
+      b.textContent = error ? `Gagal: ${error}` : `Tersinkron (${data.products})`;
+      void muatGame();
+    } else if (b.dataset.hapus) {
+      if (!confirm('Hapus game ini dari toko? Riwayat pesanan tetap ada.')) return;
+      const { error } = await getSupabase()!.from('topup_games').delete().eq('slug', b.dataset.hapus);
+      if (error) alert(pesanError(error));
+      void muatGame();
+    }
+  }
+</script>

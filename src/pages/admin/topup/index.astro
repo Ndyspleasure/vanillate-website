@@ -1,0 +1,162 @@
+---
+// Top Up: Pesanan. Saldo Sancay (lewat relay, hanya saat diklik), ringkasan hari
+// ini (RPC topup_report), daftar pesanan (SELECT berbatas 100) dan aksi per pesanan.
+// Tanpa polling. Acuan: docs/TOPUP.md §5.
+import AdminLayout from '@layouts/AdminLayout.astro';
+import AdminPageHeader from '@components/AdminPageHeader.astro';
+const INPUT = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500';
+const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
+---
+
+<AdminLayout title="Top Up: Pesanan" active="topup-pesanan">
+  <AdminPageHeader eyebrow="Top Up" title="Pesanan" description="Pesanan top up dari vanillate.id/topup. Pesanan gagal setelah dibayar perlu pengembalian dana manual." />
+  <div class="px-6 lg:px-10 py-8 space-y-6">
+    <div id="ringkas" class="grid gap-3 sm:grid-cols-5"></div>
+    <div class="flex flex-wrap items-center gap-3">
+      <button type="button" id="b-saldo" class={BTN}>Cek saldo Sancay</button>
+      <span id="saldo" class="text-sm"></span>
+    </div>
+    <div class="flex flex-wrap items-center gap-3">
+      <select id="f-status" class={INPUT}>
+        <option value="">Semua status</option>
+        <option value="perlu">Perlu tindakan</option>
+        <option value="unpaid">Menunggu pembayaran</option>
+        <option value="paid">Lunas, belum terkirim</option>
+        <option value="processing">Diproses</option>
+        <option value="success">Berhasil</option>
+        <option value="failed">Gagal</option>
+        <option value="refunded">Dikembalikan</option>
+        <option value="expired">Kedaluwarsa</option>
+      </select>
+      <input id="f-cari" class={INPUT} placeholder="Invoice atau ID akun" />
+      <button type="button" id="b-muat" class={BTN}>Muat</button>
+    </div>
+    <div id="tabel" class="overflow-x-auto"></div>
+    <section id="detail" class="hidden rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 space-y-3"></section>
+  </div>
+</AdminLayout>
+
+<script>
+  import { getSupabase } from '@/lib/supabase';
+  import { esc, stateBlock, pesanError } from '@/lib/admin-ui';
+  import { adminAction, rp, tgl } from '@/lib/topup/admin';
+  import { STATUS_LABEL, STATUS_STYLE } from '@/lib/topup/client';
+
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  let role = 'viewer';
+  let rows: any[] = [];
+  const BTN = 'rounded-lg border border-ink-900/15 dark:border-cream-100/15 px-3 py-1.5 text-xs hover:bg-ink-900/5 dark:hover:bg-cream-100/5';
+
+  document.addEventListener('admin:ready', (e) => {
+    role = (e as CustomEvent).detail?.role ?? 'viewer';
+    el('b-muat').addEventListener('click', () => void muat());
+    el('b-saldo').addEventListener('click', () => void saldo());
+    el('tabel').addEventListener('click', klik);
+    el('detail').addEventListener('click', klik);
+    void ringkas();
+    void muat();
+  });
+
+  async function saldo() {
+    el('saldo').textContent = 'Memeriksa…';
+    const { data, error } = await adminAction('balance');
+    el('saldo').textContent = error ? error : `Saldo Vault ${rp(data.balance)} (tier ${data.tier ?? 'tidak diketahui'})${data.sandbox ? ', mode sandbox' : ''}`;
+  }
+
+  async function ringkas() {
+    const sb = getSupabase();
+    if (!sb) return;
+    const hari = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+    const { data, error } = await sb.rpc('topup_report', { p_from: hari, p_to: hari });
+    if (error) { el('ringkas').innerHTML = stateBlock('error', pesanError(error)); return; }
+    const kotak = (k: string, v: string) => `<div class="rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-4"><p class="text-xs text-ink-500 dark:text-cream-300/60">${k}</p><p class="mt-1 text-xl font-semibold">${v}</p></div>`;
+    el('ringkas').innerHTML = kotak('Pesanan hari ini', String(data.totals.orders)) + kotak('Berhasil', String(data.totals.success))
+      + kotak('Omzet', rp(data.money.revenue)) + kotak('Laba', rp(data.money.profit))
+      + kotak('Perlu refund', String(data.totals.need_refund));
+  }
+
+  async function muat() {
+    const sb = getSupabase();
+    if (!sb) return;
+    el('tabel').innerHTML = stateBlock('loading', 'Memuat pesanan…');
+    let q = sb.from('topup_orders')
+      .select('invoice,status,game_name,product_name,target,zone,nickname,total,cost,cost_actual,fee,discount,voucher_code,pay_name,contact_email,contact_wa,sancay_ref,sn,error_code,message,dispatch_attempts,refund_note,created_at,paid_at,done_at')
+      .order('created_at', { ascending: false }).limit(100);
+    const st = el<HTMLSelectElement>('f-status').value;
+    if (st === 'perlu') q = q.in('status', ['paid', 'failed']);
+    else if (st) q = q.eq('status', st);
+    const cari = el<HTMLInputElement>('f-cari').value.trim();
+    if (/^VT/i.test(cari)) q = q.eq('invoice', cari.toUpperCase());
+    else if (cari) q = q.eq('target', cari);
+    const { data, error } = await q;
+    if (error) { el('tabel').innerHTML = stateBlock('error', pesanError(error)); return; }
+    rows = data ?? [];
+    if (!rows.length) { el('tabel').innerHTML = stateBlock('empty', 'Belum ada pesanan.'); return; }
+    el('tabel').innerHTML = `<table class="w-full text-sm"><thead><tr class="text-left text-xs text-ink-500 dark:text-cream-300/60">
+      <th class="py-2 pr-3">Invoice</th><th class="pr-3">Produk</th><th class="pr-3">Akun</th><th class="pr-3">Total</th><th class="pr-3">Status</th><th class="pr-3">Waktu</th><th></th></tr></thead><tbody>
+      ${rows.map((o) => `<tr class="border-t border-ink-900/5 dark:border-cream-100/5">
+        <td class="py-2 pr-3 font-mono text-xs">${esc(o.invoice)}</td>
+        <td class="pr-3">${esc(o.game_name)}<br><span class="text-xs">${esc(o.product_name)}</span></td>
+        <td class="pr-3">${esc(o.target)}${o.zone ? ` (${esc(o.zone)})` : ''}</td>
+        <td class="pr-3">${rp(o.total)}</td>
+        <td class="pr-3"><span class="rounded-full px-2 py-0.5 text-xs ${STATUS_STYLE[o.status] ?? ''}">${esc(STATUS_LABEL[o.status] ?? o.status)}</span>${o.status === 'failed' && o.paid_at ? '<br><span class="text-xs text-rose-600">perlu refund</span>' : ''}</td>
+        <td class="pr-3 text-xs">${esc(tgl(o.created_at))}</td>
+        <td><button type="button" class="${BTN}" data-lihat="${esc(o.invoice)}">Detail</button></td></tr>`).join('')}
+      </tbody></table>`;
+  }
+
+  async function detail(inv: string) {
+    const o = rows.find((r) => r.invoice === inv);
+    if (!o) return;
+    const box = el('detail');
+    const bolehEdit = role === 'owner' || role === 'admin';
+    const { data: ev } = await adminAction('events', { invoice: inv });
+    const laba = o.status === 'success' ? o.total - o.fee - (o.cost_actual ?? o.cost) : null;
+    box.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="font-mono font-semibold">${esc(o.invoice)}</h2>
+      <button type="button" class="${BTN}" data-tutup="1">Tutup</button></div>
+      <dl class="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+        <div>Kontak: ${esc(o.contact_email ?? '')} ${esc(o.contact_wa ?? '')}</div>
+        <div>Nama akun: ${esc(o.nickname ?? 'tidak dicek')}</div>
+        <div>Bayar: ${esc(o.pay_name ?? '')}, biaya ${rp(o.fee)}, diskon ${rp(o.discount)} ${o.voucher_code ? `(${esc(o.voucher_code)})` : ''}</div>
+        <div>Modal: ${rp(o.cost)}${o.cost_actual ? `, dipotong ${rp(o.cost_actual)}` : ''}${laba !== null ? `, laba ${rp(laba)}` : ''}</div>
+        <div>Sancay: ${esc(o.sancay_ref ?? 'belum')} ${o.sn ? `, SN ${esc(o.sn)}` : ''}</div>
+        <div>Percobaan kirim: ${o.dispatch_attempts}${o.error_code ? `, kode ${esc(o.error_code)}` : ''}</div>
+        ${o.message ? `<div class="sm:col-span-2">Catatan: ${esc(o.message)}</div>` : ''}
+        ${o.refund_note ? `<div class="sm:col-span-2">Refund: ${esc(o.refund_note)}</div>` : ''}
+      </dl>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="${BTN}" data-aksi="check" data-inv="${esc(o.invoice)}">Cek status</button>
+        ${bolehEdit && (o.status === 'paid' || o.status === 'processing') ? `<button type="button" class="${BTN}" data-aksi="retry" data-inv="${esc(o.invoice)}">Kirim ulang ke Sancay</button>` : ''}
+        ${role === 'owner' && o.status === 'failed' ? `<button type="button" class="${BTN}" data-aksi="refund" data-inv="${esc(o.invoice)}">Tandai dana sudah dikembalikan</button>` : ''}
+      </div>
+      <p id="d-msg" class="text-sm" role="status"></p>
+      <details><summary class="cursor-pointer text-sm">Jejak (${(ev?.events ?? []).length})</summary>
+        <ul class="mt-2 space-y-1 text-xs font-mono">${(ev?.events ?? []).map((x: any) => `<li>${esc(tgl(x.created_at))} ${esc(x.kind)} ${esc(JSON.stringify(x.detail))}</li>`).join('')}</ul></details>`;
+    box.classList.remove('hidden');
+    box.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  async function klik(e: Event) {
+    const t = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
+    if (!t) return;
+    if (t.dataset.lihat) return void detail(t.dataset.lihat);
+    if (t.dataset.tutup) return void el('detail').classList.add('hidden');
+    const aksi = t.dataset.aksi;
+    const inv = t.dataset.inv;
+    if (!aksi || !inv) return;
+    const body: Record<string, unknown> = { invoice: inv };
+    if (aksi === 'refund') {
+      const note = prompt('Catat cara dan waktu pengembalian dana (mis. transfer BCA 13/12 10.00):');
+      if (!note) return;
+      body.note = note;
+    }
+    t.disabled = true;
+    const { data, error } = await adminAction(aksi, body);
+    t.disabled = false;
+    const m = document.getElementById('d-msg');
+    if (m) m.textContent = error ? error : aksi === 'refund' ? 'Tercatat.' : `Status sekarang: ${STATUS_LABEL[data?.order?.status] ?? data?.order?.status}${data?.order?.message ? `. ${data.order.message}` : ''}`;
+    await muat();
+    void ringkas();
+  }
+</script>
