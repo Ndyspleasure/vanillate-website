@@ -12,7 +12,9 @@ export const HELP_WELCOME_TEXT = 'Halo! Ada kendala atau masalah saat mengatur b
 
 /**
  * Gelembung muncul di dua kesempatan saja:
- * - `welcome`: pertama kali membuka dashboard di browser ini (localStorage).
+ * - `welcome`: pertama kali daftar server tampil di browser ini, jadi sesudah login
+ *   (localStorage). Tidak pernah di layar login (MINOR-026). Hilang sendiri setelah
+ *   15 detik atau begitu pengunjung menggulir.
  * - `failure`: setelah kegagalan berulang, sekali per tab (sessionStorage).
  */
 export type HelpReason = 'welcome' | 'failure';

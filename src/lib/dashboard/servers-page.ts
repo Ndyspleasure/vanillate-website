@@ -41,9 +41,17 @@ interface PageConfig {
 }
 
 export function mountServersPage(cfg: PageConfig): void {
-  // Sapaan sekali per browser: arahkan ke tombol bantuan Vani.
-  showVaniHelp('welcome', 1500);
   const { root } = cfg;
+  // Sapaan sekali per browser: arahkan ke tombol bantuan Vani. Baru dikirim setelah
+  // daftar server tampil (sudah login): di layar login, gelembungnya menutupi tombol
+  // "Masuk dengan Discord" di HP (MINOR-026), dan sapaan "saat mengatur bot" memang
+  // baru relevan setelah masuk.
+  let greeted = false;
+  const greetOnce = () => {
+    if (greeted) return;
+    greeted = true;
+    showVaniHelp('welcome', 1500);
+  };
   let data: ServersResponse | null = null;
   let query = '';
   // Saring di browser dari daftar yang sudah dimuat (tanpa permintaan baru).
@@ -127,6 +135,7 @@ export function mountServersPage(cfg: PageConfig): void {
 
   function renderServers(): void {
     if (!data) return;
+    greetOnce();
     const { user } = data;
     const q = query.trim().toLowerCase();
     const list = data.servers.filter(
