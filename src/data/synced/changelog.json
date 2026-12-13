@@ -1,5 +1,25 @@
 [
   {
+    "version": "3.91.0",
+    "date": "2026-12-13",
+    "title": "Persiapan Top Up Game di vanillate.id",
+    "highlights": [
+      "🛒 Fondasi layanan top up game di vanillate.id disiapkan, toko dibuka setelah uji pembayaran selesai",
+      "🔒 Pesanan top up diproses lewat jalur khusus yang aman dengan batas nominal per pesanan dan per hari"
+    ]
+  },
+  {
+    "version": "3.90.0",
+    "date": "2026-12-13",
+    "title": "Security Center kini bisa memindai pesan kasar",
+    "highlights": [
+      "🛡️ Admin server bisa menyalakan Pindai pesan kasar di Security Center (Vanillate Dashboard), memakai Filter bawaan Vanillate",
+      "🔔 Kata kasar, ancaman, atau hinaan di chat dilaporkan ke channel log dengan tombol Tinjau Pesan dan Konfirmasi Aman",
+      "🙅 Pesan tidak dihapus dan member tidak dihukum otomatis, admin yang menilai. Isi pesan tidak disimpan bot",
+      "🧹 Laporan berulang dari satu member digabung per 10 menit, dan channel atau role tertentu bisa dikecualikan"
+    ]
+  },
+  {
     "version": "3.89.0",
     "date": "2026-12-07",
     "title": "Bot pengisi lobi kini punya kepribadian dan bisa ngobrol",
