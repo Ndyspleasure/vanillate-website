@@ -155,8 +155,10 @@ export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult>
   }
   if (!method) return fail('Metode pembayaran ini tidak tersedia untuk nominal tersebut.', 'method_unavailable');
 
-  const fee = created.fee_by_buyer ? method.fee : 0;
-  const total = subtotal + fee;
+  // fee = biaya Duitku yang sebenarnya (untuk laporan laba); hanya ditambahkan ke
+  // total bila pembeli yang menanggung.
+  const fee = method.fee;
+  const total = subtotal + (created.fee_by_buyer ? fee : 0);
   const { duitkuMerchant: mc, duitkuKey: key } = io.env;
   let inq: any;
   try {

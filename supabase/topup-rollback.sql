@@ -16,6 +16,7 @@ drop function if exists public.topup_order_claim_notify(text);
 drop function if exists public.topup_order_apply(text, text, text, text, text, text, text, integer);
 drop function if exists public.topup_order_claim_check(text);
 drop function if exists public.topup_order_claim_dispatch(text);
+drop function if exists public.topup_order_reset_dispatch(text);
 drop function if exists public.topup_order_mark_paid(text, integer, text);
 drop function if exists public.topup_order_cancel(text, text, text, text);
 drop function if exists public.topup_order_set_payment(text, integer, integer, text, text, text, text, text);

@@ -48,6 +48,21 @@ test('checkout: biaya ditanggung pembeli, tagihan Duitku dengan tanda tangan, ta
   assert.equal(set.p_total, 23200);
 });
 
+test('checkout: biaya ditanggung toko tetap dicatat sebagai fee, tidak ditambahkan ke total', async () => {
+  const { io, calls } = fakeIO({
+    rpc: { topup_order_create: () => ({ ok: true, subtotal: 23000, fee_by_buyer: false, expiry_min: 60, game_name: 'ML', product_name: '86' }) },
+    duitku: (path) => path.includes('getpaymentmethod')
+      ? { paymentFee: [{ paymentMethod: 'SP', paymentName: 'QRIS', totalFee: '200' }] }
+      : { statusCode: '00', reference: 'DS1', paymentUrl: 'https://pay', qrString: 'qr' },
+  });
+  const r = await checkout(io, { invoice: 'VT261213AAAAAAAA', lookupKey: 'k', userId: null, input: INPUT });
+  assert.equal(r.ok, true);
+  assert.equal(calls.find((c) => c.name === '/v2/inquiry')!.args.paymentAmount, 23000);
+  const set = calls.find((c) => c.name === 'topup_order_set_payment')!.args;
+  assert.equal(set.p_fee, 200);
+  assert.equal(set.p_total, 23000);
+});
+
 test('checkout: tagihan gagal → pesanan dibatalkan (voucher kembali), pembeli dapat pesan jelas', async () => {
   const { io, calls } = fakeIO({
     rpc: { topup_order_create: () => ({ ok: true, subtotal: 23000, fee_by_buyer: false, expiry_min: 60 }) },

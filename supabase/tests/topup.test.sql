@@ -75,6 +75,18 @@ begin
 end $$;
 reset role;
 
+-- Override di bawah modal: katalog menampilkan harga yang sama dengan checkout (tidak di bawah modal).
+do $$
+declare r jsonb; c integer;
+begin
+  update public.topup_products set price_override = 100 where id = 3312 returning cost into c;
+  r := public.topup_game('mobile-legends');
+  if (r->'products'->0->>'price')::integer <> c then raise exception 'GAGAL: katalog menampilkan harga di bawah modal (%)', r->'products'; end if;
+  if (public.topup_catalog()->'games'->0->>'from_price')::integer <> c then raise exception 'GAGAL: from_price di bawah modal'; end if;
+  update public.topup_products set price_override = 23000 where id = 3312;
+  raise notice 'LULUS: harga katalog tidak di bawah modal';
+end $$;
+
 -- Pesanan + voucher + alur status.
 do $$
 declare r jsonb; ok boolean; o public.topup_orders;
@@ -100,6 +112,11 @@ begin
 
   if public.topup_order_claim_dispatch('VT261213BBBBBBBB') is null then raise exception 'GAGAL: klaim kirim pertama ditolak'; end if;
   if public.topup_order_claim_dispatch('VT261213BBBBBBBB') is not null then raise exception 'GAGAL: kirim ganda dalam 30 detik'; end if;
+  -- Setelah 20 percobaan otomatis, kirim ulang manual admin tetap bisa.
+  update public.topup_orders set dispatch_attempts = 20, last_dispatch_at = now() - interval '1 minute' where invoice = 'VT261213BBBBBBBB';
+  if public.topup_order_claim_dispatch('VT261213BBBBBBBB') is not null then raise exception 'GAGAL: batas 20 percobaan tidak berlaku'; end if;
+  if not public.topup_order_reset_dispatch('VT261213BBBBBBBB') then raise exception 'GAGAL: reset kirim ulang ditolak'; end if;
+  if public.topup_order_claim_dispatch('VT261213BBBBBBBB') is null then raise exception 'GAGAL: kirim ulang manual tetap terblokir'; end if;
 
   r := public.topup_order_apply('VT261213BBBBBBBB', 'processing', 'VSK1', null, null, null, null, 21500);
   if (r->>'became_final')::boolean then raise exception 'GAGAL: processing dianggap final'; end if;

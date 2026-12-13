@@ -103,6 +103,9 @@ test('order publik tidak membocorkan modal, kunci, kontak, atau catatan internal
   for (const bocor of ['lookup_key', '"cost', 'contact_', 'internal']) assert.ok(!s.includes(bocor), bocor);
   assert.equal(o.sn, 'SN1');
   assert.equal(o.pay_url, null, 'tautan bayar disembunyikan setelah lunas');
+  // Fee yang ditampilkan ke pembeli = bagian yang benar-benar ia bayar.
+  assert.equal(publicOrder({ status: 'paid', price: 23000, discount: 1000, fee: 200, total: 22200 }).fee, 200);
+  assert.equal(publicOrder({ status: 'paid', price: 23000, discount: 0, fee: 200, total: 23000 }).fee, 0);
 });
 
 test('katalog Sancay → baris tabel', () => {

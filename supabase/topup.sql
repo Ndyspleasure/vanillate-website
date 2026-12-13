@@ -213,7 +213,7 @@ as $$
       select jsonb_agg(jsonb_build_object(
                'slug', g.slug, 'name', g.name, 'category', g.category, 'publisher', g.publisher,
                'image', g.image, 'popular', g.popular,
-               'from_price', (select min(coalesce(p.price_override, p.price)) from public.topup_products p
+               'from_price', (select min(greatest(coalesce(p.price_override, p.price), p.cost)) from public.topup_products p
                                where p.game_slug = g.slug and p.active and not p.gone and p.in_stock))
              order by g.popular desc, g.sort, g.name)
       from public.topup_games g where g.active), '[]'::jsonb) else '[]'::jsonb end)
@@ -234,8 +234,8 @@ as $$
     'products', coalesce((
       select jsonb_agg(jsonb_build_object(
                'id', p.id, 'name', p.name, 'denom_label', p.denom_label, 'description', p.description,
-               'price', coalesce(p.price_override, p.price), 'in_stock', p.in_stock)
-             order by p.sort, coalesce(p.price_override, p.price))
+               'price', greatest(coalesce(p.price_override, p.price), p.cost), 'in_stock', p.in_stock)
+             order by p.sort, greatest(coalesce(p.price_override, p.price), p.cost))
       from public.topup_products p where p.game_slug = g.slug and p.active and not p.gone), '[]'::jsonb)
   ) end
   from public.topup_settings s
@@ -422,6 +422,22 @@ begin
      and dispatch_attempts < 20
   returning * into o;
   return case when o.invoice is null then null else to_jsonb(o) - 'lookup_key' end;
+end;
+$$;
+
+-- Kirim ulang manual oleh admin: hitungan percobaan otomatis (maks. 20) dinolkan
+-- supaya pesanan lunas yang macet (relay mati, saldo Sancay habis) bisa diproses
+-- lagi setelah masalahnya beres. Kunci 30 detik tetap berlaku.
+create or replace function public.topup_order_reset_dispatch(p_invoice text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.topup_orders set dispatch_attempts = 0, updated_at = now()
+   where invoice = p_invoice and status in ('paid', 'processing');
+  return found;
 end;
 $$;
 
@@ -660,6 +676,7 @@ begin
     'public.topup_order_cancel(text, text, text, text)',
     'public.topup_order_mark_paid(text, integer, text)',
     'public.topup_order_claim_dispatch(text)',
+    'public.topup_order_reset_dispatch(text)',
     'public.topup_order_claim_check(text)',
     'public.topup_order_apply(text, text, text, text, text, text, text, integer)',
     'public.topup_order_claim_notify(text)',

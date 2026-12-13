@@ -271,7 +271,8 @@ export function publicOrder(o: Record<string, any>) {
     nickname: o.nickname,
     price: o.price,
     discount: o.discount,
-    fee: o.fee,
+    // Biaya yang ditanggung pembeli saja (fee toko tidak ditampilkan ke pembeli).
+    fee: Math.max(0, (Number(o.total) || 0) - ((Number(o.price) || Number(o.total) || 0) - (Number(o.discount) || 0))),
     total: o.total,
     pay_method: o.pay_method,
     pay_name: o.pay_name,

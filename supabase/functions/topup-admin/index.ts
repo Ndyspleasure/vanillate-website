@@ -103,6 +103,8 @@ Deno.serve(async (req) => {
         if (!o) return reply(404, { error: 'Pesanan tidak ditemukan.' });
         if (action === 'retry') {
           if (o.status !== 'paid' && o.status !== 'processing') return reply(400, { error: 'Hanya pesanan lunas yang belum selesai bisa dikirim ulang.' });
+          // Kirim ulang manual tetap bisa setelah batas 20 percobaan otomatis.
+          await io.rpc('topup_order_reset_dispatch', { p_invoice: inv });
           await dispatch(io, inv);
         } else if (o.status === 'processing') {
           await refresh(io, inv);
