@@ -1,7 +1,7 @@
 // Tes alur layanan Top Up (supabase/functions/_shared/topup/service.ts) dengan io palsu.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkout, dispatch, handlePaid, refresh, syncGame, type IO } from '../supabase/functions/_shared/topup/service.ts';
+import { checkout, dispatch, inquiryErrorMessage, handlePaid, refresh, syncGame, type IO } from '../supabase/functions/_shared/topup/service.ts';
 
 type Call = { kind: string; name: string; args?: any };
 
@@ -172,4 +172,30 @@ test('syncGame: markup game menimpa markup bawaan', async () => {
   const r = await syncGame(io, 'mobile-legends');
   assert.ok(r.ok);
   assert.equal(calls.find((c) => c.name === 'topup_sync_apply')!.args.p_products[0].price, 22000);
+});
+
+test('checkout: batas minimal Duitku disebut ke pembeli', async () => {
+  const { io } = fakeIO({
+    rpc: { topup_order_create: () => ({ ok: true, subtotal: 1800, fee_by_buyer: false, expiry_min: 60, game_name: 'ML', product_name: '5' }) },
+    duitku: (path) => {
+      if (path.includes('getpaymentmethod')) return { paymentFee: [{ paymentMethod: 'SP', paymentName: 'QRIS', totalFee: '0' }] };
+      throw new Error('duitku /v2/inquiry → 400 Minimum Payment 10000 IDR');
+    },
+  });
+  const r = await checkout(io, { invoice: 'VT261213AAAAAAAA', lookupKey: 'k', userId: null, input: INPUT });
+  assert.equal(r.ok, false);
+  assert.equal((r as any).error, 'Metode pembayaran ini minimal Rp10.000. Pilih nominal yang lebih besar atau metode lain.');
+  assert.match(inquiryErrorMessage('Maximum Payment 5000000 IDR'), /maksimal Rp5\.000\.000/);
+  assert.equal(inquiryErrorMessage('lain'), 'Tagihan pembayaran gagal dibuat. Coba lagi atau pilih metode lain.');
+});
+
+test('checkout: metode VA di bawah Rp10.000 ditolak sebelum tagihan Duitku dibuat', async () => {
+  const { io, calls } = fakeIO({
+    rpc: { topup_order_create: () => ({ ok: true, subtotal: 1800, fee_by_buyer: false, expiry_min: 60, game_name: 'ML', product_name: '5' }) },
+    duitku: () => ({ paymentFee: [{ paymentMethod: 'BC', paymentName: 'BCA VA', totalFee: '4000' }] }),
+  });
+  const r = await checkout(io, { invoice: 'VT261213AAAAAAAA', lookupKey: 'k', userId: null, input: { ...INPUT, method: 'BC' } });
+  assert.equal(r.ok, false);
+  assert.match((r as any).error, /minimal Rp10\.000/);
+  assert.ok(!calls.some((c) => c.name === '/v2/inquiry'));
 });

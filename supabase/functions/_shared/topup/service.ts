@@ -6,7 +6,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 
 import {
-  duitkuBase, duitkuDatetime, duitkuInquirySignature, duitkuMethodsSignature, duitkuStatusSignature,
+  duitkuBase, duitkuDatetime, duitkuInquirySignature, duitkuMethodMinimum, duitkuMethodsSignature, duitkuStatusSignature,
   fromSancayState, gameRow, productRows, relayHeaders, retryableSancayError, rupiah, type PriceRule,
 } from './logic.ts';
 
@@ -96,7 +96,7 @@ export function createIO(env: TopupEnv, fetchImpl: typeof fetch = fetch): IO {
 
 // ─── Duitku ──────────────────────────────────────────────────────────────────
 
-export interface PayMethod { code: string; name: string; image: string | null; fee: number }
+export interface PayMethod { code: string; name: string; image: string | null; fee: number; min: number }
 
 export async function paymentMethods(io: IO, amount: number): Promise<PayMethod[]> {
   const { duitkuMerchant: mc, duitkuKey: key } = io.env;
@@ -107,12 +107,17 @@ export async function paymentMethods(io: IO, amount: number): Promise<PayMethod[
   const list = Array.isArray(data?.paymentFee) ? data.paymentFee : [];
   return list
     .filter((m: any) => typeof m?.paymentMethod === 'string')
-    .map((m: any) => ({
-      code: String(m.paymentMethod).toUpperCase(),
-      name: String(m.paymentName ?? m.paymentMethod).slice(0, 60),
-      image: typeof m.paymentImage === 'string' && m.paymentImage.startsWith('https://') ? m.paymentImage : null,
-      fee: Math.max(0, Math.round(Number(m.totalFee) || 0)),
-    }));
+    .map((m: any) => {
+      const code = String(m.paymentMethod).toUpperCase();
+      const name = String(m.paymentName ?? m.paymentMethod).slice(0, 60);
+      return {
+        code,
+        name,
+        image: typeof m.paymentImage === 'string' && m.paymentImage.startsWith('https://') ? m.paymentImage : null,
+        fee: Math.max(0, Math.round(Number(m.totalFee) || 0)),
+        min: duitkuMethodMinimum(code, name),
+      };
+    });
 }
 
 /** Status transaksi langsung dari Duitku (sumber kebenaran pembayaran). */
@@ -130,6 +135,21 @@ export interface CheckoutArgs {
 }
 
 export type CheckoutResult = { ok: true; invoice: string; key: string; total: number; payUrl: string | null } | { ok: false; error: string };
+
+/** Pesan untuk pembeli saat Duitku menolak membuat tagihan. Batas nominal metode disebutkan apa adanya. */
+export function inquiryErrorMessage(raw: string): string {
+  const min = /minimum payment\s+([0-9.,]+)/i.exec(raw);
+  if (min) {
+    const n = Number(min[1].replace(/[.,]/g, ''));
+    if (Number.isFinite(n) && n > 0) return `Metode pembayaran ini minimal Rp${rupiah(n)}. Pilih nominal yang lebih besar atau metode lain.`;
+  }
+  const max = /maximum payment\s+([0-9.,]+)/i.exec(raw);
+  if (max) {
+    const n = Number(max[1].replace(/[.,]/g, ''));
+    if (Number.isFinite(n) && n > 0) return `Metode pembayaran ini maksimal Rp${rupiah(n)}. Pilih metode lain.`;
+  }
+  return 'Tagihan pembayaran gagal dibuat. Coba lagi atau pilih metode lain.';
+}
 
 export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult> {
   const created = await io.rpc('topup_order_create', {
@@ -159,6 +179,9 @@ export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult>
   // total bila pembeli yang menanggung.
   const fee = method.fee;
   const total = subtotal + (created.fee_by_buyer ? fee : 0);
+  if (method.min && total < method.min) {
+    return fail(`Metode pembayaran ini minimal Rp${rupiah(method.min)}. Pilih nominal yang lebih besar atau metode lain.`, 'below_method_min');
+  }
   const { duitkuMerchant: mc, duitkuKey: key } = io.env;
   let inq: any;
   try {
@@ -177,10 +200,11 @@ export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult>
       signature: duitkuInquirySignature(mc, a.invoice, total, key),
     });
   } catch (err) {
-    return fail('Tagihan pembayaran gagal dibuat. Coba lagi atau pilih metode lain.', String(err));
+    return fail(inquiryErrorMessage(String(err)), String(err));
   }
   if (inq?.statusCode !== '00' || !inq?.reference) {
-    return fail('Tagihan pembayaran gagal dibuat. Coba lagi atau pilih metode lain.', String(inq?.statusMessage ?? 'inquiry_failed'));
+    const why = String(inq?.statusMessage ?? 'inquiry_failed');
+    return fail(inquiryErrorMessage(why), why);
   }
   await io.rpc('topup_order_set_payment', {
     p_invoice: a.invoice, p_fee: fee, p_total: total, p_pay_name: method.name, p_ref: String(inq.reference),

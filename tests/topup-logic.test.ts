@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
-import {
+import { duitkuMethodMinimum,
   duitkuCallbackSignature, duitkuDatetime, duitkuInquirySignature, duitkuMethodsSignature, duitkuStatusSignature,
   gameRow, INVOICE_RE, md5, newInvoice, newLookupKey, normalizeWa, parseCheckout, parseDuitkuCallback,
   productRows, publicOrder, relayHeaders, relaySigningString, sellPrice, verifyDuitkuCallback, voucherDiscount,
@@ -114,4 +114,11 @@ test('katalog Sancay → baris tabel', () => {
   assert.equal(g.fields.length, 1);
   const rows = productRows('mobile-legends', [{ id: 1, name: 'A', price: 21500, stock_status: 'out' }, { id: 'x', price: 1 }], { pct: 5, flat: 0, roundTo: 100 });
   assert.deepEqual(rows.map((r) => [r.id, r.cost, r.price, r.in_stock]), [[1, 21500, 22600, false]]);
+});
+
+test('duitkuMethodMinimum: VA minimal Rp10.000, QRIS tidak dibatasi', () => {
+  assert.equal(duitkuMethodMinimum('BC'), 10_000);
+  assert.equal(duitkuMethodMinimum('XX', 'Bank Baru VA'), 10_000);
+  assert.equal(duitkuMethodMinimum('NQ', 'Nobu QRIS'), 0);
+  assert.equal(duitkuMethodMinimum('SP', 'ShopeePay QRIS'), 0);
 });

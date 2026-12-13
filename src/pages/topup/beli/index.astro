@@ -119,12 +119,20 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
       return;
     }
     daftarMetode = data.methods;
-    box.innerHTML = daftarMetode.map((m) => `
-      <button type="button" data-code="${esc(m.code)}" class="flex items-center gap-3 rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-3 py-2.5 text-left text-sm">
+    const subtotal = Math.max(0, produk.price - diskon);
+    box.innerHTML = daftarMetode.map((m) => {
+      const total = subtotal + (game?.fee_by_buyer ? m.fee : 0);
+      const kurang = Boolean(m.min && total < m.min);
+      return `
+      <button type="button" data-code="${esc(m.code)}" ${kurang ? 'disabled' : ''} class="flex items-center gap-3 rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-3 py-2.5 text-left text-sm disabled:cursor-not-allowed disabled:opacity-50">
         ${m.image ? `<img src="${esc(m.image)}" alt="" class="h-6 w-12 object-contain" loading="lazy" />` : ''}
-        <span class="flex-1">${esc(m.name)}</span>
+        <span class="flex-1">
+          <span class="block">${esc(m.name)}</span>
+          ${m.min ? `<span class="block text-xs ${kurang ? 'text-rose-600 dark:text-rose-400' : 'text-ink-500 dark:text-cream-300/60'}">Pembayaran ini minimal ${rupiah(m.min)}</span>` : ''}
+        </span>
         ${game?.fee_by_buyer ? `<span class="text-xs text-ink-500 dark:text-cream-300/60">+${rupiah(m.fee)}</span>` : ''}
-      </button>`).join('') || '<p class="text-sm">Tidak ada metode pembayaran untuk nominal ini.</p>';
+      </button>`;
+    }).join('') || '<p class="text-sm">Tidak ada metode pembayaran untuk nominal ini.</p>';
     ringkas();
   }
 
@@ -185,7 +193,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
 
   $('metode').addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('button[data-code]') as HTMLButtonElement | null;
-    if (!b) return;
+    if (!b || b.disabled) return;
     metode = daftarMetode.find((m) => m.code === b.dataset.code) ?? null;
     $('metode').querySelectorAll('button').forEach((x) => x.classList.remove(...PILIH.split(' ')));
     b.classList.add(...PILIH.split(' '));
