@@ -102,6 +102,19 @@ export function duitkuDatetime(now = new Date()): string {
   return new Date(now.getTime() + 7 * 3600_000).toISOString().replace('T', ' ').slice(0, 19);
 }
 
+/** Kode metode Virtual Account Duitku. */
+const DUITKU_VA = new Set(['A1', 'AG', 'B1', 'BC', 'BR', 'BT', 'BV', 'DM', 'I1', 'M2', 'NC', 'S1', 'VA']);
+
+/**
+ * Batas minimal pembayaran per metode yang sudah terbukti di Duitku (getpaymentmethod
+ * tidak menyebutkannya). Virtual Account menolak di bawah Rp10.000 ("Minimum Payment
+ * 10000 IDR", uji sandbox 2026-12-13); metode lain belum diketahui, 0 = tidak dibatasi.
+ */
+export function duitkuMethodMinimum(code: string, name = ''): number {
+  if (DUITKU_VA.has(code.toUpperCase()) || /\bVA\b|virtual account/i.test(name)) return 10_000;
+  return 0;
+}
+
 export interface DuitkuCallback {
   merchantCode: string;
   amount: string;

@@ -6,7 +6,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 
 import {
-  duitkuBase, duitkuDatetime, duitkuInquirySignature, duitkuMethodsSignature, duitkuStatusSignature,
+  duitkuBase, duitkuDatetime, duitkuInquirySignature, duitkuMethodMinimum, duitkuMethodsSignature, duitkuStatusSignature,
   fromSancayState, gameRow, productRows, relayHeaders, retryableSancayError, rupiah, type PriceRule,
 } from './logic.ts';
 
@@ -96,7 +96,7 @@ export function createIO(env: TopupEnv, fetchImpl: typeof fetch = fetch): IO {
 
 // ─── Duitku ──────────────────────────────────────────────────────────────────
 
-export interface PayMethod { code: string; name: string; image: string | null; fee: number }
+export interface PayMethod { code: string; name: string; image: string | null; fee: number; min: number }
 
 export async function paymentMethods(io: IO, amount: number): Promise<PayMethod[]> {
   const { duitkuMerchant: mc, duitkuKey: key } = io.env;
@@ -107,12 +107,17 @@ export async function paymentMethods(io: IO, amount: number): Promise<PayMethod[
   const list = Array.isArray(data?.paymentFee) ? data.paymentFee : [];
   return list
     .filter((m: any) => typeof m?.paymentMethod === 'string')
-    .map((m: any) => ({
-      code: String(m.paymentMethod).toUpperCase(),
-      name: String(m.paymentName ?? m.paymentMethod).slice(0, 60),
-      image: typeof m.paymentImage === 'string' && m.paymentImage.startsWith('https://') ? m.paymentImage : null,
-      fee: Math.max(0, Math.round(Number(m.totalFee) || 0)),
-    }));
+    .map((m: any) => {
+      const code = String(m.paymentMethod).toUpperCase();
+      const name = String(m.paymentName ?? m.paymentMethod).slice(0, 60);
+      return {
+        code,
+        name,
+        image: typeof m.paymentImage === 'string' && m.paymentImage.startsWith('https://') ? m.paymentImage : null,
+        fee: Math.max(0, Math.round(Number(m.totalFee) || 0)),
+        min: duitkuMethodMinimum(code, name),
+      };
+    });
 }
 
 /** Status transaksi langsung dari Duitku (sumber kebenaran pembayaran). */
@@ -174,6 +179,9 @@ export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult>
   // total bila pembeli yang menanggung.
   const fee = method.fee;
   const total = subtotal + (created.fee_by_buyer ? fee : 0);
+  if (method.min && total < method.min) {
+    return fail(`Metode pembayaran ini minimal Rp${rupiah(method.min)}. Pilih nominal yang lebih besar atau metode lain.`, 'below_method_min');
+  }
   const { duitkuMerchant: mc, duitkuKey: key } = io.env;
   let inq: any;
   try {

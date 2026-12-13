@@ -188,3 +188,14 @@ test('checkout: batas minimal Duitku disebut ke pembeli', async () => {
   assert.match(inquiryErrorMessage('Maximum Payment 5000000 IDR'), /maksimal Rp5\.000\.000/);
   assert.equal(inquiryErrorMessage('lain'), 'Tagihan pembayaran gagal dibuat. Coba lagi atau pilih metode lain.');
 });
+
+test('checkout: metode VA di bawah Rp10.000 ditolak sebelum tagihan Duitku dibuat', async () => {
+  const { io, calls } = fakeIO({
+    rpc: { topup_order_create: () => ({ ok: true, subtotal: 1800, fee_by_buyer: false, expiry_min: 60, game_name: 'ML', product_name: '5' }) },
+    duitku: () => ({ paymentFee: [{ paymentMethod: 'BC', paymentName: 'BCA VA', totalFee: '4000' }] }),
+  });
+  const r = await checkout(io, { invoice: 'VT261213AAAAAAAA', lookupKey: 'k', userId: null, input: { ...INPUT, method: 'BC' } });
+  assert.equal(r.ok, false);
+  assert.match((r as any).error, /minimal Rp10\.000/);
+  assert.ok(!calls.some((c) => c.name === '/v2/inquiry'));
+});

@@ -15,7 +15,7 @@ export interface Catalog { enabled: boolean; notice: string | null; games: Catal
 export interface Field { name: 'target' | 'zone'; label: string; required: boolean }
 export interface Product { id: number; name: string; denom_label: string | null; description: string | null; price: number; in_stock: boolean }
 export interface GameDetail { slug: string; name: string; category: string | null; publisher: string | null; image: string | null; fields: Field[]; nickname: boolean; note: string | null; notice: string | null; fee_by_buyer: boolean; products: Product[] }
-export interface PayMethod { code: string; name: string; image: string | null; fee: number }
+export interface PayMethod { code: string; name: string; image: string | null; fee: number; min?: number }
 
 export function rupiah(n: number | null | undefined): string {
   return `Rp${Math.round(Number(n) || 0).toLocaleString('id-ID')}`;
