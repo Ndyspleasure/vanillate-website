@@ -392,6 +392,9 @@ const peekSrc = url('/mascot/vani/vani-peek.png');
       const bubble = root.querySelector<HTMLElement>('[data-vc-bubble]');
       const bubbleMsg = root.querySelector<HTMLElement>('[data-vc-bubble-msg]');
       let hideTimer = 0;
+      // Sapaan yang hilang sendiri juga hilang begitu pengunjung menggulir, supaya
+      // tidak menghalangi isi halaman di layar sempit (MINOR-026).
+      const onScroll = () => hideBubble();
       const store = (scope: string): Storage | null => {
         try {
           return scope === 'local' ? localStorage : sessionStorage;
@@ -401,6 +404,7 @@ const peekSrc = url('/mascot/vani/vani-peek.png');
       };
       const hideBubble = () => {
         window.clearTimeout(hideTimer);
+        window.removeEventListener('scroll', onScroll);
         if (bubble) bubble.hidden = true;
       };
       window.addEventListener('vani:help', (e) => {
@@ -417,8 +421,12 @@ const peekSrc = url('/mascot/vani/vani-peek.png');
         }
         if (bubbleMsg && typeof d.text === 'string' && d.text.trim()) bubbleMsg.textContent = d.text;
         window.clearTimeout(hideTimer);
+        window.removeEventListener('scroll', onScroll);
         bubble.hidden = false;
-        if (typeof d.autoHideSec === 'number' && d.autoHideSec > 0) hideTimer = window.setTimeout(hideBubble, d.autoHideSec * 1000);
+        if (typeof d.autoHideSec === 'number' && d.autoHideSec > 0) {
+          hideTimer = window.setTimeout(hideBubble, d.autoHideSec * 1000);
+          window.addEventListener('scroll', onScroll, { passive: true });
+        }
       });
       root.querySelector('[data-vc-bubble-open]')?.addEventListener('click', () => {
         hideBubble();
