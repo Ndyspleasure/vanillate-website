@@ -1,0 +1,152 @@
+# Top Up Game (vanillate.id/topup)
+
+Toko top up game yang terhubung ke distributor **SANCAY VAULT** (tier Secret,
+`https://sancayprotocol.com/api/vsecret`) dengan pembayaran **Duitku**
+(QRIS, VA, e-wallet). Bawaan **mati** (`topup_settings.enabled = false`) sampai
+pemilik menyalakannya di `/admin/topup/katalog`.
+
+## 1. Arsitektur
+
+```
+Pembeli (browser, anon key)
+   │  RPC publik topup_catalog / topup_game
+   │  Edge Function `topup` (methods, nickname, voucher, checkout, status, find)
+   ▼
+Supabase CMS (lvfwopnvvqncopvathop)
+   │  tabel topup_* (RLS), fungsi service_role
+   │  Edge Function `topup-webhook` (callback Duitku + petunjuk Sancay)
+   │  Edge Function `topup-admin` (aksi CMS, peran dicek dari admin_users)
+   │
+   │  HTTPS + HMAC (X-Relay-Ts, X-Relay-Sig), lewat Cloudflare Tunnel
+   ▼
+Relay di VPS bot (PM2 "vanillate topup", 127.0.0.1:8790)
+   │  satu-satunya pemegang SANCAY_API_KEY, IP VPS di whitelist Sancay
+   ▼
+Sancay Vault API
+```
+
+Alasan relay: Sancay membatasi API key per IP (whitelist). Edge Function tidak
+punya IP tetap, VPS punya. Dengan relay, **API key Sancay tidak pernah ada di
+Supabase maupun website**, dan relay hanya meneruskan rute yang diizinkan
+(allowlist), dengan batas nominal per pesanan dan per hari. Kode relay ada di
+repo bot: `topup/relay/` dan `docs/topup-relay.md`.
+
+## 2. Alur pesanan
+
+1. Pembeli memilih game dan nominal, mengisi ID akun (cek nickname lewat relay
+   bila game mendukung), memilih metode bayar, mengisi email atau WA.
+2. `checkout`: `topup_order_create` menghitung harga dari database (bukan dari
+   browser), mengklaim voucher secara atomik, lalu Edge Function meminta
+   pembayaran ke Duitku (`/v2/inquiry`). Gagal di Duitku = pesanan dibatalkan
+   dan voucher dilepas.
+3. Duitku memanggil `topup-webhook` (form-urlencoded). Tanda tangan dicek, lalu
+   status **dicek ulang** ke Duitku (`transactionStatus`) sebelum
+   `topup_order_mark_paid`.
+4. Pesanan lunas dikirim ke Sancay lewat relay: `POST /order` dengan
+   `ref_id = invoice` (kunci idempoten) dan `max_price = modal saat checkout`
+   (Sancay menolak 409 bila harga naik, saldo tidak terpotong, margin aman).
+5. Status akhir datang dari petunjuk webhook Sancay (`order.update`) atau dari
+   cek malas saat pembeli membuka halaman invoice. Webhook Sancay **tidak
+   dipercaya isinya** (tanda tangannya memakai API key yang sengaja tidak kita
+   simpan); ia hanya memicu cek ulang lewat relay.
+6. Pesanan akhir memicu notifikasi: Discord (webhook staff) dan email (Resend)
+   berisi tautan invoice.
+
+Status: `unpaid → paid → processing → success | failed`, plus `expired`
+(belum dibayar lewat batas waktu) dan `refunded` (owner menandai dana sudah
+dikembalikan, hanya dari `failed`). Status akhir tidak pernah ditimpa.
+
+Kegagalan sementara (saldo Sancay habis, Sancay tidak terjangkau) membuat
+pesanan tetap `paid` dan dicoba lagi (maks. 20 kali, jeda kunci 30 detik);
+admin diberi tahu di Discord. Admin bisa menekan **Coba kirim lagi** atau
+**Cek status** di `/admin/topup`.
+
+## 3. Halaman
+
+| Halaman | Isi |
+|---|---|
+| `/topup` | Katalog game (RPC `topup_catalog`) |
+| `/topup/beli/?g=<slug>` | Form beli (RPC `topup_game`) |
+| `/topup/invoice/?id=<invoice>&k=<kunci>` | Status pesanan. Memeriksa ulang tiap 10 detik hanya saat belum final dan tab terlihat, maks. 30 menit |
+| `/topup/riwayat` | Cari pesanan (invoice + email/WA) atau riwayat akun Google (`topup_my_orders`) |
+| `/admin/topup` | Pesanan, ringkasan hari ini, saldo Sancay, cek, kirim ulang, refund |
+| `/admin/topup/katalog` | Pengaturan toko, sinkron katalog, tambah game dari Sancay, harga per game/produk |
+| `/admin/topup/voucher` | Voucher (langsung lewat RLS, editor) |
+| `/admin/topup/laporan` | Laporan agregat `topup_report` |
+
+Harga jual = `modal + markup% + markup tetap`, dibulatkan ke atas ke
+kelipatan `round_to`, tidak pernah di bawah modal. Game dan produk bisa punya
+override. Potongan voucher tidak pernah membuat harga di bawah modal.
+
+## 4. Biaya sumber daya
+
+- **Tanpa polling latar.** Tidak ada cron yang memanggil Sancay atau Duitku.
+  Satu pg_cron harian (`topup-expire-daily`, 01.41 WIB) menandai pesanan
+  kedaluwarsa dan memangkas `topup_events` > 180 hari.
+- Katalog publik = satu RPC kecil per kunjungan (tanpa modal, tanpa data
+  pembeli). Daftar metode bayar di-cache 5 menit di Edge Function.
+- Halaman invoice memeriksa ulang hanya selama pesanan belum final dan tab
+  terlihat. Satu cek = satu panggilan Edge Function, yang hanya memanggil
+  relay bila kunci cek (30 detik) bebas.
+- Petunjuk harga/stok dari Sancay disinkronkan maks. sekali per 10 menit,
+  maks. 5 game aktif per petunjuk.
+- Relay di VPS: proses Node kecil (batas memori PM2 120 MB), nol query.
+
+## 5. Keamanan
+
+- Browser: anon key + JWT saja. Modal, kunci invoice, dan kontak pembeli tidak
+  pernah keluar dari RPC publik. Invoice hanya bisa dibuka dengan kunci acak
+  24 karakter (`lookup_key`).
+- Semua fungsi tulis `topup_*` hanya untuk `service_role` (dipanggil Edge
+  Function). Tabel RLS: admin membaca, editor mengubah kolom tertentu.
+- Secret hanya di Edge Function (lihat §6) dan `.env` VPS.
+- Relay: HMAC dengan jendela 5 menit + anti replay, allowlist rute, validasi
+  `ref_id`/`product_id`/`max_price`, batas nominal per pesanan dan per hari.
+
+## 6. Setup (pemilik)
+
+1. **Duitku**: daftar merchant, buat proyek, catat *Merchant Code* dan
+   *API Key* (sandbox dulu). Callback URL:
+   `https://lvfwopnvvqncopvathop.supabase.co/functions/v1/topup-webhook`.
+   Return URL diisi otomatis per transaksi.
+2. **Rumus tanda tangan Duitku** (MD5 inquiry/callback/status, SHA256 daftar
+   metode) ditulis dari dokumentasi umum Duitku dan **wajib diuji di sandbox**
+   sebelum produksi (`supabase/functions/_shared/topup/logic.ts`).
+3. **VPS** (lihat `docs/topup-relay.md` di repo bot): isi `.env`
+   (`SANCAY_API_KEY`, `TOPUP_RELAY_SECRET` minimal 32 karakter acak), jalankan
+   PM2 `vanillate topup`, tambah hostname tunnel
+   `topup-relay.vanillate.id → http://127.0.0.1:8790` di Cloudflare Tunnel
+   yang sudah ada, dan masukkan IP VPS (IPv4 dan IPv6) ke whitelist Sancay.
+4. **Sancay**: URL webhook =
+   `https://lvfwopnvvqncopvathop.supabase.co/functions/v1/topup-webhook`.
+5. **Database**: terapkan `supabase/topup.sql` (aditif, idempoten). Rollback
+   `supabase/topup-rollback.sql`. Tes `npm run test:sql`.
+6. **Edge Function**: deploy `topup`, `topup-admin` (verify_jwt aktif) dan
+   `topup-webhook` (**verify_jwt = false**, karena dipanggil Duitku/Sancay).
+   Secret:
+
+| Secret | Isi |
+|---|---|
+| `TOPUP_RELAY_URL` | `https://topup-relay.vanillate.id` |
+| `TOPUP_RELAY_SECRET` | sama dengan di `.env` VPS |
+| `DUITKU_MERCHANT_CODE`, `DUITKU_API_KEY` | dari dashboard Duitku |
+| `DUITKU_SANDBOX` | `1` (bawaan sandbox), `0` untuk produksi |
+| `TOPUP_SITE_URL` | `https://vanillate.id` |
+| `TOPUP_CALLBACK_URL` | opsional, bawaan URL `topup-webhook` |
+| `TOPUP_DISCORD_WEBHOOK_URL` | opsional, notifikasi staff |
+| `RESEND_API_KEY`, `TOPUP_MAIL_FROM` | opsional, email pembeli |
+
+7. Di `/admin/topup/katalog`: **Sinkron**, tambah game dari pencarian Sancay,
+   atur markup, lalu nyalakan toko. Relay tetap mode sandbox Sancay
+   (`TOPUP_SANCAY_SANDBOX=1`) sampai uji coba selesai.
+
+## 7. Kode
+
+| Berkas | Isi |
+|---|---|
+| `supabase/topup.sql` · `topup-rollback.sql` · `tests/topup.test.sql` | Skema, RPC, fungsi service_role, pg_cron |
+| `supabase/functions/_shared/topup/logic.ts` | Logika murni (hash, tanda tangan, harga, invoice, pemetaan status) |
+| `supabase/functions/_shared/topup/service.ts` | Alur checkout, kirim ke Sancay, cek, notifikasi (IO disuntik, dites) |
+| `supabase/functions/topup*/index.ts` | Tiga Edge Function |
+| `src/lib/topup/*` · `src/pages/topup/*` · `src/pages/admin/topup/*` | Klien dan halaman |
+| `tests/topup-logic.test.ts` · `tests/topup-service.test.ts` | Tes `npm test` |

@@ -1,0 +1,692 @@
+-- ════════════════════════════════════════════════════════════════════════════
+--  Top Up Vanillate (vanillate.id/topup). Acuan: docs/TOPUP.md.
+--
+--  Data toko di proyek CMS (bukan data pemain bot):
+--  • topup_settings  : satu baris (sakelar toko, markup bawaan, biaya bayar)
+--  • topup_games     : game yang DIJUAL (dipilih admin dari katalog Sancay)
+--  • topup_products  : nominal per game, modal (cost) dan harga jual (price)
+--  • topup_vouchers  : kode promo
+--  • topup_orders    : pesanan pembeli (invoice = ref_id Sancay = merchantOrderId Duitku)
+--  • topup_events    : jejak audit per pesanan (dihapus setelah 180 hari)
+--
+--  Semua tabel RLS. Pembeli TIDAK membaca tabel: katalog lewat RPC
+--  topup_catalog()/topup_game() (tanpa modal), pesanan lewat Edge Function
+--  `topup` (kunci invoice) atau topup_my_orders() (login Google). Perubahan
+--  status pesanan hanya lewat fungsi khusus service_role (Edge Function).
+--  Admin CMS membaca semua; editor mengubah katalog, setelan, dan voucher.
+--
+--  Aditif & idempoten. Terapkan lewat Supabase MCP `apply_migration`.
+--  Rollback: supabase/topup-rollback.sql. Tes: supabase/tests/topup.test.sql.
+-- ════════════════════════════════════════════════════════════════════════════
+
+-- ─── Tabel ──────────────────────────────────────────────────────────────────
+
+create table if not exists public.topup_settings (
+  id             integer primary key default 1 check (id = 1),
+  enabled        boolean not null default false,
+  markup_pct     numeric(6,2) not null default 5 check (markup_pct between 0 and 300),
+  markup_flat    integer not null default 0 check (markup_flat between 0 and 1000000),
+  round_to       integer not null default 100 check (round_to between 1 and 10000),
+  fee_by_buyer   boolean not null default true,
+  pay_expiry_min integer not null default 60 check (pay_expiry_min between 10 and 1440),
+  notice         text check (notice is null or char_length(notice) <= 300),
+  last_sync_at   timestamptz,
+  updated_at     timestamptz not null default now()
+);
+insert into public.topup_settings (id) values (1) on conflict (id) do nothing;
+
+create table if not exists public.topup_games (
+  slug           text primary key check (slug ~ '^[a-z0-9][a-z0-9-]{0,99}$'),
+  sancay_id      integer,
+  name           text not null check (char_length(name) between 1 and 120),
+  category       text,
+  publisher      text,
+  image          text check (image is null or image ~ '^https://'),
+  fields         jsonb not null default '[]'::jsonb,
+  custom_methods boolean not null default false,
+  nickname_code  text check (nickname_code is null or nickname_code ~ '^[a-z0-9-]{1,60}$'),
+  active         boolean not null default false,
+  popular        boolean not null default false,
+  sort           integer not null default 0,
+  markup_pct     numeric(6,2) check (markup_pct is null or markup_pct between 0 and 300),
+  markup_flat    integer check (markup_flat is null or markup_flat between 0 and 1000000),
+  note           text check (note is null or char_length(note) <= 500),
+  synced_at      timestamptz,
+  created_at     timestamptz not null default now()
+);
+
+create table if not exists public.topup_products (
+  id             integer primary key,                 -- product_id Sancay
+  game_slug      text not null references public.topup_games (slug) on delete cascade,
+  code           text,
+  name           text not null,
+  denom_label    text,
+  description    text,
+  cost           integer not null check (cost > 0),   -- modal (harga Sancay sesuai tier)
+  price          integer not null check (price > 0),  -- harga jual hasil markup
+  price_override integer check (price_override is null or price_override > 0),
+  in_stock       boolean not null default true,
+  active         boolean not null default true,
+  gone           boolean not null default false,      -- hilang dari katalog Sancay
+  sort           integer not null default 0,
+  synced_at      timestamptz not null default now()
+);
+create index if not exists topup_products_game_idx on public.topup_products (game_slug, cost);
+
+create table if not exists public.topup_vouchers (
+  code         text primary key check (code ~ '^[A-Z0-9]{3,24}$'),
+  kind         text not null check (kind in ('percent', 'flat')),
+  value        integer not null check (value > 0),
+  max_discount integer check (max_discount is null or max_discount > 0),
+  min_amount   integer not null default 0 check (min_amount >= 0),
+  quota        integer check (quota is null or quota >= 0),
+  used         integer not null default 0 check (used >= 0),
+  game_slug    text references public.topup_games (slug) on delete set null,
+  active       boolean not null default true,
+  starts_at    timestamptz,
+  ends_at      timestamptz,
+  note         text check (note is null or char_length(note) <= 200),
+  created_at   timestamptz not null default now(),
+  check (kind <> 'percent' or value <= 100)
+);
+
+create table if not exists public.topup_orders (
+  invoice          text primary key check (invoice ~ '^VT[0-9]{6}[A-Z0-9]{8}$'),
+  lookup_key       text not null,
+  user_id          uuid references auth.users (id) on delete set null,
+  game_slug        text not null,
+  game_name        text not null,
+  product_id       integer not null,
+  product_name     text not null,
+  target           text not null check (char_length(target) between 1 and 64),
+  zone             text check (zone is null or char_length(zone) <= 32),
+  nickname         text check (nickname is null or char_length(nickname) <= 64),
+  contact_email    text,
+  contact_wa       text,
+  cost             integer not null,               -- modal saat checkout (max_price ke Sancay)
+  cost_actual      integer,                        -- harga yang benar-benar dipotong Sancay
+  price            integer not null,               -- harga jual
+  discount         integer not null default 0,
+  fee              integer not null default 0,     -- biaya Duitku
+  total            integer not null,               -- yang dibayar pembeli
+  voucher_code     text,
+  pay_method       text not null,
+  pay_name         text,
+  pay_ref          text,
+  pay_url          text,
+  pay_code         text,
+  qr_string        text,
+  pay_expires_at   timestamptz,
+  status           text not null default 'unpaid'
+                     check (status in ('unpaid','paid','processing','success','failed','expired','refunded')),
+  sancay_ref       text,
+  sn               text,
+  error_code       text,
+  message          text,                           -- catatan internal (admin)
+  public_message   text,                           -- teks untuk pembeli
+  dispatch_attempts integer not null default 0,
+  last_dispatch_at timestamptz,
+  last_check_at    timestamptz,
+  notified_at      timestamptz,
+  refund_note      text,
+  paid_at          timestamptz,
+  done_at          timestamptz,
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now()
+);
+create index if not exists topup_orders_recent_idx on public.topup_orders (created_at desc);
+create index if not exists topup_orders_status_idx on public.topup_orders (status, created_at desc);
+create index if not exists topup_orders_user_idx   on public.topup_orders (user_id, created_at desc) where user_id is not null;
+create index if not exists topup_orders_sancay_idx on public.topup_orders (sancay_ref) where sancay_ref is not null;
+
+create table if not exists public.topup_events (
+  id         bigint generated always as identity primary key,
+  invoice    text,
+  kind       text not null,
+  detail     jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists topup_events_invoice_idx on public.topup_events (invoice, id desc);
+create index if not exists topup_events_created_idx on public.topup_events (created_at);
+
+-- ─── RLS & hak akses ────────────────────────────────────────────────────────
+
+alter table public.topup_settings enable row level security;
+alter table public.topup_games    enable row level security;
+alter table public.topup_products enable row level security;
+alter table public.topup_vouchers enable row level security;
+alter table public.topup_orders   enable row level security;
+alter table public.topup_events   enable row level security;
+
+revoke all on public.topup_settings, public.topup_games, public.topup_products,
+              public.topup_vouchers, public.topup_orders, public.topup_events
+  from anon, authenticated;
+grant select on public.topup_settings, public.topup_games, public.topup_products,
+                public.topup_vouchers, public.topup_orders, public.topup_events
+  to authenticated;
+grant update (enabled, markup_pct, markup_flat, round_to, fee_by_buyer, pay_expiry_min, notice, updated_at)
+  on public.topup_settings to authenticated;
+grant update (nickname_code, active, popular, sort, markup_pct, markup_flat, note, name, image)
+  on public.topup_games to authenticated;
+grant delete on public.topup_games to authenticated;
+grant update (price_override, active, sort) on public.topup_products to authenticated;
+grant insert, update, delete on public.topup_vouchers to authenticated;
+grant all on public.topup_settings, public.topup_games, public.topup_products,
+             public.topup_vouchers, public.topup_orders, public.topup_events to service_role;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['topup_settings','topup_games','topup_products','topup_vouchers','topup_orders','topup_events'] loop
+    execute format('drop policy if exists "admin baca %1$s" on public.%1$I', t);
+    execute format('create policy "admin baca %1$s" on public.%1$I for select to authenticated using (public.is_admin())', t);
+  end loop;
+  foreach t in array array['topup_settings','topup_games','topup_products','topup_vouchers'] loop
+    execute format('drop policy if exists "editor ubah %1$s" on public.%1$I', t);
+    execute format('create policy "editor ubah %1$s" on public.%1$I for update to authenticated using (public.is_admin_editor()) with check (public.is_admin_editor())', t);
+  end loop;
+end $$;
+
+drop policy if exists "editor hapus topup_games" on public.topup_games;
+create policy "editor hapus topup_games" on public.topup_games
+  for delete to authenticated using (public.is_admin_editor());
+drop policy if exists "editor tambah topup_vouchers" on public.topup_vouchers;
+create policy "editor tambah topup_vouchers" on public.topup_vouchers
+  for insert to authenticated with check (public.is_admin_editor());
+drop policy if exists "editor hapus topup_vouchers" on public.topup_vouchers;
+create policy "editor hapus topup_vouchers" on public.topup_vouchers
+  for delete to authenticated using (public.is_admin_editor() and used = 0);
+
+-- ─── Katalog publik (tanpa modal) ───────────────────────────────────────────
+
+create or replace function public.topup_catalog()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'enabled', s.enabled,
+    'notice', s.notice,
+    'games', case when s.enabled then coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'slug', g.slug, 'name', g.name, 'category', g.category, 'publisher', g.publisher,
+               'image', g.image, 'popular', g.popular,
+               'from_price', (select min(coalesce(p.price_override, p.price)) from public.topup_products p
+                               where p.game_slug = g.slug and p.active and not p.gone and p.in_stock))
+             order by g.popular desc, g.sort, g.name)
+      from public.topup_games g where g.active), '[]'::jsonb) else '[]'::jsonb end)
+  from public.topup_settings s where s.id = 1;
+$$;
+
+create or replace function public.topup_game(p_slug text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case when not s.enabled or g.slug is null then null else jsonb_build_object(
+    'slug', g.slug, 'name', g.name, 'category', g.category, 'publisher', g.publisher, 'image', g.image,
+    'fields', g.fields, 'nickname', g.nickname_code is not null, 'note', g.note,
+    'notice', s.notice, 'fee_by_buyer', s.fee_by_buyer,
+    'products', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'id', p.id, 'name', p.name, 'denom_label', p.denom_label, 'description', p.description,
+               'price', coalesce(p.price_override, p.price), 'in_stock', p.in_stock)
+             order by p.sort, coalesce(p.price_override, p.price))
+      from public.topup_products p where p.game_slug = g.slug and p.active and not p.gone), '[]'::jsonb)
+  ) end
+  from public.topup_settings s
+  left join public.topup_games g on g.slug = p_slug and g.active
+  where s.id = 1;
+$$;
+
+-- ─── Pesanan (khusus service_role / Edge Function) ──────────────────────────
+
+create or replace function public.topup_log(p_invoice text, p_kind text, p_detail jsonb default '{}'::jsonb)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  insert into public.topup_events (invoice, kind, detail) values (p_invoice, left(p_kind, 40), coalesce(p_detail, '{}'::jsonb));
+$$;
+
+-- Buat pesanan: harga dari database (bukan dari browser), voucher diklaim atomik.
+-- p: invoice, lookup_key, user_id, product_id, target, zone, nickname, email, wa, method, voucher
+create or replace function public.topup_order_create(p jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  s public.topup_settings;
+  pr public.topup_products;
+  g public.topup_games;
+  v public.topup_vouchers;
+  v_price integer;
+  v_disc integer := 0;
+  v_code text := nullif(upper(trim(p->>'voucher')), '');
+  o public.topup_orders;
+begin
+  select * into s from public.topup_settings where id = 1;
+  if not coalesce(s.enabled, false) then
+    return jsonb_build_object('ok', false, 'error', 'Toko top up sedang ditutup sementara.');
+  end if;
+  select * into pr from public.topup_products where id = (p->>'product_id')::integer;
+  if pr.id is null or not pr.active or pr.gone then
+    return jsonb_build_object('ok', false, 'error', 'Nominal ini tidak tersedia.');
+  end if;
+  if not pr.in_stock then
+    return jsonb_build_object('ok', false, 'error', 'Stok nominal ini sedang habis.');
+  end if;
+  select * into g from public.topup_games where slug = pr.game_slug;
+  if g.slug is null or not g.active then
+    return jsonb_build_object('ok', false, 'error', 'Game ini tidak tersedia.');
+  end if;
+  if g.fields @> '[{"name":"zone","required":true}]'::jsonb and nullif(p->>'zone', '') is null then
+    return jsonb_build_object('ok', false, 'error', 'Server atau zone wajib diisi untuk game ini.');
+  end if;
+  v_price := coalesce(pr.price_override, pr.price);
+  if v_price < pr.cost then v_price := pr.cost; end if;
+
+  if v_code is not null then
+    update public.topup_vouchers t set used = t.used + 1
+     where t.code = v_code and t.active
+       and (t.quota is null or t.used < t.quota)
+       and (t.starts_at is null or t.starts_at <= now())
+       and (t.ends_at is null or t.ends_at >= now())
+       and (t.game_slug is null or t.game_slug = g.slug)
+       and v_price >= t.min_amount
+    returning * into v;
+    if v.code is null then
+      return jsonb_build_object('ok', false, 'error', 'Voucher tidak berlaku untuk pesanan ini.');
+    end if;
+    v_disc := case when v.kind = 'percent' then floor(v_price * v.value / 100.0)::integer else v.value end;
+    if v.max_discount is not null then v_disc := least(v_disc, v.max_discount); end if;
+    v_disc := greatest(0, least(v_disc, v_price - pr.cost));
+    if v_disc = 0 then
+      update public.topup_vouchers set used = used - 1 where code = v.code;
+      return jsonb_build_object('ok', false, 'error', 'Voucher tidak memberi potongan untuk produk ini.');
+    end if;
+  end if;
+
+  insert into public.topup_orders (
+    invoice, lookup_key, user_id, game_slug, game_name, product_id, product_name,
+    target, zone, nickname, contact_email, contact_wa, cost, price, discount, total,
+    voucher_code, pay_method, pay_expires_at)
+  values (
+    p->>'invoice', p->>'lookup_key', nullif(p->>'user_id', '')::uuid, g.slug, g.name, pr.id,
+    coalesce(pr.denom_label, pr.name),
+    p->>'target', nullif(p->>'zone', ''), nullif(p->>'nickname', ''),
+    nullif(p->>'email', ''), nullif(p->>'wa', ''), pr.cost, v_price, v_disc, v_price - v_disc,
+    v.code, p->>'method', now() + make_interval(mins => s.pay_expiry_min))
+  returning * into o;
+  perform public.topup_log(o.invoice, 'created', jsonb_build_object('product', pr.id, 'price', v_price, 'discount', v_disc));
+  return jsonb_build_object('ok', true, 'invoice', o.invoice, 'subtotal', o.total, 'cost', o.cost,
+                            'fee_by_buyer', s.fee_by_buyer, 'expiry_min', s.pay_expiry_min,
+                            'product_name', o.product_name, 'game_name', o.game_name);
+end;
+$$;
+
+-- Lepas voucher sekali saja (pesanan batal sebelum dibayar).
+create or replace function public.topup_release_voucher(o public.topup_orders)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  update public.topup_vouchers set used = greatest(0, used - 1) where code = o.voucher_code;
+$$;
+
+-- Simpan tagihan Duitku. Hanya untuk pesanan unpaid yang belum punya tagihan.
+create or replace function public.topup_order_set_payment(
+  p_invoice text, p_fee integer, p_total integer, p_pay_name text, p_ref text,
+  p_url text, p_code text, p_qr text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.topup_orders
+     set fee = greatest(0, p_fee), total = p_total, pay_name = p_pay_name, pay_ref = p_ref,
+         pay_url = p_url, pay_code = p_code, qr_string = p_qr, updated_at = now()
+   where invoice = p_invoice and status = 'unpaid' and pay_ref is null;
+  return found;
+end;
+$$;
+
+-- Batalkan pesanan unpaid (tagihan gagal dibuat atau kedaluwarsa). Voucher dikembalikan.
+create or replace function public.topup_order_cancel(p_invoice text, p_status text, p_public text, p_note text default null)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare o public.topup_orders;
+begin
+  if p_status not in ('failed', 'expired') then raise exception 'status tidak valid'; end if;
+  update public.topup_orders
+     set status = p_status, public_message = p_public, message = coalesce(p_note, message),
+         done_at = now(), updated_at = now()
+   where invoice = p_invoice and status = 'unpaid'
+  returning * into o;
+  if o.invoice is null then return false; end if;
+  perform public.topup_release_voucher(o);
+  perform public.topup_log(p_invoice, p_status, jsonb_build_object('note', p_note));
+  return true;
+end;
+$$;
+
+-- Tandai lunas. Hanya sekali (unpaid/expired → paid) dan hanya bila nominal cukup.
+create or replace function public.topup_order_mark_paid(p_invoice text, p_amount integer, p_ref text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare o public.topup_orders;
+begin
+  update public.topup_orders
+     set status = 'paid', paid_at = now(), updated_at = now(), pay_ref = coalesce(pay_ref, p_ref)
+   where invoice = p_invoice and status in ('unpaid', 'expired') and p_amount >= total
+  returning * into o;
+  if o.invoice is null then return null; end if;
+  -- Pesanan kedaluwarsa yang ternyata dibayar: voucher diklaim ulang tanpa batas kuota.
+  if o.voucher_code is not null and o.done_at is not null then
+    update public.topup_vouchers set used = used + 1 where code = o.voucher_code;
+  end if;
+  update public.topup_orders set done_at = null where invoice = o.invoice;
+  perform public.topup_log(p_invoice, 'paid', jsonb_build_object('amount', p_amount, 'ref', p_ref));
+  return to_jsonb(o) - 'lookup_key';
+end;
+$$;
+
+-- Kunci kirim ke Sancay: satu pengiriman per 30 detik per pesanan (idempoten di Sancay via ref_id).
+create or replace function public.topup_order_claim_dispatch(p_invoice text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare o public.topup_orders;
+begin
+  update public.topup_orders
+     set dispatch_attempts = dispatch_attempts + 1, last_dispatch_at = now(), updated_at = now()
+   where invoice = p_invoice and status in ('paid', 'processing')
+     and (last_dispatch_at is null or last_dispatch_at < now() - interval '30 seconds')
+     and dispatch_attempts < 20
+  returning * into o;
+  return case when o.invoice is null then null else to_jsonb(o) - 'lookup_key' end;
+end;
+$$;
+
+-- Batas cek status ke Sancay: satu kali per 30 detik per pesanan.
+create or replace function public.topup_order_claim_check(p_invoice text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.topup_orders set last_check_at = now()
+   where invoice = p_invoice and (last_check_at is null or last_check_at < now() - interval '30 seconds');
+  return found;
+end;
+$$;
+
+-- Terapkan hasil Sancay. Status final tidak pernah ditimpa. Kembalikan { order, became_final }.
+create or replace function public.topup_order_apply(
+  p_invoice text, p_status text, p_sancay_ref text, p_sn text, p_error_code text,
+  p_message text, p_public text, p_cost_actual integer)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  o public.topup_orders;
+  final boolean := p_status in ('success', 'failed');
+begin
+  if p_status not in ('processing', 'success', 'failed', 'paid') then raise exception 'status tidak valid'; end if;
+  update public.topup_orders
+     set status = p_status,
+         sancay_ref = coalesce(p_sancay_ref, sancay_ref),
+         sn = coalesce(nullif(p_sn, ''), sn),
+         error_code = p_error_code,
+         message = left(p_message, 500),
+         public_message = left(p_public, 300),
+         cost_actual = coalesce(p_cost_actual, cost_actual),
+         done_at = case when final then now() else done_at end,
+         updated_at = now()
+   where invoice = p_invoice and status in ('paid', 'processing')
+  returning * into o;
+  if o.invoice is null then
+    select * into o from public.topup_orders where invoice = p_invoice;
+    return jsonb_build_object('order', to_jsonb(o), 'became_final', false);
+  end if;
+  perform public.topup_log(p_invoice, p_status, jsonb_build_object('ref', p_sancay_ref, 'error', p_error_code));
+  -- Hasil hanya untuk service_role: kunci invoice ikut untuk tautan di email pembeli.
+  return jsonb_build_object('order', to_jsonb(o), 'became_final', final);
+end;
+$$;
+
+-- Tandai notifikasi terkirim (sekali).
+create or replace function public.topup_order_claim_notify(p_invoice text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.topup_orders set notified_at = now()
+   where invoice = p_invoice and notified_at is null and status in ('success', 'failed');
+  return found;
+end;
+$$;
+
+-- Admin (owner) mencatat dana sudah dikembalikan di luar sistem (transfer manual / Duitku).
+create or replace function public.topup_order_refund(p_invoice text, p_note text, p_actor uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.topup_orders
+     set status = 'refunded', refund_note = left(p_note, 300), updated_at = now(),
+         public_message = 'Dana pesanan ini sudah dikembalikan.'
+   where invoice = p_invoice and status = 'failed';
+  if not found then return false; end if;
+  perform public.topup_log(p_invoice, 'refunded', jsonb_build_object('actor', p_actor, 'note', left(p_note, 300)));
+  return true;
+end;
+$$;
+
+-- Pesanan unpaid lewat waktu → expired (pg_cron harian + dipanggil malas oleh Edge Function).
+create or replace function public.topup_expire_unpaid()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare n integer := 0; o public.topup_orders;
+begin
+  for o in
+    update public.topup_orders
+       set status = 'expired', done_at = now(), updated_at = now(),
+           public_message = 'Batas waktu pembayaran sudah lewat.'
+     where status = 'unpaid' and pay_expires_at < now() - interval '15 minutes'
+    returning *
+  loop
+    perform public.topup_release_voucher(o);
+    n := n + 1;
+  end loop;
+  delete from public.topup_events where created_at < now() - interval '180 days';
+  return n;
+end;
+$$;
+
+-- Sinkron katalog satu game dari Sancay. Pilihan admin (active, markup, override) tidak ditimpa.
+create or replace function public.topup_sync_apply(p_game jsonb, p_products jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_slug text := p_game->>'slug'; n integer;
+begin
+  insert into public.topup_games (slug, sancay_id, name, category, publisher, image, fields, custom_methods, synced_at)
+  values (v_slug, nullif(p_game->>'sancay_id', '')::integer, p_game->>'name', p_game->>'category',
+          p_game->>'publisher', p_game->>'image', coalesce(p_game->'fields', '[]'::jsonb),
+          coalesce((p_game->>'custom_methods')::boolean, false), now())
+  on conflict (slug) do update
+     set sancay_id = excluded.sancay_id, category = excluded.category, publisher = excluded.publisher,
+         fields = excluded.fields, custom_methods = excluded.custom_methods, synced_at = now(),
+         image = coalesce(public.topup_games.image, excluded.image);
+
+  insert into public.topup_products (id, game_slug, code, name, denom_label, description, cost, price, in_stock, gone, synced_at)
+  select (x->>'id')::integer, v_slug, x->>'code', x->>'name', x->>'denom_label', x->>'description',
+         (x->>'cost')::integer, (x->>'price')::integer, coalesce((x->>'in_stock')::boolean, true), false, now()
+    from jsonb_array_elements(coalesce(p_products, '[]'::jsonb)) x
+  on conflict (id) do update
+     set game_slug = excluded.game_slug, code = excluded.code, name = excluded.name,
+         denom_label = excluded.denom_label, description = excluded.description,
+         cost = excluded.cost, price = excluded.price, in_stock = excluded.in_stock,
+         gone = false, synced_at = now();
+  get diagnostics n = row_count;
+
+  update public.topup_products set gone = true
+   where game_slug = v_slug
+     and id not in (select (x->>'id')::integer from jsonb_array_elements(coalesce(p_products, '[]'::jsonb)) x);
+  update public.topup_settings set last_sync_at = now() where id = 1;
+  return jsonb_build_object('slug', v_slug, 'products', n);
+end;
+$$;
+
+-- Ubah harga beberapa produk dari webhook price.update (hanya produk yang sudah ada).
+create or replace function public.topup_price_apply(p_items jsonb)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare n integer;
+begin
+  update public.topup_products t
+     set cost = (x->>'cost')::integer, price = (x->>'price')::integer, synced_at = now()
+    from jsonb_array_elements(coalesce(p_items, '[]'::jsonb)) x
+   where t.id = (x->>'id')::integer and (x->>'cost')::integer > 0 and (x->>'price')::integer >= (x->>'cost')::integer;
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+
+-- ─── Untuk pembeli yang login (riwayat) ─────────────────────────────────────
+
+create or replace function public.topup_my_orders()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'invoice', o.invoice, 'key', o.lookup_key, 'status', o.status, 'game_name', o.game_name,
+           'product_name', o.product_name, 'target', o.target, 'zone', o.zone, 'total', o.total,
+           'created_at', o.created_at) order by o.created_at desc), '[]'::jsonb)
+  from (select * from public.topup_orders where user_id = auth.uid() and auth.uid() is not null
+        order by created_at desc limit 100) o;
+$$;
+
+-- ─── Laporan admin (agregat) ────────────────────────────────────────────────
+
+create or replace function public.topup_report(p_from date, p_to date)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare r jsonb;
+begin
+  if not public.is_admin() then raise exception 'khusus admin' using errcode = '42501'; end if;
+  if p_to < p_from or p_to - p_from > 400 then raise exception 'rentang tanggal tidak valid'; end if;
+  with o as (
+    select *, (created_at at time zone 'Asia/Jakarta')::date as d
+      from public.topup_orders
+     where created_at >= (p_from::timestamp at time zone 'Asia/Jakarta')
+       and created_at <  ((p_to + 1)::timestamp at time zone 'Asia/Jakarta')
+  ), ok as (
+    select *, total - fee - coalesce(cost_actual, cost) as profit from o where status = 'success'
+  )
+  select jsonb_build_object(
+    'totals', (select jsonb_build_object(
+        'orders', count(*),
+        'success', count(*) filter (where status = 'success'),
+        'failed', count(*) filter (where status in ('failed', 'refunded')),
+        'unpaid', count(*) filter (where status in ('unpaid', 'expired')),
+        'pending', count(*) filter (where status in ('paid', 'processing')),
+        'need_refund', count(*) filter (where status = 'failed' and paid_at is not null)) from o),
+    'money', (select jsonb_build_object(
+        'revenue', coalesce(sum(total), 0), 'fee', coalesce(sum(fee), 0),
+        'cost', coalesce(sum(coalesce(cost_actual, cost)), 0), 'discount', coalesce(sum(discount), 0),
+        'profit', coalesce(sum(profit), 0)) from ok),
+    'by_day', coalesce((select jsonb_agg(x order by x->>'d') from (
+        select jsonb_build_object('d', d, 'orders', count(*), 'revenue', sum(total), 'profit', sum(profit)) x
+          from ok group by d) q), '[]'::jsonb),
+    'by_game', coalesce((select jsonb_agg(x order by (x->>'revenue')::bigint desc) from (
+        select jsonb_build_object('game', game_name, 'orders', count(*), 'revenue', sum(total), 'profit', sum(profit)) x
+          from ok group by game_name) q), '[]'::jsonb))
+  into r;
+  return r;
+end;
+$$;
+
+-- ─── Hak eksekusi fungsi ────────────────────────────────────────────────────
+
+do $$
+declare f text;
+begin
+  foreach f in array array[
+    'public.topup_log(text, text, jsonb)',
+    'public.topup_order_create(jsonb)',
+    'public.topup_release_voucher(public.topup_orders)',
+    'public.topup_order_set_payment(text, integer, integer, text, text, text, text, text)',
+    'public.topup_order_cancel(text, text, text, text)',
+    'public.topup_order_mark_paid(text, integer, text)',
+    'public.topup_order_claim_dispatch(text)',
+    'public.topup_order_claim_check(text)',
+    'public.topup_order_apply(text, text, text, text, text, text, text, integer)',
+    'public.topup_order_claim_notify(text)',
+    'public.topup_order_refund(text, text, uuid)',
+    'public.topup_expire_unpaid()',
+    'public.topup_sync_apply(jsonb, jsonb)',
+    'public.topup_price_apply(jsonb)'
+  ] loop
+    execute format('revoke execute on function %s from public, anon, authenticated', f);
+    execute format('grant execute on function %s to service_role', f);
+  end loop;
+end $$;
+
+revoke execute on function public.topup_catalog() from public;
+revoke execute on function public.topup_game(text) from public;
+grant execute on function public.topup_catalog() to anon, authenticated, service_role;
+grant execute on function public.topup_game(text) to anon, authenticated, service_role;
+revoke execute on function public.topup_my_orders() from public, anon;
+grant execute on function public.topup_my_orders() to authenticated;
+revoke execute on function public.topup_report(date, date) from public, anon;
+grant execute on function public.topup_report(date, date) to authenticated;
+
+-- ─── Jadwal harian (bila pg_cron ada): kedaluwarsakan unpaid + bersihkan audit ─
+
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    execute $sql$select cron.schedule('topup-expire-daily', '41 18 * * *', 'select public.topup_expire_unpaid()')$sql$;
+  end if;
+end $$;

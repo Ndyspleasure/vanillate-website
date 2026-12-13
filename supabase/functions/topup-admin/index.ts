@@ -1,0 +1,135 @@
+// ════════════════════════════════════════════════════════════════════════════
+//  Edge Function: topup-admin — aksi admin CMS untuk Top Up Vanillate yang
+//  butuh Sancay (lewat relay VPS) atau mengubah status pesanan.
+//  verify_jwt aktif; peran dicek ulang dari admin_users. Acuan: docs/TOPUP.md §5.
+//
+//  viewer : balance, usage, events, check
+//  editor : sancay_search, nickname_games, add_game, sync, retry
+//  owner  : refund
+//  Pengaturan, katalog (aktif, markup, override harga), dan voucher diubah
+//  langsung dari halaman CMS lewat RLS (editor), bukan lewat fungsi ini.
+// ════════════════════════════════════════════════════════════════════════════
+
+import { CORS, json, readEnv } from '../_shared/topup/env.ts';
+import { INVOICE_RE } from '../_shared/topup/logic.ts';
+import { advance, createIO, dispatch, refresh, syncGame } from '../_shared/topup/service.ts';
+
+const env = readEnv();
+const io = createIO(env);
+const reply = (status: number, body: unknown) => json(status, body, CORS);
+const RANK: Record<string, number> = { viewer: 1, admin: 2, owner: 3 };
+const NEED: Record<string, number> = {
+  balance: 1, usage: 1, events: 1, check: 1,
+  sancay_search: 2, nickname_games: 2, add_game: 2, sync: 2, retry: 2,
+  refund: 3,
+};
+
+async function caller(req: Request): Promise<{ id: string; role: string } | null> {
+  const token = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
+  if (!token) return null;
+  const res = await fetch(`${env.supabaseUrl}/auth/v1/user`, { headers: { apikey: env.serviceKey, Authorization: `Bearer ${token}` } });
+  if (!res.ok) return null;
+  const u = await res.json().catch(() => null);
+  if (typeof u?.id !== 'string') return null;
+  const [a] = await io.select(`admin_users?id=eq.${u.id}&select=role`);
+  return a?.role ? { id: u.id, role: a.role } : null;
+}
+
+function invoiceOf(body: Record<string, unknown>): string | null {
+  const v = String(body.invoice ?? '').trim().toUpperCase();
+  return INVOICE_RE.test(v) ? v : null;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  if (req.method !== 'POST') return reply(405, { error: 'METHOD_NOT_ALLOWED' });
+  if (!env.serviceKey) return reply(503, { error: 'NOT_CONFIGURED' });
+
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return reply(400, { error: 'BAD_JSON' });
+  }
+  const action = String(body.action ?? '');
+  if (!NEED[action]) return reply(400, { error: 'UNKNOWN_ACTION' });
+  const me = await caller(req);
+  if (!me) return reply(401, { error: 'Khusus admin CMS.' });
+  if ((RANK[me.role] ?? 0) < NEED[action]) return reply(403, { error: 'Peran kamu tidak boleh menjalankan aksi ini.' });
+
+  try {
+    switch (action) {
+      case 'balance':
+      case 'usage': {
+        const r = await io.relay('GET', `/${action}`);
+        return reply(r.status === 200 ? 200 : 502, r.status === 200 ? r.data : { error: r.data?.message ?? r.data?.error ?? `Relay ${r.status}` });
+      }
+      case 'nickname_games': {
+        const r = await io.relay('GET', '/nickname/games');
+        return reply(r.status === 200 ? 200 : 502, r.status === 200 ? { items: r.data?.items ?? [] } : { error: r.data?.error ?? `Relay ${r.status}` });
+      }
+      case 'sancay_search': {
+        const q = new URLSearchParams();
+        const text = String(body.q ?? '').trim().slice(0, 60);
+        if (text) q.set('q', text);
+        const page = Number(body.page);
+        if (Number.isInteger(page) && page > 1) q.set('page', String(page));
+        const r = await io.relay('GET', `/products${q.size ? `?${q}` : ''}`);
+        if (r.status !== 200) return reply(502, { error: r.data?.message ?? r.data?.error ?? `Relay ${r.status}` });
+        const games = (r.data?.games ?? []).map((g: any) => ({
+          slug: g.slug, name: g.name, category: g.category, image: g.image, from_price: g.from_price, denom_count: g.denom_count,
+        }));
+        return reply(200, { games, page: r.data?.page ?? 1, last_page: r.data?.last_page ?? 1 });
+      }
+      case 'add_game':
+      case 'sync': {
+        const slug = String(body.slug ?? '').trim();
+        if (slug) {
+          if (!/^[a-z0-9][a-z0-9-]{0,99}$/.test(slug)) return reply(400, { error: 'Slug game tidak valid.' });
+          const r = await syncGame(io, slug);
+          return reply(r.ok ? 200 : 502, r);
+        }
+        if (action === 'add_game') return reply(400, { error: 'Pilih game.' });
+        const games = await io.select('topup_games?active=eq.true&select=slug&order=slug');
+        const results = [];
+        for (const g of games.slice(0, 40)) results.push({ slug: g.slug, ...(await syncGame(io, g.slug)) });
+        return reply(200, { results });
+      }
+      case 'check':
+      case 'retry': {
+        const inv = invoiceOf(body);
+        if (!inv) return reply(400, { error: 'Invoice tidak valid.' });
+        const [o] = await io.select(`topup_orders?invoice=eq.${inv}&select=invoice,status`);
+        if (!o) return reply(404, { error: 'Pesanan tidak ditemukan.' });
+        if (action === 'retry') {
+          if (o.status !== 'paid' && o.status !== 'processing') return reply(400, { error: 'Hanya pesanan lunas yang belum selesai bisa dikirim ulang.' });
+          await dispatch(io, inv);
+        } else if (o.status === 'processing') {
+          await refresh(io, inv);
+        } else {
+          await advance(io, o);
+        }
+        const [after] = await io.select(`topup_orders?invoice=eq.${inv}&select=invoice,status,message,sn,error_code,dispatch_attempts`);
+        await io.rpc('topup_log', { p_invoice: inv, p_kind: `admin_${action}`, p_detail: { actor: me.id } });
+        return reply(200, { order: after });
+      }
+      case 'events': {
+        const inv = invoiceOf(body);
+        if (!inv) return reply(400, { error: 'Invoice tidak valid.' });
+        const events = await io.select(`topup_events?invoice=eq.${inv}&select=kind,detail,created_at&order=id.desc&limit=50`);
+        return reply(200, { events });
+      }
+      case 'refund': {
+        const inv = invoiceOf(body);
+        const note = String(body.note ?? '').trim();
+        if (!inv || note.length < 3) return reply(400, { error: 'Isi catatan pengembalian dana (cara dan waktu transfer).' });
+        const ok = await io.rpc('topup_order_refund', { p_invoice: inv, p_note: note, p_actor: me.id });
+        return reply(ok ? 200 : 400, ok ? { ok: true } : { error: 'Hanya pesanan berstatus gagal yang bisa ditandai dikembalikan.' });
+      }
+    }
+    return reply(400, { error: 'UNKNOWN_ACTION' });
+  } catch (err) {
+    console.error(`[topup-admin] ${action}:`, String(err).slice(0, 300));
+    return reply(500, { error: 'Terjadi kesalahan di server.' });
+  }
+});

@@ -217,6 +217,16 @@ export const adminMenu: MenuNode[] = [
     ],
   },
   {
+    key: "grup-topup", label: "Top Up",
+    icon: "<rect x=\"2\" y=\"6\" width=\"20\" height=\"12\" rx=\"2\"/><path d=\"M12 10v4\"/><path d=\"M10 12h4\"/><path d=\"M6 10v4\"/><path d=\"M18 10v4\"/>",
+    items: [
+      { key: "topup-pesanan", label: "Pesanan", href: "/admin/topup" },
+      { key: "topup-katalog", label: "Katalog & Pengaturan", href: "/admin/topup/katalog" },
+      { key: "topup-voucher", label: "Voucher", href: "/admin/topup/voucher" },
+      { key: "topup-laporan", label: "Laporan", href: "/admin/topup/laporan" }
+    ],
+  },
+  {
     key: "grup-partnership", label: "Partnership",
     icon: "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"m17 11 2 2 4-4\"/>",
     items: [

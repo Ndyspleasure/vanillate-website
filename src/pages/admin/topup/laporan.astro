@@ -1,0 +1,53 @@
+---
+// Top Up: Laporan. Satu RPC agregat topup_report (khusus admin) saat diklik. docs/TOPUP.md §5.
+import AdminLayout from '@layouts/AdminLayout.astro';
+import AdminPageHeader from '@components/AdminPageHeader.astro';
+const INPUT = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500';
+const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5';
+---
+
+<AdminLayout title="Top Up: Laporan" active="topup-laporan">
+  <AdminPageHeader eyebrow="Top Up" title="Laporan" description="Omzet, biaya pembayaran, modal, dan laba dari pesanan yang berhasil. Statement bulanan resmi tersedia di panel Sancay." />
+  <div class="px-6 lg:px-10 py-8 space-y-6">
+    <div class="flex flex-wrap items-end gap-3">
+      <label class="text-sm">Dari<br><input id="dari" type="date" class={INPUT} /></label>
+      <label class="text-sm">Sampai<br><input id="sampai" type="date" class={INPUT} /></label>
+      <button type="button" id="b-lihat" class={BTN}>Tampilkan</button>
+    </div>
+    <div id="hasil" class="space-y-6"></div>
+  </div>
+</AdminLayout>
+
+<script>
+  import { getSupabase } from '@/lib/supabase';
+  import { esc, stateBlock, pesanError } from '@/lib/admin-ui';
+  import { rp } from '@/lib/topup/admin';
+
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  document.addEventListener('admin:ready', () => {
+    const hari = new Date(Date.now() + 7 * 3600_000);
+    el<HTMLInputElement>('sampai').value = hari.toISOString().slice(0, 10);
+    el<HTMLInputElement>('dari').value = new Date(hari.getTime() - 29 * 86_400_000).toISOString().slice(0, 10);
+    el('b-lihat').addEventListener('click', () => void lihat());
+    void lihat();
+  });
+
+  async function lihat() {
+    const box = el('hasil');
+    box.innerHTML = stateBlock('loading', 'Menghitung…');
+    const { data, error } = await getSupabase()!.rpc('topup_report', { p_from: el<HTMLInputElement>('dari').value, p_to: el<HTMLInputElement>('sampai').value });
+    if (error) { box.innerHTML = stateBlock('error', pesanError(error)); return; }
+    const k = (a: string, b: string) => `<div class="rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-4"><p class="text-xs text-ink-500 dark:text-cream-300/60">${a}</p><p class="mt-1 text-xl font-semibold">${b}</p></div>`;
+    const t = data.totals, m = data.money;
+    const tabel = (judul: string, kol: string, rows: any[], key: string) => `<section><h2 class="font-semibold mb-2">${judul}</h2>
+      <table class="w-full text-sm"><thead><tr class="text-left text-xs text-ink-500 dark:text-cream-300/60"><th class="py-1">${kol}</th><th>Pesanan</th><th>Omzet</th><th>Laba</th></tr></thead><tbody>
+      ${rows.map((r) => `<tr class="border-t border-ink-900/5 dark:border-cream-100/5"><td class="py-1">${esc(r[key])}</td><td>${r.orders}</td><td>${rp(r.revenue)}</td><td>${rp(r.profit)}</td></tr>`).join('') || '<tr><td colspan="4" class="py-2">Belum ada pesanan berhasil.</td></tr>'}
+      </tbody></table></section>`;
+    box.innerHTML = `<div class="grid gap-3 sm:grid-cols-4">
+        ${k('Pesanan', String(t.orders))}${k('Berhasil', String(t.success))}${k('Gagal atau dikembalikan', String(t.failed))}${k('Perlu refund', String(t.need_refund))}
+        ${k('Omzet', rp(m.revenue))}${k('Biaya pembayaran', rp(m.fee))}${k('Modal Sancay', rp(m.cost))}${k('Laba bersih', rp(m.profit))}
+      </div>
+      ${tabel('Per game', 'Game', data.by_game, 'game')}
+      ${tabel('Per hari', 'Tanggal', data.by_day, 'd')}`;
+  }
+</script>

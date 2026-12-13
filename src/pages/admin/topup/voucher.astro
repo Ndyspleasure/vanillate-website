@@ -1,0 +1,90 @@
+---
+// Top Up: Voucher. Langsung lewat RLS (editor menulis, viewer membaca). docs/TOPUP.md §5.
+import AdminLayout from '@layouts/AdminLayout.astro';
+import AdminPageHeader from '@components/AdminPageHeader.astro';
+const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500';
+const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5';
+---
+
+<AdminLayout title="Top Up: Voucher" active="topup-voucher">
+  <AdminPageHeader eyebrow="Top Up" title="Voucher" description="Kode promo untuk pembeli. Potongan tidak pernah membuat harga di bawah modal." />
+  <div class="px-6 lg:px-10 py-8 space-y-6">
+    <form id="f-v" class="hidden rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 grid gap-4 sm:grid-cols-4" novalidate>
+      <div><label class="block text-sm mb-1" for="v-code">Kode</label><input id="v-code" maxlength="24" class={`${INPUT} uppercase`} placeholder="HEMAT10" /></div>
+      <div><label class="block text-sm mb-1" for="v-kind">Jenis</label><select id="v-kind" class={INPUT}><option value="percent">Persen</option><option value="flat">Nominal tetap</option></select></div>
+      <div><label class="block text-sm mb-1" for="v-value">Nilai</label><input id="v-value" type="number" min="1" class={INPUT} /></div>
+      <div><label class="block text-sm mb-1" for="v-max">Potongan maks. (Rp)</label><input id="v-max" type="number" min="1" class={INPUT} placeholder="tanpa batas" /></div>
+      <div><label class="block text-sm mb-1" for="v-min">Minimal belanja (Rp)</label><input id="v-min" type="number" min="0" value="0" class={INPUT} /></div>
+      <div><label class="block text-sm mb-1" for="v-quota">Kuota pemakaian</label><input id="v-quota" type="number" min="0" class={INPUT} placeholder="tanpa batas" /></div>
+      <div><label class="block text-sm mb-1" for="v-game">Khusus game</label><select id="v-game" class={INPUT}><option value="">Semua game</option></select></div>
+      <div><label class="block text-sm mb-1" for="v-end">Berakhir</label><input id="v-end" type="datetime-local" class={INPUT} /></div>
+      <div class="sm:col-span-4 flex items-center gap-3"><button class={BTN}>Buat voucher</button><span id="v-msg" class="text-sm" role="status"></span></div>
+    </form>
+    <div id="tabel" class="overflow-x-auto"></div>
+  </div>
+</AdminLayout>
+
+<script>
+  import { getSupabase } from '@/lib/supabase';
+  import { esc, stateBlock, pesanError } from '@/lib/admin-ui';
+  import { rp, tgl } from '@/lib/topup/admin';
+
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const BTN = 'rounded-lg border border-ink-900/15 dark:border-cream-100/15 px-3 py-1.5 text-xs hover:bg-ink-900/5 dark:hover:bg-cream-100/5';
+  let edit = false;
+
+  document.addEventListener('admin:ready', async (e) => {
+    const r = (e as CustomEvent).detail?.role;
+    edit = r === 'owner' || r === 'admin';
+    if (edit) el('f-v').classList.remove('hidden');
+    const { data: games } = await getSupabase()!.from('topup_games').select('slug,name').order('name');
+    el('v-game').insertAdjacentHTML('beforeend', (games ?? []).map((g: any) => `<option value="${esc(g.slug)}">${esc(g.name)}</option>`).join(''));
+    el('f-v').addEventListener('submit', buat);
+    el('tabel').addEventListener('click', aksi);
+    void muat();
+  });
+
+  const angka = (id: string) => { const v = el<HTMLInputElement>(id).value; return v === '' ? null : Math.round(Number(v)); };
+
+  async function buat(e: Event) {
+    e.preventDefault();
+    const code = el<HTMLInputElement>('v-code').value.trim().toUpperCase();
+    if (!/^[A-Z0-9]{3,24}$/.test(code)) { el('v-msg').textContent = 'Kode 3 sampai 24 huruf atau angka.'; return; }
+    const end = el<HTMLInputElement>('v-end').value;
+    const { error } = await getSupabase()!.from('topup_vouchers').insert({
+      code, kind: el<HTMLSelectElement>('v-kind').value, value: angka('v-value'), max_discount: angka('v-max'),
+      min_amount: angka('v-min') ?? 0, quota: angka('v-quota'), game_slug: el<HTMLSelectElement>('v-game').value || null,
+      ends_at: end ? new Date(end).toISOString() : null,
+    });
+    el('v-msg').textContent = error ? pesanError(error) : 'Voucher dibuat.';
+    if (!error) { (el('f-v') as HTMLFormElement).reset(); void muat(); }
+  }
+
+  async function muat() {
+    const { data, error } = await getSupabase()!.from('topup_vouchers').select('*').order('created_at', { ascending: false });
+    if (error) { el('tabel').innerHTML = stateBlock('error', pesanError(error)); return; }
+    if (!data?.length) { el('tabel').innerHTML = stateBlock('empty', 'Belum ada voucher.'); return; }
+    el('tabel').innerHTML = `<table class="w-full text-sm"><thead><tr class="text-left text-xs text-ink-500 dark:text-cream-300/60"><th class="py-2">Kode</th><th>Potongan</th><th>Syarat</th><th>Dipakai</th><th>Berakhir</th><th>Status</th><th></th></tr></thead><tbody>
+      ${data.map((v: any) => `<tr class="border-t border-ink-900/5 dark:border-cream-100/5">
+        <td class="py-2 font-mono">${esc(v.code)}</td>
+        <td>${v.kind === 'percent' ? `${v.value}%` : rp(v.value)}${v.max_discount ? `, maks. ${rp(v.max_discount)}` : ''}</td>
+        <td class="text-xs">${v.min_amount ? `min. ${rp(v.min_amount)}` : 'tanpa minimal'}${v.game_slug ? `, ${esc(v.game_slug)}` : ''}</td>
+        <td>${v.used}${v.quota !== null ? ` / ${v.quota}` : ''}</td>
+        <td class="text-xs">${v.ends_at ? esc(tgl(v.ends_at)) : 'tidak ada'}</td>
+        <td>${v.active ? 'Aktif' : 'Mati'}</td>
+        <td>${edit ? `<button type="button" class="${BTN}" data-toggle="${esc(v.code)}" data-on="${v.active ? 0 : 1}">${v.active ? 'Matikan' : 'Aktifkan'}</button>
+          ${v.used === 0 ? `<button type="button" class="${BTN}" data-hapus="${esc(v.code)}">Hapus</button>` : ''}` : ''}</td></tr>`).join('')}
+      </tbody></table>`;
+  }
+
+  async function aksi(e: Event) {
+    const b = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
+    if (!b) return;
+    const sb = getSupabase()!;
+    const { error } = b.dataset.toggle
+      ? await sb.from('topup_vouchers').update({ active: b.dataset.on === '1' }).eq('code', b.dataset.toggle)
+      : await sb.from('topup_vouchers').delete().eq('code', b.dataset.hapus!);
+    if (error) alert(pesanError(error));
+    void muat();
+  }
+</script>
