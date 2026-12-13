@@ -3,7 +3,7 @@
 //  Deploy dengan verify_jwt = false (Duitku dan Sancay tidak mengirim JWT).
 //  Acuan: docs/TOPUP.md §4.
 //
-//  1. Callback Duitku (x-www-form-urlencoded): tanda tangan MD5 diverifikasi,
+//  1. Callback Duitku (x-www-form-urlencoded): tanda tangan HMAC-SHA256 (atau MD5 lama) diverifikasi,
 //     lalu status DICEK ULANG langsung ke Duitku sebelum pesanan ditandai lunas.
 //  2. Webhook Sancay (header X-Vault-Event): tanda tangannya memakai API key
 //     Sancay, yang sengaja TIDAK ada di sini (hanya di VPS). Isinya diperlakukan
@@ -56,7 +56,7 @@ Deno.serve(async (req) => {
 
     const cb = parseDuitkuCallback(raw);
     if (!cb) return json(400, { error: 'BAD_CALLBACK' });
-    if (!verifyDuitkuCallback(cb, env.duitkuMerchant, env.duitkuKey)) return json(401, { error: 'INVALID_SIGNATURE' });
+    if (!await verifyDuitkuCallback(cb, env.duitkuMerchant, env.duitkuKey)) return json(401, { error: 'INVALID_SIGNATURE' });
     if (!INVOICE_RE.test(cb.merchantOrderId)) return json(200, { ok: true, ignored: 'unknown_order' });
     if (cb.resultCode !== '00') return json(200, { ok: true, ignored: 'not_success' });
     const r = await handlePaid(io, cb.merchantOrderId);

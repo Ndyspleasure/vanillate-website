@@ -15,24 +15,28 @@ test('md5 sama dengan node:crypto (ASCII, UTF-8, panjang batas blok)', () => {
   }
 });
 
-test('tanda tangan Duitku sesuai rumus dokumentasi', async () => {
-  const m = (s: string) => createHash('md5').update(s).digest('hex');
-  assert.equal(duitkuInquirySignature('D0001', 'VT261213AAAAAAAA', 21700, 'KEY'), m('D0001VT261213AAAAAAAA21700KEY'));
-  assert.equal(duitkuCallbackSignature('D0001', '21700', 'VT261213AAAAAAAA', 'KEY'), m('D000121700VT261213AAAAAAAAKEY'));
-  assert.equal(duitkuStatusSignature('D0001', 'VT261213AAAAAAAA', 'KEY'), m('D0001VT261213AAAAAAAAKEY'));
-  assert.equal(await duitkuMethodsSignature('D0001', 10000, '2026-12-13 10:00:00', 'KEY'),
-    createHash('sha256').update('D0001100002026-12-13 10:00:00KEY').digest('hex'));
+test('tanda tangan Duitku sesuai rumus dokumentasi (HMAC-SHA256)', async () => {
+  const h = (s: string) => createHmac('sha256', 'KEY').update(s).digest('hex');
+  assert.equal(await duitkuInquirySignature('D0001', 'VT261213AAAAAAAA', 21700, 'KEY'), h('D0001VT261213AAAAAAAA21700'));
+  assert.equal(await duitkuCallbackSignature('D0001', '21700', 'VT261213AAAAAAAA', 'KEY'), h('D000121700VT261213AAAAAAAA'));
+  assert.equal(await duitkuStatusSignature('D0001', 'VT261213AAAAAAAA', 'KEY'), h('D0001VT261213AAAAAAAA'));
+  assert.equal(await duitkuMethodsSignature('D0001', 10000, '2026-12-13 10:00:00', 'KEY'), h('D0001100002026-12-13 10:00:00'));
   assert.equal(duitkuDatetime(new Date('2026-12-13T03:00:00Z')), '2026-12-13 10:00:00');
 });
 
-test('callback Duitku: tanda tangan benar diterima, dipalsukan ditolak', () => {
-  const sig = duitkuCallbackSignature('D0001', '21700', 'VT261213AAAAAAAA', 'KEY');
-  const raw = new URLSearchParams({ merchantCode: 'D0001', amount: '21700', merchantOrderId: 'VT261213AAAAAAAA', resultCode: '00', reference: 'DS1', signature: sig }).toString();
-  const cb = parseDuitkuCallback(raw)!;
-  assert.ok(verifyDuitkuCallback(cb, 'D0001', 'KEY'));
-  assert.ok(!verifyDuitkuCallback({ ...cb, amount: '1' }, 'D0001', 'KEY'), 'nominal diubah');
-  assert.ok(!verifyDuitkuCallback(cb, 'D0002', 'KEY'), 'merchant lain');
-  assert.ok(!verifyDuitkuCallback(cb, 'D0001', ''), 'tanpa kunci');
+test('callback Duitku: HMAC V1, V2, dan MD5 lama diterima, dipalsukan ditolak', async () => {
+  const base = { merchantCode: 'D0001', amount: '21700', merchantOrderId: 'VT261213AAAAAAAA', resultCode: '00', reference: 'DS1', paymentCode: 'NQ', publisherOrderId: 'PUB1' };
+  const mk = (signature: string) => parseDuitkuCallback(new URLSearchParams({ ...base, signature }).toString())!;
+  const hm = (s: string) => createHmac('sha256', 'KEY').update(s).digest('hex');
+  const v1 = mk(hm('D000121700VT261213AAAAAAAA'));
+  const v2 = mk(hm('D000121700VT261213AAAAAAAADS1NQ00PUB1'));
+  const legacy = mk(createHash('md5').update('D000121700VT261213AAAAAAAAKEY').digest('hex'));
+  for (const cb of [v1, v2, legacy]) assert.ok(await verifyDuitkuCallback(cb, 'D0001', 'KEY'));
+  assert.ok(!await verifyDuitkuCallback({ ...v1, amount: '1' }, 'D0001', 'KEY'), 'nominal diubah');
+  assert.ok(!await verifyDuitkuCallback({ ...v2, resultCode: '01' }, 'D0001', 'KEY'), 'V2: status diubah');
+  assert.ok(!await verifyDuitkuCallback(v1, 'D0002', 'KEY'), 'merchant lain');
+  assert.ok(!await verifyDuitkuCallback(v1, 'D0001', ''), 'tanpa kunci');
+  assert.ok(!await verifyDuitkuCallback(v1, 'D0001', 'KUNCI_LAIN'), 'kunci lain');
   assert.equal(parseDuitkuCallback('merchantCode=D0001'), null);
 });
 
