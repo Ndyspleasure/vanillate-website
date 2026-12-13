@@ -123,7 +123,7 @@ export async function paymentMethods(io: IO, amount: number): Promise<PayMethod[
 /** Status transaksi langsung dari Duitku (sumber kebenaran pembayaran). */
 export async function duitkuStatus(io: IO, invoice: string): Promise<{ paid: boolean; canceled: boolean; amount: number; reference: string }> {
   const { duitkuMerchant: mc, duitkuKey: key } = io.env;
-  const d = await io.duitku('/transactionStatus', { merchantCode: mc, merchantOrderId: invoice, signature: duitkuStatusSignature(mc, invoice, key) });
+  const d = await io.duitku('/transactionStatus', { merchantCode: mc, merchantOrderId: invoice, signature: await duitkuStatusSignature(mc, invoice, key) });
   return { paid: d?.statusCode === '00', canceled: d?.statusCode === '02', amount: Math.round(Number(d?.amount) || 0), reference: String(d?.reference ?? '') };
 }
 
@@ -197,7 +197,7 @@ export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult>
       callbackUrl: io.env.callbackUrl,
       returnUrl: `${io.env.siteUrl}/topup/invoice/?id=${a.invoice}&k=${a.lookupKey}`,
       expiryPeriod: created.expiry_min,
-      signature: duitkuInquirySignature(mc, a.invoice, total, key),
+      signature: await duitkuInquirySignature(mc, a.invoice, total, key),
     });
   } catch (err) {
     return fail(inquiryErrorMessage(String(err)), String(err));

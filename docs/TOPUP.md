@@ -109,9 +109,15 @@ override. Potongan voucher tidak pernah membuat harga di bawah modal.
    *API Key* (sandbox dulu). Callback URL:
    `https://lvfwopnvvqncopvathop.supabase.co/functions/v1/topup-webhook`.
    Return URL diisi otomatis per transaksi.
-2. **Rumus tanda tangan Duitku** (MD5 inquiry/callback/status, SHA256 daftar
-   metode) ditulis dari dokumentasi umum Duitku dan **wajib diuji di sandbox**
-   sebelum produksi (`supabase/functions/_shared/topup/logic.ts`).
+2. **Rumus tanda tangan Duitku** mengikuti dokumentasi Duitku versi 2.0
+   (Des 2026): HMAC-SHA256 dengan API key untuk inquiry, daftar metode, cek
+   status, dan callback (MD5 lama usang sejak April 2026). Callback juga masih
+   menerima HMAC V2 dan MD5 lama selama masa transisi. Inquiry dan daftar metode
+   HMAC sudah lolos di sandbox 2026-12-13
+   (`supabase/functions/_shared/topup/logic.ts`).
+   Uji bayar sandbox: QRIS butuh aplikasi staging Shopee atau Nusapay, jadi
+   lebih mudah memakai Virtual Account (minimal Rp10.000) lalu membayar nomor
+   VA di halaman demo `https://sandbox.duitku.com/payment/demo/demosuccesstransaction.aspx`.
 3. **VPS** (lihat `docs/topup-relay.md` di repo bot): isi `.env`
    (`SANCAY_API_KEY`, `TOPUP_RELAY_SECRET` minimal 32 karakter acak), jalankan
    PM2 `vanillate topup`, tambah hostname tunnel

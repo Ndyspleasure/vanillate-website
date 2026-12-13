@@ -88,14 +88,17 @@ export function duitkuBase(sandbox: boolean): string {
   return sandbox ? 'https://sandbox.duitku.com/webapi/api/merchant' : 'https://passport.duitku.com/webapi/api/merchant';
 }
 
-/** v2/inquiry: MD5(merchantCode + merchantOrderId + paymentAmount + apiKey). */
-export const duitkuInquirySignature = (mc: string, orderId: string, amount: number, key: string) => md5(`${mc}${orderId}${amount}${key}`);
-/** Callback: MD5(merchantCode + amount + merchantOrderId + apiKey). */
-export const duitkuCallbackSignature = (mc: string, amount: string | number, orderId: string, key: string) => md5(`${mc}${amount}${orderId}${key}`);
-/** transactionStatus: MD5(merchantCode + merchantOrderId + apiKey). */
-export const duitkuStatusSignature = (mc: string, orderId: string, key: string) => md5(`${mc}${orderId}${key}`);
-/** getpaymentmethod: SHA256(merchantCode + amount + datetime + apiKey). */
-export const duitkuMethodsSignature = (mc: string, amount: number, datetime: string, key: string) => sha256Hex(`${mc}${amount}${datetime}${key}`);
+// Tanda tangan Duitku versi 2.0 (dokumentasi Des 2026): HMAC-SHA256(stringToSign, apiKey),
+// hex huruf kecil. MD5 lama dan SHA256 biasa dinyatakan usang sejak April 2026.
+
+/** v2/inquiry formula V1: merchantCode + merchantOrderId + paymentAmount. */
+export const duitkuInquirySignature = (mc: string, orderId: string, amount: number, key: string) => hmacHex(key, `${mc}${orderId}${amount}`);
+/** Callback formula V1: merchantCode + amount + merchantOrderId. */
+export const duitkuCallbackSignature = (mc: string, amount: string | number, orderId: string, key: string) => hmacHex(key, `${mc}${amount}${orderId}`);
+/** transactionStatus: merchantCode + merchantOrderId. */
+export const duitkuStatusSignature = (mc: string, orderId: string, key: string) => hmacHex(key, `${mc}${orderId}`);
+/** getpaymentmethod: merchantCode + amount + datetime. */
+export const duitkuMethodsSignature = (mc: string, amount: number, datetime: string, key: string) => hmacHex(key, `${mc}${amount}${datetime}`);
 
 /** "YYYY-MM-DD HH:mm:ss" waktu WIB, format yang diminta getpaymentmethod. */
 export function duitkuDatetime(now = new Date()): string {
@@ -123,6 +126,7 @@ export interface DuitkuCallback {
   reference: string;
   signature: string;
   paymentCode: string;
+  publisherOrderId: string;
 }
 
 /** Callback Duitku berbentuk application/x-www-form-urlencoded. */
@@ -136,14 +140,23 @@ export function parseDuitkuCallback(raw: string): DuitkuCallback | null {
     reference: p.get('reference') ?? '',
     signature: (p.get('signature') ?? '').toLowerCase(),
     paymentCode: p.get('paymentCode') ?? '',
+    publisherOrderId: p.get('publisherOrderId') ?? '',
   };
   if (!out.merchantCode || !out.merchantOrderId || !out.signature || !/^[0-9]+(\.[0-9]+)?$/.test(out.amount)) return null;
   return out;
 }
 
-export function verifyDuitkuCallback(cb: DuitkuCallback, merchantCode: string, apiKey: string): boolean {
+/**
+ * Callback diterima bila tanda tangannya cocok dengan salah satu rumus Duitku:
+ * HMAC V1 (bawaan, kita tidak mengirim signatureVersion), HMAC V2, atau MD5 lama
+ * (masa transisi). Semua memakai apiKey rahasia, jadi tidak ada yang lebih lemah dari MD5 lama.
+ */
+export async function verifyDuitkuCallback(cb: DuitkuCallback, merchantCode: string, apiKey: string): Promise<boolean> {
   if (!merchantCode || !apiKey || cb.merchantCode !== merchantCode) return false;
-  return safeEqual(cb.signature, duitkuCallbackSignature(cb.merchantCode, cb.amount, cb.merchantOrderId, apiKey));
+  const v1 = await duitkuCallbackSignature(cb.merchantCode, cb.amount, cb.merchantOrderId, apiKey);
+  const v2 = await hmacHex(apiKey, `${cb.merchantCode}${cb.amount}${cb.merchantOrderId}${cb.reference}${cb.paymentCode}${cb.resultCode}${cb.publisherOrderId}`);
+  const legacy = md5(`${cb.merchantCode}${cb.amount}${cb.merchantOrderId}${apiKey}`);
+  return [v1, v2, legacy].some((s) => safeEqual(cb.signature, s));
 }
 
 // ─── Harga & voucher ─────────────────────────────────────────────────────────
