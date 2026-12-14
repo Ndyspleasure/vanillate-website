@@ -1,0 +1,50 @@
+---
+// Menu bawah ala aplikasi untuk ponsel (docs/BERANDA-TOKO.md §1). Hanya tampil
+// di halaman toko (beranda, /topup/*, /support) dan hanya di layar kecil.
+// Tombol kembali ke atas dinaikkan; Vani kontak disembunyikan di ponsel karena
+// tab Bantuan sudah ada.
+import Icon from '@components/Icon.astro';
+import { url } from '@utils/url';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const raw = Astro.url.pathname.replace(/\/$/, '') || '/';
+const path = base && raw.startsWith(base) ? (raw.slice(base.length) || '/') : raw;
+const show = path === '/' || path.startsWith('/topup') || path.startsWith('/support');
+
+const items = [
+  { label: 'Beranda', href: '/', icon: 'house' as const, active: path === '/' || path.startsWith('/topup/beli') },
+  { label: 'Transaksi', href: '/topup/riwayat', icon: 'receipt' as const, active: path.startsWith('/topup/riwayat') || path.startsWith('/topup/invoice') },
+  { label: 'Bantuan', href: '/support', icon: 'life-buoy' as const, active: path.startsWith('/support') },
+];
+---
+
+{show && (
+  <nav class="store-bottom-nav md:hidden fixed inset-x-0 bottom-0 z-40 border-t border-ink-900/10 dark:border-cream-100/10 bg-cream-50/95 dark:bg-ink-950/95 backdrop-blur-lg pb-[env(safe-area-inset-bottom)]" aria-label="Menu toko">
+    <ul class="grid grid-cols-3">
+      {items.map((it) => (
+        <li>
+          <a
+            href={url(it.href)}
+            aria-current={it.active ? 'page' : undefined}
+            class:list={[
+              'flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium transition-colors',
+              it.active ? 'text-amber-700 dark:text-amber-400' : 'text-ink-500 dark:text-cream-300/70',
+            ]}
+          >
+            <Icon name={it.icon} class="h-[22px] w-[22px]" strokeWidth={it.active ? 2.4 : 2} />
+            {it.label}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+)}
+
+<style is:global>
+  @media (max-width: 767px) {
+    body:has(.store-bottom-nav) { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+    /* Tab Bantuan sudah ada di menu bawah, jadi Vani kontak tidak perlu menutupi isi. */
+    body:has(.store-bottom-nav) .vani-contact { display: none; }
+    body:has(.store-bottom-nav) #back-to-top { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  }
+</style>
