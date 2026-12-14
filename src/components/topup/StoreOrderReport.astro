@@ -108,7 +108,12 @@ const LABEL = 'block text-sm font-semibold';
   }
 
   function pilihOrder(inv: string, muat = true) {
-    const r = form.querySelector<HTMLInputElement>(`input[name="lp-order"][value="${CSS.escape(inv)}"]`);
+    let r = form.querySelector<HTMLInputElement>(`input[name="lp-order"][value="${CSS.escape(inv)}"]`);
+    // Pesanan di luar daftar yang tampil (dipotong 8): pakai isian manual.
+    if (!r && inv !== '__lain') {
+      invInput.value = inv;
+      r = form.querySelector<HTMLInputElement>('input[name="lp-order"][value="__lain"]');
+    }
     if (r) r.checked = true;
     tampilDetail(muat);
   }
