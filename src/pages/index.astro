@@ -1,7 +1,8 @@
 ---
 // Beranda = Vanillate Store (keputusan pemilik 2026-12-14, docs/BERANDA-TOKO.md).
-// Tata letak ala aplikasi toko: pita atas dengan kolom cari, banner bayar,
-// tab kategori + grid ikon game, cara beli, banner bot, FAQ. Teks dapat
+// Tata letak ala aplikasi toko, langsung ke produk: pita atas pendek (judul
+// satu baris + kolom cari), banner promo, flash sale, tab kategori + grid ikon
+// game, lalu cara beli (berisi metode bayar), banner bot, FAQ. Teks dapat
 // diubah dari /admin/halaman (tab Beranda); field kosong kembali ke teks
 // bawaan di src/data/pages.ts.
 // Banner dan Flash Sale dari CMS (docs/TOPUP-PROMO.md) ikut RPC yang sama.
@@ -47,18 +48,15 @@ const faqLd = {
 >
   <script type="application/ld+json" set:html={JSON.stringify(faqLd)} slot="head" />
 
-  <!-- PITA ATAS: judul singkat + kolom cari -->
+  <!-- PITA ATAS: judul satu baris + kolom cari, langsung ke katalog -->
   <section class="relative overflow-hidden bg-ink-900 text-cream-50 rounded-b-[2rem] md:rounded-b-[3rem]">
-    <div class="aurora bg-amber-500/30 h-[360px] w-[360px] top-[-160px] left-[-60px]" aria-hidden="true"></div>
-    <div class="aurora bg-teal-500/25 h-[320px] w-[320px] bottom-[-180px] right-[-40px]" style="animation-delay: -6s" aria-hidden="true"></div>
-    <div class="container-page relative pt-8 pb-20 md:pt-14 md:pb-24">
-      <p class="font-mono text-[11px] uppercase tracking-[0.2em] text-amber-400">{c.heroEyebrow}</p>
-      <h1 class="mt-3 font-display font-semibold tracking-tightest text-[clamp(1.75rem,5vw,3.25rem)] leading-[1.05] max-w-2xl">
+    <div class="aurora bg-amber-500/30 h-[300px] w-[300px] top-[-160px] left-[-60px]" aria-hidden="true"></div>
+    <div class="aurora bg-teal-500/25 h-[260px] w-[260px] bottom-[-180px] right-[-40px]" style="animation-delay: -6s" aria-hidden="true"></div>
+    <div class="container-page relative pt-5 pb-6 md:pt-10 md:pb-10">
+      <h1 class="font-display font-semibold tracking-tightest text-[clamp(1.5rem,4.6vw,2.75rem)] leading-[1.1] max-w-2xl">
         {c.heroTitle} <span class="italic text-amber-400">{c.heroTitleAccent}</span>
       </h1>
-      <p class="mt-3 max-w-xl text-sm md:text-base text-cream-100/70 leading-relaxed">{c.heroLead}</p>
-
-      <form role="search" class="relative mt-6 max-w-2xl" action="#katalog">
+      <form role="search" class="relative mt-4 max-w-2xl" action="#katalog">
         <label for="toko-cari" class="sr-only">Cari game</label>
         <Icon name="search" class="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-400" />
         <input
@@ -67,46 +65,22 @@ const faqLd = {
           autocomplete="off"
           enterkeyhint="search"
           placeholder="Cari game, misalnya Mobile Legends"
-          class="h-14 w-full rounded-2xl border-0 bg-cream-50 pl-12 pr-4 text-[15px] text-ink-900 placeholder:text-ink-400 shadow-xl shadow-ink-950/30 outline-none ring-2 ring-transparent focus:ring-amber-500"
+          class="h-12 md:h-14 w-full rounded-2xl border-0 bg-cream-50 pl-12 pr-4 text-[15px] text-ink-900 placeholder:text-ink-400 shadow-xl shadow-ink-950/30 outline-none ring-2 ring-transparent focus:ring-amber-500"
         />
       </form>
-
-      <ul class="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-xs md:text-sm text-cream-100/80">
-        {trust.map((t) => (
-          <li class="inline-flex items-center gap-1.5"><Icon name={t.icon} class="h-4 w-4 text-amber-400" />{t.label}</li>
-        ))}
-      </ul>
     </div>
   </section>
 
-  <!-- BANNER PROMO dari CMS (bila ada) + BANNER BAYAR, menumpang di bawah pita -->
-  <section class="container-page relative z-10 -mt-12 md:-mt-14">
+  <!-- BANNER PROMO dari CMS (tersembunyi bila tidak ada banner) -->
+  <section class="container-page pt-4">
     <StoreBanner />
-    <div class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-amber-300 via-amber-400 to-amber-500 p-5 md:p-7 text-ink-950 shadow-xl shadow-amber-500/20">
-      <div class="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-cream-50/25" aria-hidden="true"></div>
-      <div class="absolute right-16 -bottom-16 h-32 w-32 rounded-full bg-cream-50/20" aria-hidden="true"></div>
-      <div class="relative grid gap-4 md:grid-cols-[1fr_auto] md:items-center">
-        <div class="flex items-start gap-4">
-          <span class="hidden sm:inline-flex h-12 w-12 flex-none items-center justify-center rounded-2xl bg-ink-950 text-amber-400"><Icon name="qr-code" class="h-6 w-6" /></span>
-          <div>
-            <p class="font-display text-lg md:text-2xl font-semibold tracking-tight">{c.payTitle}</p>
-            <p class="mt-1 text-sm text-ink-900/80 max-w-xl">{c.payDesc}</p>
-          </div>
-        </div>
-        <ul class="flex flex-wrap gap-2">
-          {payMethods.map((m) => (
-            <li class="rounded-full bg-cream-50/70 px-3.5 py-1.5 text-xs md:text-sm font-semibold">{m}</li>
-          ))}
-        </ul>
-      </div>
-    </div>
   </section>
 
   <!-- FLASH SALE dari CMS (tersembunyi bila tidak ada acara) -->
   <StoreFlashSale />
 
   <!-- KATALOG -->
-  <section id="katalog" class="container-page scroll-mt-16 pt-10 pb-12">
+  <section id="katalog" class="container-page scroll-mt-16 pt-6 pb-10">
     <h2 class="font-display text-xl md:text-2xl font-semibold tracking-tight mb-4">{c.catalogTitle}</h2>
     <StoreCatalog />
   </section>
@@ -129,6 +103,21 @@ const faqLd = {
           </li>
         ))}
       </ol>
+      <!-- Metode bayar dan jaminan, ringkas (dulu kartu besar di atas katalog) -->
+      <div class="mt-6 border-t border-ink-900/10 dark:border-cream-100/10 pt-5">
+        <p class="text-sm font-semibold">{c.payTitle}</p>
+        <ul class="mt-2.5 flex flex-wrap gap-2">
+          {payMethods.map((m) => (
+            <li class="rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-800 dark:text-amber-300">{m}</li>
+          ))}
+        </ul>
+        <p class="mt-2.5 text-xs text-ink-500 dark:text-cream-300/70 leading-relaxed">{c.payDesc}</p>
+        <ul class="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-ink-600 dark:text-cream-200/80">
+          {trust.map((t) => (
+            <li class="inline-flex items-center gap-1.5"><Icon name={t.icon} class="h-4 w-4 text-amber-600 dark:text-amber-400" />{t.label}</li>
+          ))}
+        </ul>
+      </div>
     </div>
   </section>
 
