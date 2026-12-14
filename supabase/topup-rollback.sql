@@ -32,9 +32,15 @@ drop function if exists public.topup_credit_balance(text);
 drop function if exists public.topup_log(text, text, jsonb);
 drop function if exists public.topup_game(text);
 drop function if exists public.topup_catalog();
+drop function if exists public.topup_price_now(integer);
+drop function if exists public.topup_flash_pick(integer);
 drop table if exists public.topup_credit_ledger;
 drop function if exists public.topup_credit_append_only();
 drop table if exists public.topup_events;
+drop table if exists public.topup_banners;
+-- topup_flash_sales lebih dulu: policy hapusnya membaca topup_flash_items.
+drop table if exists public.topup_flash_sales cascade;
+drop table if exists public.topup_flash_items;
 drop table if exists public.topup_orders;
 drop table if exists public.topup_vouchers;
 drop table if exists public.topup_products;

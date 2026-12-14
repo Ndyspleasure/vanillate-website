@@ -1,0 +1,204 @@
+---
+// Top Up: Banner Beranda. Langsung lewat RLS (editor menulis, viewer membaca).
+// Gambar diunggah ke bucket publik product-media (folder toko-banner/).
+// docs/TOPUP-PROMO.md.
+import AdminLayout from '@layouts/AdminLayout.astro';
+import AdminPageHeader from '@components/AdminPageHeader.astro';
+const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500';
+const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5';
+---
+
+<AdminLayout title="Top Up: Banner Beranda" active="topup-banner">
+  <AdminPageHeader eyebrow="Top Up" title="Banner Beranda" description="Banner geser di atas beranda Vanillate Store. Maksimal 8 banner tampil, diurutkan dari angka urutan terkecil." />
+  <div class="px-6 lg:px-10 py-8 space-y-6">
+    <form id="f-b" class="hidden rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4" novalidate>
+      <p id="b-mode" class="sm:col-span-2 lg:col-span-4 text-sm font-semibold">Banner baru</p>
+      <div class="sm:col-span-2"><label class="block text-sm mb-1" for="b-title">Judul</label><input id="b-title" maxlength="80" class={INPUT} placeholder="Diskon akhir pekan" /><p class="mt-1 text-xs text-ink-500 dark:text-cream-300/60">Tampil di banner tanpa gambar. Pada banner bergambar dipakai sebagai teks alternatif.</p></div>
+      <div class="sm:col-span-2"><label class="block text-sm mb-1" for="b-sub">Keterangan (opsional)</label><input id="b-sub" maxlength="160" class={INPUT} placeholder="Hemat sampai 10% untuk semua game" /></div>
+      <div class="sm:col-span-2">
+        <label class="block text-sm mb-1" for="b-file">Gambar (opsional)</label>
+        <input id="b-file" type="file" accept="image/png,image/jpeg,image/webp" class={INPUT} />
+        <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/60">Disarankan 1500 x 500 piksel (3:1), maks. 2 MB. Di ponsel banner dipotong menjadi 2:1, jadi letakkan teks penting di tengah.</p>
+        <div id="b-img-wrap" class="hidden mt-2 flex items-center gap-3"><img id="b-img" alt="" class="h-14 w-40 rounded-lg object-cover" /><button type="button" id="b-img-hapus" class="text-xs text-rose-600 underline">Hapus gambar</button></div>
+      </div>
+      <div><label class="block text-sm mb-1" for="b-theme">Warna (tanpa gambar)</label>
+        <select id="b-theme" class={INPUT}><option value="amber">Kuning</option><option value="teal">Hijau tosca</option><option value="violet">Ungu</option><option value="rose">Merah muda</option><option value="ink">Gelap</option></select></div>
+      <div><label class="block text-sm mb-1" for="b-sort">Urutan</label><input id="b-sort" type="number" value="0" class={INPUT} /></div>
+      <div class="sm:col-span-2"><label class="block text-sm mb-1" for="b-link">Tautan (opsional)</label><input id="b-link" maxlength="300" class={INPUT} placeholder="/topup/beli/?g=mobile-legends atau https://..." /></div>
+      <div><label class="block text-sm mb-1" for="b-game">Isi tautan ke game</label><select id="b-game" class={INPUT}><option value="">Pilih game</option></select></div>
+      <div><label class="block text-sm mb-1" for="b-cta">Teks tombol</label><input id="b-cta" maxlength="30" class={INPUT} placeholder="Top Up Sekarang" /></div>
+      <div><label class="block text-sm mb-1" for="b-start">Mulai tampil</label><input id="b-start" type="datetime-local" class={INPUT} /></div>
+      <div><label class="block text-sm mb-1" for="b-end">Berhenti tampil</label><input id="b-end" type="datetime-local" class={INPUT} /></div>
+      <div class="sm:col-span-2 lg:col-span-4 flex flex-wrap items-center gap-3">
+        <button id="b-simpan" class={BTN}>Simpan banner</button>
+        <button type="button" id="b-batal" class={`${BTN} hidden`}>Batal ubah</button>
+        <span id="b-msg" class="text-sm" role="status"></span>
+      </div>
+    </form>
+    <div id="tabel" class="overflow-x-auto"></div>
+  </div>
+</AdminLayout>
+
+<script>
+  import { getSupabase } from '@/lib/supabase';
+  import { esc, stateBlock, pesanError } from '@/lib/admin-ui';
+  import { tgl } from '@/lib/topup/admin';
+
+  const BUCKET = 'product-media';
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const inp = (id: string) => el<HTMLInputElement>(id);
+  const BTN = 'rounded-lg border border-ink-900/15 dark:border-cream-100/15 px-3 py-1.5 text-xs hover:bg-ink-900/5 dark:hover:bg-cream-100/5';
+  const TEMA: Record<string, string> = { amber: 'Kuning', teal: 'Hijau tosca', violet: 'Ungu', rose: 'Merah muda', ink: 'Gelap' };
+  let edit = false;
+  let ubahId: number | null = null;
+  let gambar: string | null = null;
+  let data: any[] = [];
+
+  // datetime-local memakai waktu lokal browser (admin di WIB).
+  const keLokal = (iso: string | null) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  };
+  const dariLokal = (v: string) => (v ? new Date(v).toISOString() : null);
+  const pathDariUrl = (u: string | null) => {
+    const tanda = `/storage/v1/object/public/${BUCKET}/`;
+    const i = u ? u.indexOf(tanda) : -1;
+    return i === -1 || !u ? null : decodeURIComponent(u.slice(i + tanda.length));
+  };
+
+  document.addEventListener('admin:ready', async (e) => {
+    const r = (e as CustomEvent).detail?.role;
+    edit = r === 'owner' || r === 'admin';
+    if (edit) el('f-b').classList.remove('hidden');
+    const { data: games } = await getSupabase()!.from('topup_games').select('slug,name').eq('active', true).order('name');
+    el('b-game').insertAdjacentHTML('beforeend', (games ?? []).map((g: any) => `<option value="${esc(g.slug)}">${esc(g.name)}</option>`).join(''));
+    el('b-game').addEventListener('change', () => {
+      const v = el<HTMLSelectElement>('b-game').value;
+      if (v) inp('b-link').value = `/topup/beli/?g=${encodeURIComponent(v)}`;
+    });
+    el('f-b').addEventListener('submit', simpan);
+    el('b-batal').addEventListener('click', kosongkan);
+    el('b-img-hapus').addEventListener('click', () => { gambar = null; tampilGambar(); });
+    el('tabel').addEventListener('click', aksi);
+    void muat();
+  });
+
+  function tampilGambar() {
+    el('b-img-wrap').classList.toggle('hidden', !gambar);
+    if (gambar) el<HTMLImageElement>('b-img').src = gambar;
+  }
+
+  function kosongkan() {
+    ubahId = null; gambar = null;
+    (el('f-b') as HTMLFormElement).reset();
+    el('b-mode').textContent = 'Banner baru';
+    el('b-batal').classList.add('hidden');
+    tampilGambar();
+  }
+
+  async function unggah(file: File): Promise<string | null> {
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { el('b-msg').textContent = 'Gambar harus PNG, JPG, atau WebP.'; return null; }
+    if (file.size > 2 * 1024 * 1024) { el('b-msg').textContent = 'Gambar maksimal 2 MB.'; return null; }
+    const sb = getSupabase()!;
+    const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+    const path = `toko-banner/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const up = await sb.storage.from(BUCKET).upload(path, file, { contentType: file.type, upsert: false, cacheControl: '31536000' });
+    if (up.error) { el('b-msg').textContent = up.error.message; return null; }
+    return sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+  }
+
+  async function simpan(e: Event) {
+    e.preventDefault();
+    const msg = el('b-msg');
+    const title = inp('b-title').value.trim();
+    if (!title) { msg.textContent = 'Isi judul.'; return; }
+    const link = inp('b-link').value.trim();
+    if (link && !/^(\/([^/].*)?|https:\/\/\S+)$/.test(link)) { msg.textContent = 'Tautan harus diawali / (halaman situs ini) atau https://.'; return; }
+    const start = dariLokal(inp('b-start').value);
+    const end = dariLokal(inp('b-end').value);
+    if (start && end && end <= start) { msg.textContent = 'Waktu berhenti harus setelah waktu mulai.'; return; }
+    msg.textContent = 'Menyimpan…';
+    const lama = ubahId ? data.find((b) => b.id === ubahId)?.image ?? null : null;
+    const file = inp('b-file').files?.[0];
+    if (file) {
+      const u = await unggah(file);
+      if (!u) return;
+      gambar = u;
+    }
+    const row = {
+      title, subtitle: inp('b-sub').value.trim() || null, image: gambar, link: link || null,
+      cta_label: inp('b-cta').value.trim() || null, theme: el<HTMLSelectElement>('b-theme').value,
+      sort: Math.round(Number(inp('b-sort').value) || 0), starts_at: start, ends_at: end,
+    };
+    const sb = getSupabase()!;
+    const { error } = ubahId
+      ? await sb.from('topup_banners').update({ ...row, updated_at: new Date().toISOString() }).eq('id', ubahId)
+      : await sb.from('topup_banners').insert(row);
+    if (error) { msg.textContent = pesanError(error); return; }
+    // Berkas lama dibuang setelah baris menunjuk ke yang baru.
+    const pathLama = lama && lama !== gambar ? pathDariUrl(lama) : null;
+    if (pathLama) await sb.storage.from(BUCKET).remove([pathLama]);
+    msg.textContent = 'Banner disimpan. Beranda memakai banner ini untuk pengunjung berikutnya.';
+    kosongkan();
+    void muat();
+  }
+
+  function status(b: any): string {
+    const now = Date.now();
+    if (!b.active) return 'Mati';
+    if (b.starts_at && Date.parse(b.starts_at) > now) return 'Terjadwal';
+    if (b.ends_at && Date.parse(b.ends_at) <= now) return 'Selesai';
+    return 'Tampil';
+  }
+
+  async function muat() {
+    const { data: rows, error } = await getSupabase()!.from('topup_banners').select('*').order('sort').order('id');
+    if (error) { el('tabel').innerHTML = stateBlock('error', pesanError(error)); return; }
+    data = rows ?? [];
+    if (!data.length) { el('tabel').innerHTML = stateBlock('empty', 'Belum ada banner. Beranda hanya menampilkan banner metode pembayaran.'); return; }
+    el('tabel').innerHTML = `<table class="w-full text-sm"><thead><tr class="text-left text-xs text-ink-500 dark:text-cream-300/60"><th class="py-2">Banner</th><th>Tautan</th><th>Jadwal</th><th>Urutan</th><th>Status</th><th></th></tr></thead><tbody>
+      ${data.map((b) => `<tr class="border-t border-ink-900/5 dark:border-cream-100/5 align-top">
+        <td class="py-2 pr-3"><div class="flex items-center gap-3">
+          ${b.image ? `<img src="${esc(b.image)}" alt="" class="h-10 w-28 rounded-md object-cover" loading="lazy" />` : `<span class="inline-flex h-10 w-28 items-center justify-center rounded-md bg-ink-900/5 text-xs">${esc(TEMA[b.theme] ?? b.theme)}</span>`}
+          <div><p class="font-medium">${esc(b.title)}</p>${b.subtitle ? `<p class="text-xs text-ink-500 dark:text-cream-300/60">${esc(b.subtitle)}</p>` : ''}</div></div></td>
+        <td class="pr-3 text-xs break-all">${b.link ? esc(b.link) : 'tidak ada'}</td>
+        <td class="pr-3 text-xs">${b.starts_at ? `mulai ${esc(tgl(b.starts_at))}` : 'langsung'}<br />${b.ends_at ? `sampai ${esc(tgl(b.ends_at))}` : 'tanpa batas'}</td>
+        <td>${b.sort}</td>
+        <td>${status(b)}</td>
+        <td class="whitespace-nowrap">${edit ? `<button type="button" class="${BTN}" data-ubah="${b.id}">Ubah</button>
+          <button type="button" class="${BTN}" data-toggle="${b.id}" data-on="${b.active ? 0 : 1}">${b.active ? 'Matikan' : 'Aktifkan'}</button>
+          <button type="button" class="${BTN}" data-hapus="${b.id}">Hapus</button>` : ''}</td></tr>`).join('')}
+      </tbody></table>`;
+  }
+
+  async function aksi(e: Event) {
+    const b = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
+    if (!b || !edit) return;
+    const sb = getSupabase()!;
+    if (b.dataset.ubah) {
+      const x = data.find((r) => r.id === Number(b.dataset.ubah));
+      if (!x) return;
+      ubahId = x.id; gambar = x.image;
+      inp('b-title').value = x.title; inp('b-sub').value = x.subtitle ?? ''; inp('b-link').value = x.link ?? '';
+      inp('b-cta').value = x.cta_label ?? ''; el<HTMLSelectElement>('b-theme').value = x.theme; inp('b-sort').value = String(x.sort);
+      inp('b-start').value = keLokal(x.starts_at); inp('b-end').value = keLokal(x.ends_at); inp('b-file').value = '';
+      el('b-mode').textContent = `Ubah banner: ${x.title}`;
+      el('b-batal').classList.remove('hidden');
+      tampilGambar();
+      el('f-b').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    if (b.dataset.toggle) {
+      const { error } = await sb.from('topup_banners').update({ active: b.dataset.on === '1', updated_at: new Date().toISOString() }).eq('id', Number(b.dataset.toggle));
+      if (error) alert(pesanError(error));
+    } else if (b.dataset.hapus) {
+      if (!confirm('Hapus banner ini?')) return;
+      const x = data.find((r) => r.id === Number(b.dataset.hapus));
+      const { error } = await sb.from('topup_banners').delete().eq('id', Number(b.dataset.hapus));
+      if (error) alert(pesanError(error));
+      else { const p = pathDariUrl(x?.image ?? null); if (p) await sb.storage.from(BUCKET).remove([p]); }
+    }
+    void muat();
+  }
+</script>

@@ -4,9 +4,12 @@
 // tab kategori + grid ikon game, cara beli, banner bot, FAQ. Teks dapat
 // diubah dari /admin/halaman (tab Beranda); field kosong kembali ke teks
 // bawaan di src/data/pages.ts.
+// Banner dan Flash Sale dari CMS (docs/TOPUP-PROMO.md) ikut RPC yang sama.
 // Biaya: halaman statis + satu RPC topup_catalog saat dibuka, tanpa polling.
 import BaseLayout from '@layouts/BaseLayout.astro';
 import StoreCatalog from '@components/topup/StoreCatalog.astro';
+import StoreBanner from '@components/topup/StoreBanner.astro';
+import StoreFlashSale from '@components/topup/StoreFlashSale.astro';
 import Icon from '@components/Icon.astro';
 import { VANILLATE_PRODUCT } from '@data/bots';
 import { site } from '@data/site';
@@ -76,8 +79,9 @@ const faqLd = {
     </div>
   </section>
 
-  <!-- BANNER BAYAR (menumpang di bawah pita) -->
+  <!-- BANNER PROMO dari CMS (bila ada) + BANNER BAYAR, menumpang di bawah pita -->
   <section class="container-page relative z-10 -mt-12 md:-mt-14">
+    <StoreBanner />
     <div class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-amber-300 via-amber-400 to-amber-500 p-5 md:p-7 text-ink-950 shadow-xl shadow-amber-500/20">
       <div class="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-cream-50/25" aria-hidden="true"></div>
       <div class="absolute right-16 -bottom-16 h-32 w-32 rounded-full bg-cream-50/20" aria-hidden="true"></div>
@@ -97,6 +101,9 @@ const faqLd = {
       </div>
     </div>
   </section>
+
+  <!-- FLASH SALE dari CMS (tersembunyi bila tidak ada acara) -->
+  <StoreFlashSale />
 
   <!-- KATALOG -->
   <section id="katalog" class="container-page scroll-mt-16 pt-10 pb-12">

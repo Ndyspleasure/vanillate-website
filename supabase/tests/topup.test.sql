@@ -312,6 +312,146 @@ end $$;
 reset role;
 reset request.jwt.claims;
 
+-- ─── Banner & Flash Sale (docs/TOPUP-PROMO.md) ─────────────────────────────
+do $$
+declare r jsonb; fs bigint; it bigint; n integer;
+begin
+  update public.topup_products set price_override = 23000, in_stock = true, active = true, gone = false where id = 3312;
+  insert into public.topup_banners (title, link, sort) values ('Promo A', '/topup/beli/?g=mobile-legends', 1);
+  insert into public.topup_banners (title, active) values ('Mati', false);
+  insert into public.topup_banners (title, ends_at) values ('Lewat', now() - interval '1 hour');
+  insert into public.topup_banners (title, starts_at) values ('Nanti', now() + interval '1 day');
+  r := public.topup_catalog();
+  if jsonb_array_length(r->'banners') <> 1 or r->'banners'->0->>'title' <> 'Promo A' then raise exception 'GAGAL: banner aktif: %', r->'banners'; end if;
+  begin
+    insert into public.topup_banners (title, link) values ('x', '//jahat.example');
+    raise exception 'GAGAL: tautan // diterima';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.topup_banners (title, link) values ('x', 'javascript:alert(1)');
+    raise exception 'GAGAL: tautan javascript diterima';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.topup_banners (title, image) values ('x', 'http://tidak-aman.example/a.png');
+    raise exception 'GAGAL: gambar http diterima';
+  exception when check_violation then null;
+  end;
+  raise notice 'LULUS: banner (jadwal, aktif, tautan aman)';
+
+  -- Flash sale berjalan: harga turun di katalog, halaman beli, dan checkout.
+  insert into public.topup_flash_sales (title, starts_at, ends_at) values ('Flash Siang', now() - interval '1 hour', now() + interval '1 hour') returning id into fs;
+  insert into public.topup_flash_items (sale_id, product_id, price, quota) values (fs, 3312, 22000, 2) returning id into it;
+  if public.topup_price_now(3312) <> 22000 then raise exception 'GAGAL: harga flash'; end if;
+  r := public.topup_catalog()->'flash';
+  if not (r->>'live')::boolean or (r->'items'->0->>'price')::integer <> 22000 or (r->'items'->0->>'normal_price')::integer <> 23000 then
+    raise exception 'GAGAL: flash di katalog: %', r; end if;
+  if r::text like '%"cost"%' or r::text like '%21500%' then raise exception 'GAGAL: modal bocor di flash'; end if;
+  r := public.topup_game('mobile-legends')->'products'->0;
+  if (r->>'price')::integer <> 22000 or (r->>'normal_price')::integer <> 23000 or (r->'flash'->>'left')::integer <> 2 then
+    raise exception 'GAGAL: flash di halaman beli: %', r; end if;
+  if (public.topup_catalog()->'games'->0->>'from_price')::integer <> 22000 then raise exception 'GAGAL: from_price tidak ikut flash'; end if;
+
+  -- Harga yang dilihat pembeli berbeda: ditolak tanpa memakai kuota.
+  r := public.topup_order_create('{"invoice":"VT261214FLASH000","lookup_key":"f0","product_id":3312,"target":"1","zone":"2","method":"SP","expect_price":23000}');
+  if (r->>'ok')::boolean or not (r->>'price_changed')::boolean then raise exception 'GAGAL: harga berubah diterima: %', r; end if;
+  if (select sold from public.topup_flash_items where id = it) <> 0 then raise exception 'GAGAL: kuota terpakai oleh pesanan yang ditolak'; end if;
+
+  r := public.topup_order_create('{"invoice":"VT261214FLASH001","lookup_key":"f1","product_id":3312,"target":"1","zone":"2","method":"SP","expect_price":22000}');
+  if not (r->>'ok')::boolean or (r->>'subtotal')::integer <> 22000 then raise exception 'GAGAL: checkout flash: %', r; end if;
+  if (select flash_item_id from public.topup_orders where invoice = 'VT261214FLASH001') <> it then raise exception 'GAGAL: item flash tidak dicatat'; end if;
+  -- Voucher tidak berlaku: kuota flash dikembalikan.
+  r := public.topup_order_create('{"invoice":"VT261214FLASH009","lookup_key":"f9","product_id":3312,"target":"1","zone":"2","method":"SP","voucher":"TIDAKADA"}');
+  if (r->>'ok')::boolean then raise exception 'GAGAL: voucher palsu diterima'; end if;
+  if (select sold from public.topup_flash_items where id = it) <> 1 then raise exception 'GAGAL: kuota tidak kembali saat voucher ditolak'; end if;
+  r := public.topup_order_create('{"invoice":"VT261214FLASH002","lookup_key":"f2","product_id":3312,"target":"1","zone":"2","method":"SP"}');
+  -- Kuota habis: kembali ke harga normal; pembeli yang melihat harga flash ditolak.
+  r := public.topup_order_create('{"invoice":"VT261214FLASH003","lookup_key":"f3","product_id":3312,"target":"1","zone":"2","method":"SP","expect_price":22000}');
+  if (r->>'ok')::boolean then raise exception 'GAGAL: harga flash setelah kuota habis'; end if;
+  r := public.topup_order_create('{"invoice":"VT261214FLASH004","lookup_key":"f4","product_id":3312,"target":"1","zone":"2","method":"SP"}');
+  if (r->>'subtotal')::integer <> 23000 or (select flash_item_id from public.topup_orders where invoice = 'VT261214FLASH004') is not null then
+    raise exception 'GAGAL: kuota habis tetap harga flash: %', r; end if;
+  if (select sold from public.topup_flash_items where id = it) <> 2 then raise exception 'GAGAL: kuota terjual'; end if;
+  -- Item habis tetap tampil (label Habis di beranda) dengan angka terjual = kuota.
+  if (public.topup_catalog()->'flash'->'items'->0->>'sold')::integer <> 2 then raise exception 'GAGAL: item habis di katalog'; end if;
+
+  -- Batal mengembalikan kuota; dibayar setelah kedaluwarsa mengklaim ulang.
+  perform public.topup_order_cancel('VT261214FLASH001', 'expired', 'Batas waktu habis');
+  if (select sold from public.topup_flash_items where id = it) <> 1 then raise exception 'GAGAL: kuota tidak kembali saat batal'; end if;
+  if public.topup_order_mark_paid('VT261214FLASH001', 22000, 'RF1') is null then raise exception 'GAGAL: bayar terlambat flash'; end if;
+  if (select sold from public.topup_flash_items where id = it) <> 2 then raise exception 'GAGAL: kuota tidak diklaim ulang'; end if;
+
+  -- Harga flash tidak pernah di bawah modal.
+  update public.topup_flash_items set price = 100, quota = null where id = it;
+  if public.topup_price_now(3312) <> 21500 then raise exception 'GAGAL: flash di bawah modal'; end if;
+  if (public.topup_catalog()->'flash'->'items'->0->>'price')::integer <> 21500 then raise exception 'GAGAL: katalog flash di bawah modal'; end if;
+
+  -- Acara berakhir: harga normal. Acara dalam 2 hari: tampil sebagai segera, harga tetap normal.
+  update public.topup_flash_sales set starts_at = now() - interval '2 hours', ends_at = now() - interval '1 minute' where id = fs;
+  if public.topup_price_now(3312) <> 23000 or public.topup_catalog()->'flash' <> 'null'::jsonb then raise exception 'GAGAL: flash berakhir masih berlaku'; end if;
+  update public.topup_flash_sales set starts_at = now() + interval '1 day', ends_at = now() + interval '1 day 2 hours' where id = fs;
+  r := public.topup_catalog()->'flash';
+  if (r->>'live')::boolean or public.topup_price_now(3312) <> 23000 then raise exception 'GAGAL: flash mendatang: %', r; end if;
+  update public.topup_flash_sales set active = false where id = fs;
+  if public.topup_catalog()->'flash' <> 'null'::jsonb then raise exception 'GAGAL: flash mati tetap tampil'; end if;
+  raise notice 'LULUS: flash sale (harga, kuota atomik, batal, terlambat, modal, jadwal)';
+end $$;
+
+-- Akses: pembeli tidak membaca tabel promo; viewer hanya baca; editor kelola.
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000a0ed', 'editor-topup@contoh.id') on conflict do nothing;
+insert into public.admin_users (id, username, role) values ('00000000-0000-0000-0000-00000000a0ed', 'editortopup', 'admin') on conflict do nothing;
+set role anon;
+do $$
+begin
+  begin
+    perform 1 from public.topup_flash_items limit 1;
+    raise exception 'GAGAL: anon membaca topup_flash_items';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.topup_price_now(3312);
+    raise exception 'GAGAL: anon memanggil topup_price_now';
+  exception when insufficient_privilege then null;
+  end;
+  if jsonb_array_length(public.topup_catalog()->'banners') <> 1 then raise exception 'GAGAL: anon tidak melihat banner'; end if;
+end $$;
+reset role;
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000a0ad"}';
+do $$
+begin
+  if (select count(*) from public.topup_banners) < 4 then raise exception 'GAGAL: viewer tidak membaca banner'; end if;
+  begin
+    insert into public.topup_banners (title) values ('viewer');
+    raise exception 'GAGAL: viewer menambah banner';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000a0ed"}';
+do $$
+declare n integer;
+begin
+  insert into public.topup_banners (title, theme) values ('Editor', 'teal');
+  update public.topup_banners set active = false where title = 'Editor';
+  delete from public.topup_banners where title = 'Editor';
+  -- Item yang sudah terjual tidak terhapus, acaranya juga tidak.
+  delete from public.topup_flash_items where sold > 0;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'GAGAL: item terjual terhapus'; end if;
+  delete from public.topup_flash_sales;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'GAGAL: acara dengan item terjual terhapus'; end if;
+  begin
+    update public.topup_flash_items set sold = 0;
+    raise exception 'GAGAL: editor mengubah jumlah terjual';
+  exception when insufficient_privilege then null;
+  end;
+  raise notice 'LULUS: akses banner & flash sale';
+end $$;
+reset role;
+reset request.jwt.claims;
+
 set client_min_messages = warning;
 \i supabase/topup-rollback.sql
 \i supabase/topup.sql

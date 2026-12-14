@@ -1,0 +1,99 @@
+---
+// Flash Sale Vanillate Store (docs/TOPUP-PROMO.md). Acara dan harga diatur di
+// CMS /admin/topup/flashsale, harga ditegakkan database saat checkout. Data
+// ikut RPC topup_catalog() (dibagi dengan katalog): nol query tambahan.
+// Hitung mundur berjalan di browser saja, tanpa polling.
+import Icon from '@components/Icon.astro';
+---
+
+<section id="flash" class="hidden container-page pt-8" aria-labelledby="flash-judul">
+  <div class="rounded-3xl bg-gradient-to-br from-rose-500 via-rose-600 to-orange-500 p-4 md:p-6 text-white shadow-lg shadow-rose-500/20">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h2 id="flash-judul" class="inline-flex items-center gap-2 font-display text-lg md:text-2xl font-semibold tracking-tight">
+        <Icon name="zap" class="h-5 w-5 md:h-6 md:w-6 text-amber-300" />
+        <span id="flash-nama">Flash Sale</span>
+      </h2>
+      <p class="inline-flex items-center gap-2 text-xs md:text-sm">
+        <span id="flash-label">Berakhir dalam</span>
+        <span id="flash-waktu" class="rounded-lg bg-ink-950/80 px-2.5 py-1 font-mono font-semibold tabular-nums text-amber-300" aria-live="off"></span>
+      </p>
+    </div>
+    <div id="flash-list" class="no-scrollbar -mx-4 mt-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 md:-mx-6 md:px-6"></div>
+  </div>
+</section>
+
+<style>
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+</style>
+
+<script>
+  import { esc } from '@/lib/admin-ui';
+  import { loadCatalog, rupiah, sisaWaktu, type FlashItem, type FlashSale } from '@/lib/topup/client';
+
+  const box = document.getElementById('flash')!;
+  const list = document.getElementById('flash-list')!;
+  const waktu = document.getElementById('flash-waktu')!;
+  const label = document.getElementById('flash-label')!;
+
+  const inisial = (s: string) => s.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+
+  function kartu(it: FlashItem, live: boolean): string {
+    const habis = it.quota !== null && it.sold >= it.quota;
+    const hemat = Math.round((1 - it.price / it.normal_price) * 100);
+    const bisa = live && !habis;
+    const gambar = it.image
+      ? `<img src="${esc(it.image)}" alt="" loading="lazy" class="h-full w-full object-cover ${habis ? 'grayscale' : ''}" />`
+      : `<span class="flex h-full w-full items-center justify-center bg-gradient-to-br from-amber-400 to-teal-500 font-display text-xl font-semibold text-ink-950">${esc(inisial(it.game_name))}</span>`;
+    const persen = it.quota ? Math.min(100, Math.round((it.sold / it.quota) * 100)) : 0;
+    const bar = it.quota
+      ? `<span class="mt-2 block h-4 overflow-hidden rounded-full bg-rose-500/15 relative">
+           <span class="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-rose-500 to-orange-500" style="width:${persen}%"></span>
+           <span class="relative block text-center text-[10px] font-semibold leading-4 ${persen > 55 ? 'text-white' : 'text-rose-700 dark:text-rose-300'}">${habis ? 'Habis' : `Sisa ${it.quota - it.sold}`}</span>
+         </span>`
+      : `<span class="mt-2 block text-center text-[10px] font-semibold text-rose-600 dark:text-rose-300">${it.sold ? `${it.sold} terjual` : 'Stok tersedia'}</span>`;
+    const isi = `
+      <span class="relative block aspect-square overflow-hidden rounded-xl bg-ink-900/5">
+        ${gambar}
+        ${hemat > 0 ? `<span class="absolute right-1 top-1 rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-ink-950">−${hemat}%</span>` : ''}
+        ${habis ? '<span class="absolute inset-0 flex items-center justify-center bg-ink-950/55 text-sm font-semibold text-white">Habis</span>' : ''}
+      </span>
+      <span class="mt-2 block truncate text-[11px] text-ink-500 dark:text-cream-300/70">${esc(it.game_name)}</span>
+      <span class="block truncate text-sm font-medium">${esc(it.name)}</span>
+      <span class="mt-1 block text-base font-bold text-rose-600 dark:text-rose-400">${rupiah(it.price)}</span>
+      <span class="block text-xs text-ink-400 line-through">${rupiah(it.normal_price)}</span>
+      ${bar}`;
+    const cls = 'w-36 sm:w-40 flex-none snap-start rounded-2xl bg-cream-50 dark:bg-ink-950 p-2.5 text-ink-900 dark:text-cream-50';
+    return bisa
+      ? `<a href="/topup/beli/?g=${encodeURIComponent(it.game_slug)}&p=${it.product_id}" class="${cls} hover:ring-2 hover:ring-amber-300 transition">${isi}</a>`
+      : `<div class="${cls} ${habis ? 'opacity-80' : ''}" aria-disabled="true">${isi}</div>`;
+  }
+
+  function jalan(f: FlashSale) {
+    let live = f.live;
+    const tampil = () => { list.innerHTML = f.items.map((it) => kartu(it, live)).join(''); };
+    const detik = () => {
+      const now = Date.now();
+      const mulai = Date.parse(f.starts_at);
+      const akhir = Date.parse(f.ends_at);
+      if (now >= akhir) { box.classList.add('hidden'); clearInterval(t); return; }
+      // Acara dimulai saat halaman terbuka: kartu bisa diklik tanpa memuat ulang data.
+      if (!live && now >= mulai) { live = true; tampil(); }
+      label.textContent = live ? 'Berakhir dalam' : 'Mulai dalam';
+      waktu.textContent = sisaWaktu((live ? akhir : mulai) - now);
+    };
+    tampil();
+    const t = setInterval(detik, 1000);
+    detik();
+  }
+
+  async function init() {
+    const { data } = await loadCatalog();
+    const f = data?.flash;
+    if (!f || !f.items?.length || Date.parse(f.ends_at) <= Date.now()) return;
+    document.getElementById('flash-nama')!.textContent = f.title;
+    box.classList.remove('hidden');
+    jalan(f);
+  }
+  init();
+</script>

@@ -73,6 +73,15 @@ test('checkout: use_credit tanpa email akun tidak memakai saldo', async () => {
   const p = calls.find((c) => c.name === 'topup_order_create')!.args.p;
   assert.equal(p.use_credit, false);
   assert.equal(p.credit_email, null);
+  assert.equal('expect_price' in p, false, 'tanpa harga dari pembeli, tidak ada pemeriksaan harga');
+});
+
+test('checkout: harga yang dilihat pembeli diteruskan ke database', async () => {
+  const { io, calls } = fakeIO({ rpc: { topup_order_create: () => ({ ok: false, error: 'Harga nominal ini baru saja berubah.', price_changed: true }) } });
+  const r = await checkout(io, { invoice: 'VT261213AAAAAAAA', lookupKey: 'k', userId: null, input: { ...INPUT, expect_price: 22000 } });
+  assert.deepEqual(r, { ok: false, error: 'Harga nominal ini baru saja berubah.' });
+  assert.equal(calls.find((c) => c.name === 'topup_order_create')!.args.p.expect_price, 22000);
+  assert.equal(calls.some((c) => c.kind === 'duitku'), false, 'tidak membuat tagihan');
 });
 
 test('checkout: biaya ditanggung toko tetap dicatat sebagai fee, tidak ditambahkan ke total', async () => {

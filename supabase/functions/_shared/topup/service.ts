@@ -133,7 +133,7 @@ export interface CheckoutArgs {
   invoice: string; lookupKey: string; userId: string | null;
   /** Email akun Google terverifikasi pemakai saldo (dari JWT di server, bukan dari browser). */
   creditEmail?: string | null;
-  input: { product_id: number; target: string; zone: string | null; email: string | null; wa: string | null; method: string; voucher: string | null; nickname: string | null; use_credit?: boolean };
+  input: { product_id: number; target: string; zone: string | null; email: string | null; wa: string | null; method: string; voucher: string | null; nickname: string | null; use_credit?: boolean; expect_price?: number | null };
 }
 
 export type CheckoutResult = { ok: true; invoice: string; key: string; total: number; payUrl: string | null } | { ok: false; error: string };
@@ -160,6 +160,7 @@ export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult>
       target: a.input.target, zone: a.input.zone, nickname: a.input.nickname, email: a.input.email,
       wa: a.input.wa, method: a.input.method || null, voucher: a.input.voucher,
       use_credit: Boolean(a.input.use_credit && a.creditEmail), credit_email: a.creditEmail ?? null,
+      ...(a.input.expect_price ? { expect_price: a.input.expect_price } : {}),
     },
   });
   if (!created?.ok) return { ok: false, error: created?.error ?? 'Pesanan tidak bisa dibuat.' };
