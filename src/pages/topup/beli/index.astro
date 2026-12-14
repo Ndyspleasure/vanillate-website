@@ -167,6 +167,23 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     renderProduk();
     ringkas();
     $('isi').classList.remove('hidden');
+    isiUlang();
+  }
+
+  // "Beli lagi" dari halaman Transaksi: ID akun dan nominal dibawa lewat
+  // sessionStorage (bukan URL, supaya ID akun tidak masuk riwayat browser).
+  function isiUlang() {
+    let d: { g?: string; p?: number; t?: string; z?: string } | null = null;
+    try {
+      d = JSON.parse(sessionStorage.getItem('vanillate-beli-lagi') ?? 'null');
+      sessionStorage.removeItem('vanillate-beli-lagi');
+    } catch { d = null; }
+    if (!d || d.g !== slug) return;
+    const isi = (id: string, v?: string) => { const el = document.getElementById(id) as HTMLInputElement | null; if (el && v) el.value = String(v).slice(0, el.maxLength > 0 ? el.maxLength : 64); };
+    isi('f-target', d.t);
+    isi('f-zone', d.z);
+    const b = $('produk').querySelector(`button[data-id="${Number(d.p)}"]`) as HTMLButtonElement | null;
+    if (b && !b.disabled) b.click();
   }
 
   $('fields').addEventListener('input', () => { nickOk = null; $('nick').textContent = ''; });

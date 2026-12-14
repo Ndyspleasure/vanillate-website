@@ -614,9 +614,14 @@ as $$
   select coalesce(jsonb_agg(jsonb_build_object(
            'invoice', o.invoice, 'key', o.lookup_key, 'status', o.status, 'game_name', o.game_name,
            'product_name', o.product_name, 'target', o.target, 'zone', o.zone, 'total', o.total,
-           'created_at', o.created_at) order by o.created_at desc), '[]'::jsonb)
+           'created_at', o.created_at,
+           -- Untuk tombol "Beli lagi" di halaman Transaksi: slug game dan
+           -- gambarnya. buy_again hanya benar bila game masih aktif di toko.
+           'game_slug', o.game_slug, 'game_image', g.image, 'product_id', o.product_id,
+           'buy_again', coalesce(g.active, false)) order by o.created_at desc), '[]'::jsonb)
   from (select * from public.topup_orders where user_id = auth.uid() and auth.uid() is not null
-        order by created_at desc limit 100) o;
+        order by created_at desc limit 100) o
+  left join public.topup_games g on g.slug = o.game_slug;
 $$;
 
 -- ─── Laporan admin (agregat) ────────────────────────────────────────────────

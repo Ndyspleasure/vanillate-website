@@ -155,6 +155,9 @@ begin
   r := public.topup_my_orders();
   if jsonb_array_length(r) <> 1 or r->0->>'invoice' <> 'VT261213BBBBBBBB' then raise exception 'GAGAL: riwayat pembeli salah: %', r; end if;
   if (r->0) ? 'cost' then raise exception 'GAGAL: riwayat membocorkan modal'; end if;
+  if r->0->>'game_slug' <> 'mobile-legends' or (r->0->>'buy_again')::boolean is not true then
+    raise exception 'GAGAL: riwayat tanpa data Beli lagi: %', r->0;
+  end if;
   begin
     perform public.topup_report(current_date - 1, current_date);
     raise exception 'GAGAL: non-admin membaca laporan';
