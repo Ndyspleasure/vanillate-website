@@ -131,7 +131,9 @@ export async function duitkuStatus(io: IO, invoice: string): Promise<{ paid: boo
 
 export interface CheckoutArgs {
   invoice: string; lookupKey: string; userId: string | null;
-  input: { product_id: number; target: string; zone: string | null; email: string | null; wa: string | null; method: string; voucher: string | null; nickname: string | null };
+  /** Email akun Google terverifikasi pemakai saldo (dari JWT di server, bukan dari browser). */
+  creditEmail?: string | null;
+  input: { product_id: number; target: string; zone: string | null; email: string | null; wa: string | null; method: string; voucher: string | null; nickname: string | null; use_credit?: boolean };
 }
 
 export type CheckoutResult = { ok: true; invoice: string; key: string; total: number; payUrl: string | null } | { ok: false; error: string };
@@ -156,10 +158,18 @@ export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult>
     p: {
       invoice: a.invoice, lookup_key: a.lookupKey, user_id: a.userId, product_id: a.input.product_id,
       target: a.input.target, zone: a.input.zone, nickname: a.input.nickname, email: a.input.email,
-      wa: a.input.wa, method: a.input.method, voucher: a.input.voucher,
+      wa: a.input.wa, method: a.input.method || null, voucher: a.input.voucher,
+      use_credit: Boolean(a.input.use_credit && a.creditEmail), credit_email: a.creditEmail ?? null,
     },
   });
   if (!created?.ok) return { ok: false, error: created?.error ?? 'Pesanan tidak bisa dibuat.' };
+
+  // Saldo menutup seluruh harga: pesanan langsung lunas, tanpa tagihan pembayaran.
+  if (created.paid) {
+    await io.discord({ content: `💜 Top up **${a.invoice}** dibayar penuh dengan saldo Rp${rupiah(created.credit_used)} (${created.game_name} ${created.product_name}). Mengirim ke Sancay.` });
+    await dispatch(io, a.invoice);
+    return { ok: true, invoice: a.invoice, key: a.lookupKey, total: 0, payUrl: null };
+  }
 
   const fail = async (why: string, note: string) => {
     await io.rpc('topup_order_cancel', { p_invoice: a.invoice, p_status: 'failed', p_public: why, p_note: note });
@@ -218,14 +228,14 @@ export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult>
 // ─── Kirim ke Sancay & perbarui status ───────────────────────────────────────
 
 const PUBLIC_FAIL: Record<string, string> = {
-  INVALID_TARGET: 'ID akun tidak ditemukan oleh distributor. Admin akan menghubungi kamu untuk pengembalian dana.',
-  TARGET_REQUIRED: 'Data akun belum lengkap. Admin akan menghubungi kamu untuk pengembalian dana.',
-  ZONE_REQUIRED: 'Server atau zone belum diisi. Admin akan menghubungi kamu untuk pengembalian dana.',
-  PRODUCT_OUT_OF_STOCK: 'Stok produk habis di distributor. Admin akan menghubungi kamu untuk pengembalian dana.',
-  PRODUCT_NOT_ORDERABLE: 'Produk sedang tidak bisa dipesan. Admin akan menghubungi kamu untuk pengembalian dana.',
-  PRICE_LIMIT_EXCEEDED: 'Harga dari distributor berubah saat diproses. Admin akan menghubungi kamu.',
+  INVALID_TARGET: 'ID akun tidak ditemukan oleh distributor. Pilih cara pengembalian dana di halaman pesanan.',
+  TARGET_REQUIRED: 'Data akun belum lengkap. Pilih cara pengembalian dana di halaman pesanan.',
+  ZONE_REQUIRED: 'Server atau zone belum diisi. Pilih cara pengembalian dana di halaman pesanan.',
+  PRODUCT_OUT_OF_STOCK: 'Stok produk habis di distributor. Pilih cara pengembalian dana di halaman pesanan.',
+  PRODUCT_NOT_ORDERABLE: 'Produk sedang tidak bisa dipesan. Pilih cara pengembalian dana di halaman pesanan.',
+  PRICE_LIMIT_EXCEEDED: 'Harga dari distributor berubah saat diproses. Pilih cara pengembalian dana di halaman pesanan.',
 };
-const DEFAULT_FAIL = 'Pesanan gagal diproses distributor. Admin akan menghubungi kamu untuk pengembalian dana.';
+const DEFAULT_FAIL = 'Pesanan gagal diproses distributor. Pilih cara pengembalian dana di halaman pesanan.';
 
 async function apply(io: IO, invoice: string, status: string, d: any, note: string | null) {
   const code = d?.error_code ?? null;
@@ -327,17 +337,23 @@ export async function syncGame(io: IO, slug: string): Promise<{ ok: boolean; pro
 export async function notify(io: IO, o: any): Promise<void> {
   if (!o?.invoice || !(await io.rpc('topup_order_claim_notify', { p_invoice: o.invoice }))) return;
   const ok = o.status === 'success';
+  // Dibayar penuh dengan saldo lalu gagal: saldo sudah kembali otomatis.
+  const backToCredit = o.status === 'refunded' && o.refund_choice === 'credit';
   const link = `${io.env.siteUrl}/topup/invoice/?id=${o.invoice}&k=${o.lookup_key ?? ''}`;
   await io.discord({
     content: ok
       ? `✅ Top up **${o.invoice}** berhasil: ${o.game_name} ${o.product_name}, Rp${rupiah(o.total)}.`
-      : `❌ Top up **${o.invoice}** GAGAL setelah dibayar (Rp${rupiah(o.total)}). Perlu pengembalian dana. Kode: ${o.error_code ?? 'tidak ada'}.`,
+      : backToCredit
+        ? `↩️ Top up **${o.invoice}** gagal, saldo Rp${rupiah(o.credit_used)} sudah dikembalikan otomatis. Kode: ${o.error_code ?? 'tidak ada'}.`
+        : `❌ Top up **${o.invoice}** GAGAL setelah dibayar (Rp${rupiah(o.total)}). Menunggu pembeli memilih saldo atau transfer. Kode: ${o.error_code ?? 'tidak ada'}.`,
   });
   if (o.contact_email) {
     const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
     const html = ok
       ? `<p>Top up kamu berhasil.</p><p><b>${esc(o.game_name)}</b> ${esc(o.product_name)}<br>ID: ${esc(o.target)}${o.zone ? ` (${esc(o.zone)})` : ''}<br>Invoice: ${esc(o.invoice)}${o.sn ? `<br>SN: ${esc(o.sn)}` : ''}</p><p>Lihat pesanan: <a href="${esc(link)}">${esc(link)}</a></p><p>Terima kasih sudah top up di Vanillate.</p>`
-      : `<p>Maaf, top up dengan invoice ${esc(o.invoice)} gagal diproses.</p><p>${esc(o.public_message ?? DEFAULT_FAIL)}</p><p>Lihat pesanan: <a href="${esc(link)}">${esc(link)}</a></p>`;
+      : backToCredit
+        ? `<p>Maaf, top up dengan invoice ${esc(o.invoice)} gagal diproses.</p><p>Saldo Rp${rupiah(o.credit_used)} yang kamu pakai sudah dikembalikan dan bisa dipakai lagi.</p><p>Lihat pesanan: <a href="${esc(link)}">${esc(link)}</a></p>`
+        : `<p>Maaf, top up dengan invoice ${esc(o.invoice)} gagal diproses.</p><p>${esc(o.public_message ?? DEFAULT_FAIL)}</p><p>Buka halaman pesanan untuk memilih pengembalian dana: <b>jadikan saldo</b> (langsung bisa dipakai belanja lagi) atau <b>transfer</b> ke rekening atau e-wallet.</p><p><a href="${esc(link)}">${esc(link)}</a></p>`;
     await io.email(o.contact_email, ok ? `Top up berhasil (${o.invoice})` : `Top up gagal (${o.invoice})`, html);
   }
 }

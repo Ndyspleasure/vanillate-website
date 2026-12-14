@@ -48,10 +48,10 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
         <section class={CARD}>
           <h2 class="flex items-center gap-3 font-semibold"><span class={STEP}>4</span> Kontak untuk bukti pesanan</h2>
           <div class="mt-4 grid gap-4 sm:grid-cols-2">
-            <div><label class="block text-sm font-medium mb-1.5" for="email">Email</label><input id="email" type="email" maxlength="120" class={INPUT} placeholder="nama@email.com" /></div>
-            <div><label class="block text-sm font-medium mb-1.5" for="wa">WhatsApp</label><input id="wa" inputmode="tel" maxlength="20" class={INPUT} placeholder="081234567890" /></div>
+            <div><label class="block text-sm font-medium mb-1.5" for="email">Email</label><input id="email" type="email" required maxlength="120" autocomplete="email" class={INPUT} placeholder="nama@email.com" /></div>
+            <div><label class="block text-sm font-medium mb-1.5" for="wa">WhatsApp (opsional)</label><input id="wa" inputmode="tel" maxlength="20" class={INPUT} placeholder="081234567890" /></div>
           </div>
-          <p class="mt-2 text-xs text-ink-500 dark:text-cream-300/60">Isi salah satu. Email dipakai untuk mengirim bukti dan untuk cek pesanan.</p>
+          <p id="email-info" class="mt-2 text-xs text-ink-500 dark:text-cream-300/60">Email wajib. Dipakai untuk bukti pesanan, cek pesanan, dan menyimpan saldo bila dana dikembalikan.</p>
         </section>
       </div>
 
@@ -63,6 +63,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
             <div class="flex justify-between gap-3"><dt class="text-ink-500 dark:text-cream-300/60">Harga</dt><dd id="r-harga">Rp0</dd></div>
             <div class="flex justify-between gap-3"><dt class="text-ink-500 dark:text-cream-300/60">Potongan voucher</dt><dd id="r-diskon">Rp0</dd></div>
             <div class="flex justify-between gap-3"><dt class="text-ink-500 dark:text-cream-300/60">Biaya pembayaran</dt><dd id="r-fee">Rp0</dd></div>
+            <div id="r-saldo-row" class="hidden flex justify-between gap-3"><dt class="text-ink-500 dark:text-cream-300/60">Dibayar dengan saldo</dt><dd id="r-saldo">Rp0</dd></div>
             <div class="flex justify-between gap-3 border-t border-ink-900/10 dark:border-cream-100/10 pt-2 font-semibold"><dt>Total</dt><dd id="r-total">Rp0</dd></div>
           </dl>
           <div class="mt-4 flex gap-2">
@@ -70,6 +71,10 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
             <button type="button" id="b-voucher" class="rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-3 text-sm">Pakai</button>
           </div>
           <p id="v-msg" class="mt-2 text-xs" role="status" aria-live="polite"></p>
+          <label id="saldo-wrap" class="hidden mt-4 flex items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-sm cursor-pointer">
+            <input id="pakai-saldo" type="checkbox" class="mt-0.5 h-4 w-4 accent-amber-500" />
+            <span>Pakai saldo <b id="saldo-nilai">Rp0</b><span class="block text-xs text-ink-500 dark:text-cream-300/70">Bila saldo kurang, sisanya dibayar dengan metode pilihanmu.</span></span>
+          </label>
           <button type="button" id="b-bayar" class="mt-5 w-full rounded-xl bg-amber-500 px-4 py-3 font-semibold text-ink-900 hover:bg-amber-400 disabled:opacity-50">Bayar sekarang</button>
           <p id="msg" class="mt-3 text-sm text-rose-600" role="alert"></p>
           <p class="mt-3 text-xs text-ink-500 dark:text-cream-300/60">Dengan membayar kamu setuju ID akun yang diisi sudah benar. Top up ke ID yang salah tidak bisa dibatalkan.</p>
@@ -81,7 +86,8 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
 
 <script>
   import { esc } from '@/lib/admin-ui';
-  import { checkout, loadGame, methods, nickname, rupiah, voucher, type GameDetail, type PayMethod, type Product } from '@/lib/topup/client';
+  import { checkout, loadGame, methods, myCredit, nickname, rupiah, voucher, type CreditInfo, type GameDetail, type PayMethod, type Product } from '@/lib/topup/client';
+  import { getChatSupabase } from '@/lib/customer-auth';
 
   const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-4 py-2.5 text-sm outline-none focus:border-amber-500 transition-colors';
   const PILIH = 'border-amber-500 ring-2 ring-amber-500/40';
@@ -95,31 +101,47 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
   let diskon = 0;
   let kodeVoucher = '';
   let nickOk: string | null = null;
+  let saldo: CreditInfo | null = null;
+
+  // Saldo yang dipakai untuk pesanan ini (0 bila tidak dicentang).
+  const kredit = () => {
+    if (!saldo || !produk || !($('pakai-saldo') as HTMLInputElement).checked) return 0;
+    return Math.max(0, Math.min(saldo.balance, produk.price - diskon));
+  };
+  const lunasSaldo = () => Boolean(produk) && kredit() > 0 && kredit() >= produk!.price - diskon;
 
   const val = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value.trim() ?? '';
 
   function ringkas() {
     const harga = produk?.price ?? 0;
-    const fee = metode && game?.fee_by_buyer ? metode.fee : 0;
+    const k = kredit();
+    const fee = metode && game?.fee_by_buyer && !lunasSaldo() ? metode.fee : 0;
     $('r-produk').textContent = produk ? (produk.denom_label ?? produk.name) : 'Belum dipilih';
     $('r-harga').textContent = rupiah(harga);
     $('r-diskon').textContent = diskon ? `−${rupiah(diskon)}` : 'Rp0';
     $('r-fee').textContent = rupiah(fee);
-    $('r-total').textContent = rupiah(Math.max(0, harga - diskon) + fee);
+    $('r-saldo-row').classList.toggle('hidden', k === 0);
+    $('r-saldo').textContent = `−${rupiah(k)}`;
+    $('r-total').textContent = rupiah(Math.max(0, harga - diskon - k) + fee);
   }
 
   async function muatMetode() {
     const box = $('metode');
     metode = null;
     if (!produk) return;
+    if (lunasSaldo()) {
+      box.innerHTML = '<p class="text-sm">Dibayar penuh dengan saldo. Tidak perlu memilih metode pembayaran.</p>';
+      ringkas();
+      return;
+    }
     box.innerHTML = '<p class="text-sm text-ink-500 dark:text-cream-300/60">Memuat metode pembayaran…</p>';
-    const { data, error } = await methods(Math.max(1000, produk.price - diskon));
+    const { data, error } = await methods(Math.max(1000, produk.price - diskon - kredit()));
     if (error || !data) {
       box.innerHTML = `<p class="text-sm text-rose-600">${esc(error ?? 'Metode pembayaran gagal dimuat.')}</p>`;
       return;
     }
     daftarMetode = data.methods;
-    const subtotal = Math.max(0, produk.price - diskon);
+    const subtotal = Math.max(0, produk.price - diskon - kredit());
     box.innerHTML = daftarMetode.map((m) => {
       const total = subtotal + (game?.fee_by_buyer ? m.fee : 0);
       const kurang = Boolean(m.min && total < m.min);
@@ -168,7 +190,35 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     ringkas();
     $('isi').classList.remove('hidden');
     isiUlang();
+    void muatAkun();
   }
+
+  // Pembeli yang login: email akun diisikan, saldo ditawarkan bila ada.
+  async function muatAkun() {
+    const sb = getChatSupabase();
+    if (!sb) return;
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) return;
+    const email = $('email') as HTMLInputElement;
+    if (!email.value && session.user.email) email.value = session.user.email;
+    saldo = await myCredit();
+    if (!saldo || saldo.balance <= 0) return;
+    $('saldo-nilai').textContent = rupiah(saldo.balance);
+    $('saldo-wrap').classList.remove('hidden');
+    $('saldo-wrap').classList.add('flex');
+  }
+
+  $('pakai-saldo').addEventListener('change', () => {
+    const email = $('email') as HTMLInputElement;
+    const on = ($('pakai-saldo') as HTMLInputElement).checked;
+    // Saldo milik email akun: pesanan bersaldo selalu memakai email itu.
+    if (on && saldo?.email) { email.value = saldo.email; email.readOnly = true; }
+    else email.readOnly = false;
+    $('email-info').textContent = on
+      ? 'Pesanan yang memakai saldo memakai email akunmu.'
+      : 'Email wajib. Dipakai untuk bukti pesanan, cek pesanan, dan menyimpan saldo bila dana dikembalikan.';
+    void muatMetode();
+  });
 
   // "Beli lagi" dari halaman Transaksi: ID akun dan nominal dibawa lewat
   // sessionStorage (bukan URL, supaya ID akun tidak masuk riwayat browser).
@@ -233,13 +283,13 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     if (!val('f-target')) { msg.textContent = 'Isi ID akun.'; return; }
     if (game!.fields.some((f) => f.name === 'zone' && f.required) && !val('f-zone')) { msg.textContent = 'Isi server atau zone.'; return; }
     if (!produk) { msg.textContent = 'Pilih nominal.'; return; }
-    if (!metode) { msg.textContent = 'Pilih metode pembayaran.'; return; }
-    if (!val('email') && !val('wa')) { msg.textContent = 'Isi email atau WhatsApp.'; return; }
+    if (!metode && !lunasSaldo()) { msg.textContent = 'Pilih metode pembayaran.'; return; }
+    if (!val('email')) { msg.textContent = 'Isi email.'; return; }
     const btn = $('b-bayar') as HTMLButtonElement;
     btn.disabled = true; btn.textContent = 'Membuat tagihan…';
     const { data, error } = await checkout({
       product_id: produk.id, target: val('f-target'), zone: val('f-zone'), email: val('email'), wa: val('wa'),
-      method: metode.code, voucher: kodeVoucher, nickname: nickOk,
+      method: lunasSaldo() ? '' : metode!.code, voucher: kodeVoucher, nickname: nickOk, use_credit: kredit() > 0,
     });
     if (error || !data) {
       msg.textContent = error ?? 'Pesanan gagal dibuat.';

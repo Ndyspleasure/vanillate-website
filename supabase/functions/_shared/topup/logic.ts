@@ -225,6 +225,8 @@ export function newLookupKey(): string {
 export interface CheckoutInput {
   product_id: number; target: string; zone: string | null; email: string | null; wa: string | null;
   method: string; voucher: string | null; nickname: string | null;
+  /** Pakai saldo akun (butuh login Google). Metode boleh kosong bila saldo menutup semua. */
+  use_credit?: boolean;
 }
 
 export function normalizeWa(v: string): string | null {
@@ -240,20 +242,22 @@ export function parseCheckout(body: Record<string, unknown>): { ok: true; input:
   if (!target || target.length > 64 || !/^[\w.@+-]+$/.test(target)) return { ok: false, error: 'ID akun tidak valid.' };
   const zoneRaw = String(body.zone ?? '').trim();
   if (zoneRaw && (zoneRaw.length > 32 || !/^[\w.-]+$/.test(zoneRaw))) return { ok: false, error: 'Server atau zone tidak valid.' };
+  // Email wajib: bukti pesanan, cek pesanan, dan pemilik saldo bila dana dikembalikan.
   const emailRaw = String(body.email ?? '').trim().toLowerCase();
-  if (emailRaw && (emailRaw.length > 120 || !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(emailRaw))) return { ok: false, error: 'Alamat email tidak valid.' };
+  if (!emailRaw) return { ok: false, error: 'Isi email untuk bukti pesanan.' };
+  if (emailRaw.length > 120 || !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(emailRaw)) return { ok: false, error: 'Alamat email tidak valid.' };
   const waRaw = String(body.wa ?? '').trim();
   const wa = waRaw ? normalizeWa(waRaw) : null;
   if (waRaw && !wa) return { ok: false, error: 'Nomor WhatsApp tidak valid. Contoh: 081234567890.' };
-  if (!emailRaw && !wa) return { ok: false, error: 'Isi email atau nomor WhatsApp untuk bukti pesanan.' };
+  const useCredit = body.use_credit === true;
   const method = String(body.method ?? '').trim().toUpperCase();
-  if (!/^[A-Z0-9]{2,4}$/.test(method)) return { ok: false, error: 'Pilih metode pembayaran.' };
+  if (method ? !/^[A-Z0-9]{2,4}$/.test(method) : !useCredit) return { ok: false, error: 'Pilih metode pembayaran.' };
   const voucherRaw = String(body.voucher ?? '').trim().toUpperCase();
   if (voucherRaw && !/^[A-Z0-9]{3,24}$/.test(voucherRaw)) return { ok: false, error: 'Format kode voucher tidak valid.' };
   const nick = String(body.nickname ?? '').trim().slice(0, 64);
   return {
     ok: true,
-    input: { product_id: productId, target, zone: zoneRaw || null, email: emailRaw || null, wa, method, voucher: voucherRaw || null, nickname: nick || null },
+    input: { product_id: productId, target, zone: zoneRaw || null, email: emailRaw, wa, method, voucher: voucherRaw || null, nickname: nick || null, use_credit: useCredit },
   };
 }
 
@@ -298,8 +302,13 @@ export function publicOrder(o: Record<string, any>) {
     price: o.price,
     discount: o.discount,
     // Biaya yang ditanggung pembeli saja (fee toko tidak ditampilkan ke pembeli).
-    fee: Math.max(0, (Number(o.total) || 0) - ((Number(o.price) || Number(o.total) || 0) - (Number(o.discount) || 0))),
+    fee: Math.max(0, (Number(o.total) || 0) + (Number(o.credit_used) || 0) - ((Number(o.price) || Number(o.total) || 0) - (Number(o.discount) || 0))),
     total: o.total,
+    credit_used: Number(o.credit_used) || 0,
+    refund_choice: o.refund_choice ?? null,
+    // Pesanan gagal yang sudah dibayar dan belum dipilih cara pengembaliannya.
+    can_choose_refund: o.status === 'failed' && Boolean(o.paid_at) && !o.refund_choice && Number(o.total) > 0,
+    can_credit: Boolean(o.contact_email),
     pay_method: o.pay_method,
     pay_name: o.pay_name,
     pay_url: o.status === 'unpaid' ? o.pay_url : null,

@@ -209,6 +209,109 @@ end $$;
 reset role;
 reset request.jwt.claims;
 
+-- ─── Saldo pembeli (docs/TOPUP-SALDO.md) ───────────────────────────────────
+update public.topup_products set in_stock = true, active = true, gone = false, price_override = 23000 where id = 3312;
+do $$
+declare r jsonb; o public.topup_orders; bal integer;
+begin
+  -- 1. Pesanan gagal setelah dibayar → pembeli memilih saldo.
+  r := public.topup_order_create('{"invoice":"VT261214SALDO001","lookup_key":"s1","product_id":3312,"target":"7","zone":"1","method":"SP","email":"Saldo@Contoh.id"}');
+  if not (r->>'ok')::boolean then raise exception 'GAGAL: pesanan saldo 1: %', r; end if;
+  perform public.topup_order_mark_paid('VT261214SALDO001', 23000, 'R1');
+  perform public.topup_order_apply('VT261214SALDO001', 'failed', null, null, 'X', null, 'gagal', null);
+  r := public.topup_order_refund_credit('VT261214SALDO001');
+  if not (r->>'ok')::boolean or (r->>'amount')::integer <> 23000 then raise exception 'GAGAL: refund ke saldo: %', r; end if;
+  if public.topup_credit_balance('saldo@contoh.id') <> 23000 then raise exception 'GAGAL: saldo setelah refund'; end if;
+  if (public.topup_order_refund_credit('VT261214SALDO001')->>'ok')::boolean then raise exception 'GAGAL: refund ke saldo dua kali'; end if;
+  if (select status from public.topup_orders where invoice = 'VT261214SALDO001') <> 'refunded' then raise exception 'GAGAL: status refund saldo'; end if;
+  begin
+    update public.topup_credit_ledger set amount = 999999 where invoice = 'VT261214SALDO001';
+    raise exception 'GAGAL: buku saldo bisa diubah';
+  exception when raise_exception then
+    if sqlerrm like 'GAGAL%' then raise; end if;
+  end;
+
+  -- Tanpa metode pembayaran dan saldo tidak dipakai: ditolak.
+  r := public.topup_order_create('{"invoice":"VT261214SALDO009","lookup_key":"s9","product_id":3312,"target":"7","zone":"1","email":"saldo@contoh.id"}');
+  if (r->>'ok')::boolean then raise exception 'GAGAL: pesanan tanpa metode diterima'; end if;
+
+  -- 2. Dibayar penuh dengan saldo: langsung lunas tanpa tagihan; gagal → saldo kembali otomatis.
+  r := public.topup_order_create('{"invoice":"VT261214SALDO002","lookup_key":"s2","product_id":3312,"target":"7","zone":"1","email":"lain@contoh.id","use_credit":true,"credit_email":"saldo@contoh.id"}');
+  if not (r->>'paid')::boolean or (r->>'credit_used')::integer <> 23000 or (r->>'subtotal')::integer <> 0 then raise exception 'GAGAL: bayar penuh saldo: %', r; end if;
+  select * into o from public.topup_orders where invoice = 'VT261214SALDO002';
+  if o.status <> 'paid' or o.contact_email <> 'saldo@contoh.id' or o.pay_method <> 'SALDO' then raise exception 'GAGAL: pesanan saldo penuh: %', to_jsonb(o); end if;
+  if public.topup_credit_balance('saldo@contoh.id') <> 0 then raise exception 'GAGAL: saldo tidak terpotong'; end if;
+  r := public.topup_order_create('{"invoice":"VT261214SALDO008","lookup_key":"s8","product_id":3312,"target":"7","zone":"1","use_credit":true,"credit_email":"saldo@contoh.id"}');
+  if (r->>'ok')::boolean then raise exception 'GAGAL: saldo kosong tanpa metode diterima'; end if;
+  r := public.topup_order_apply('VT261214SALDO002', 'failed', null, null, 'X', null, 'gagal', null);
+  if r->'order'->>'status' <> 'refunded' or not (r->>'became_final')::boolean then raise exception 'GAGAL: saldo penuh gagal tidak otomatis kembali: %', r; end if;
+  if public.topup_credit_balance('saldo@contoh.id') <> 23000 then raise exception 'GAGAL: saldo tidak kembali otomatis'; end if;
+  if not public.topup_order_claim_notify('VT261214SALDO002') then raise exception 'GAGAL: pesanan dikembalikan tidak diberi tahu'; end if;
+
+  -- 3. Sebagian saldo: kedaluwarsa → saldo kembali; dibayar terlambat → jadi saldo.
+  insert into public.topup_credit_ledger (email, amount, kind, invoice) values ('parsial@contoh.id', 10000, 'late', 'VT261214SALDO001');
+  r := public.topup_order_create('{"invoice":"VT261214SALDO003","lookup_key":"s3","product_id":3312,"target":"7","zone":"1","use_credit":true,"credit_email":"parsial@contoh.id"}');
+  if (r->>'ok')::boolean then raise exception 'GAGAL: saldo sebagian tanpa metode diterima'; end if;
+  if public.topup_credit_balance('parsial@contoh.id') <> 10000 then raise exception 'GAGAL: penolakan memotong saldo'; end if;
+  r := public.topup_order_create('{"invoice":"VT261214SALDO003","lookup_key":"s3","product_id":3312,"target":"7","zone":"1","method":"SP","use_credit":true,"credit_email":"parsial@contoh.id"}');
+  if (r->>'paid')::boolean or (r->>'subtotal')::integer <> 13000 or (r->>'credit_used')::integer <> 10000 then raise exception 'GAGAL: saldo sebagian: %', r; end if;
+  if public.topup_credit_balance('parsial@contoh.id') <> 0 then raise exception 'GAGAL: saldo sebagian tidak terpotong'; end if;
+  update public.topup_orders set pay_expires_at = now() - interval '1 hour' where invoice = 'VT261214SALDO003';
+  perform public.topup_expire_unpaid();
+  if public.topup_credit_balance('parsial@contoh.id') <> 10000 then raise exception 'GAGAL: saldo tidak kembali saat kedaluwarsa'; end if;
+  if public.topup_order_mark_paid('VT261214SALDO003', 13000, 'R3') is not null then raise exception 'GAGAL: bayar terlambat diproses'; end if;
+  if public.topup_credit_balance('parsial@contoh.id') <> 23000 then raise exception 'GAGAL: bayar terlambat tidak jadi saldo'; end if;
+  if (select status from public.topup_orders where invoice = 'VT261214SALDO003') <> 'refunded' then raise exception 'GAGAL: status bayar terlambat'; end if;
+
+  -- 4. Sebagian saldo, gagal, pembeli memilih transfer: bagian saldo kembali sekali.
+  insert into public.topup_credit_ledger (email, amount, kind, invoice) values ('tf@contoh.id', 5000, 'late', 'VT261214SALDO002');
+  r := public.topup_order_create('{"invoice":"VT261214SALDO004","lookup_key":"s4","product_id":3312,"target":"7","zone":"1","method":"SP","use_credit":true,"credit_email":"tf@contoh.id"}');
+  perform public.topup_order_mark_paid('VT261214SALDO004', 18000, 'R4');
+  perform public.topup_order_apply('VT261214SALDO004', 'failed', null, null, 'X', null, 'gagal', null);
+  if not (public.topup_order_choose_transfer('VT261214SALDO004')->>'ok')::boolean then raise exception 'GAGAL: pilih transfer'; end if;
+  if (public.topup_order_choose_transfer('VT261214SALDO004')->>'ok')::boolean then raise exception 'GAGAL: pilih transfer dua kali'; end if;
+  if (public.topup_order_refund_credit('VT261214SALDO004')->>'ok')::boolean then raise exception 'GAGAL: pembeli berganti ke saldo setelah transfer'; end if;
+  if public.topup_credit_balance('tf@contoh.id') <> 5000 then raise exception 'GAGAL: bagian saldo tidak kembali saat transfer'; end if;
+  if not public.topup_order_refund('VT261214SALDO004', 'transfer BCA', null) then raise exception 'GAGAL: admin tandai transfer'; end if;
+  if public.topup_credit_balance('tf@contoh.id') <> 5000 then raise exception 'GAGAL: bagian saldo kembali dua kali'; end if;
+  raise notice 'LULUS: saldo (refund, bayar penuh, sebagian, kedaluwarsa, terlambat, transfer)';
+end $$;
+
+-- Saldo milik akun Google terverifikasi; tabel buku saldo tertutup untuk pembeli.
+insert into auth.users (id, email, email_confirmed_at) values ('00000000-0000-0000-0000-00000000a5a1', 'SALDO@contoh.id', now()) on conflict do nothing;
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000a5a2', 'tf@contoh.id') on conflict do nothing;
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000a5a1"}';
+do $$
+declare r jsonb;
+begin
+  r := public.topup_my_account();
+  if (r->'credit'->>'balance')::integer <> 23000 or r->'credit'->>'email' <> 'saldo@contoh.id'
+     or jsonb_array_length(r->'credit'->'history') < 3 then raise exception 'GAGAL: saldo akun: %', r->'credit'; end if;
+  if exists (select 1 from public.topup_credit_ledger) then raise exception 'GAGAL: pembeli membaca buku saldo langsung'; end if;
+  begin
+    perform public.topup_order_refund_credit('VT261214SALDO004');
+    raise exception 'GAGAL: pembeli memanggil refund_credit langsung';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000a5a2"}';
+do $$
+begin
+  if public.topup_my_credit()->>'email' is not null then raise exception 'GAGAL: email belum terverifikasi dapat saldo'; end if;
+  raise notice 'LULUS: saldo akun & batas akses';
+end $$;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000a0ad"}';
+do $$
+declare r jsonb := public.topup_report(current_date - 1, current_date + 1);
+begin
+  -- 23000 (saldo@) + 23000 (parsial@) + 5000 (tf@)
+  if (r->'totals'->>'credit_outstanding')::integer <> 51000 then raise exception 'GAGAL: laporan saldo: %', r->'totals'; end if;
+  raise notice 'LULUS: laporan saldo';
+end $$;
+reset role;
+reset request.jwt.claims;
+
 set client_min_messages = warning;
 \i supabase/topup-rollback.sql
 \i supabase/topup.sql

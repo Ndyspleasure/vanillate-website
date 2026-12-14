@@ -60,6 +60,33 @@ export const checkout = (b: Record<string, unknown>) => call<{ invoice: string; 
 export const status = (invoice: string, key: string) => call<{ order: any }>({ action: 'status', invoice, key });
 export const find = (invoice: string, contact: string) => call<{ invoice: string; key: string }>({ action: 'find', invoice, contact });
 
+export const refundChoice = (invoice: string, key: string, choice: 'credit' | 'transfer') =>
+  call<{ order: any }>({ action: 'refund', invoice, key, choice });
+
+export interface CreditInfo { email: string | null; balance: number; history: { kind: string; amount: number; invoice: string; created_at: string }[] }
+
+/** Saldo pembeli yang login (milik email akun Google). Null bila belum login. */
+export async function myCredit(): Promise<CreditInfo | null> {
+  const sb = getChatSupabase();
+  if (!sb) return null;
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return null;
+  const { data, error } = await sb.rpc('topup_my_credit');
+  return error ? null : (data as CreditInfo);
+}
+
+/** Halaman Transaksi: riwayat dan saldo dalam satu panggilan. */
+export async function myAccount(): Promise<{ data?: { orders: any[]; credit: CreditInfo }; error?: string }> {
+  const sb = getChatSupabase();
+  if (!sb) return { error: 'Login belum dikonfigurasi.' };
+  const { data, error } = await sb.rpc('topup_my_account');
+  return error ? { error: 'Riwayat gagal dimuat.' } : { data: data as any };
+}
+
+export const CREDIT_KIND: Record<string, string> = {
+  refund: 'Pengembalian dana', spend: 'Dipakai belanja', return: 'Saldo dikembalikan', late: 'Pembayaran terlambat',
+};
+
 /** Riwayat pembeli yang login (RPC, hanya baris miliknya). */
 export async function myOrders(): Promise<{ data?: any[]; error?: string }> {
   const sb = getChatSupabase();

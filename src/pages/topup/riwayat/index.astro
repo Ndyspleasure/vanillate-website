@@ -53,6 +53,17 @@ const FILTERS = [
 
       <!-- Sudah login -->
       <div id="daftar" class="hidden mt-4">
+        <section id="saldo-card" class="hidden mb-4 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-500 p-4 text-ink-950">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <p class="text-xs font-medium uppercase tracking-wider">Saldo Vanillate Store</p>
+              <p id="saldo-nilai" class="mt-1 font-display text-2xl font-semibold">Rp0</p>
+            </div>
+            <a href="/#katalog" class="rounded-xl bg-ink-950 px-4 py-2 text-sm font-semibold text-cream-50">Belanja</a>
+          </div>
+          <p class="mt-2 text-xs">Dari pengembalian dana pesanan gagal. Dipakai otomatis saat kamu mencentang Pakai saldo di halaman beli. Tidak bisa ditarik menjadi uang.</p>
+          <details class="mt-2 text-xs"><summary class="cursor-pointer font-semibold">Riwayat saldo</summary><ul id="saldo-riwayat" class="mt-2 space-y-1"></ul></details>
+        </section>
         <div id="filter" role="tablist" aria-label="Saring status" class="grid grid-cols-4 gap-1 sm:max-w-lg sm:gap-2">
           {FILTERS.map((f, i) => (
             <button type="button" role="tab" data-f={f.id} aria-selected={i === 0 ? 'true' : 'false'} class="flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border px-0.5 py-2 text-[11.5px] font-medium leading-tight tracking-tight transition-colors sm:flex-row sm:gap-1.5 sm:px-2 sm:text-sm sm:tracking-normal">
@@ -89,7 +100,7 @@ const FILTERS = [
 <script>
   import { esc } from '@/lib/admin-ui';
   import { getChatSupabase, signInWithGoogle } from '@/lib/customer-auth';
-  import { find, myOrders, rupiah, STATUS_LABEL, STATUS_STYLE } from '@/lib/topup/client';
+  import { CREDIT_KIND, find, myAccount, rupiah, STATUS_LABEL, STATUS_STYLE } from '@/lib/topup/client';
 
   const $ = (id: string) => document.getElementById(id)!;
   const GROUP: Record<string, string[]> = {
@@ -142,7 +153,7 @@ const FILTERS = [
           </div>
           <div class="text-right">
             <p class="text-xs text-ink-500 dark:text-cream-300/70">Total</p>
-            <p class="font-semibold text-amber-700 dark:text-amber-400">${rupiah(o.total)}</p>
+            <p class="font-semibold text-amber-700 dark:text-amber-400">${rupiah((Number(o.total) || 0) + (Number(o.credit_used) || 0))}</p>
           </div>
         </div>
         <div class="mt-3 flex justify-end gap-2">
@@ -208,9 +219,15 @@ const FILTERS = [
     akun.innerHTML = `${esc(session.user.email ?? '')} · <button type="button" id="b-keluar" class="underline">Keluar</button>`;
     $('b-keluar').addEventListener('click', async () => { await sb.auth.signOut(); location.reload(); });
     $('daftar').classList.remove('hidden');
-    const { data, error } = await myOrders();
-    if (error) { $('riwayat').innerHTML = `<p class="text-sm text-rose-600">${esc(error)}</p>`; return; }
-    orders = data ?? [];
+    const { data, error } = await myAccount();
+    if (error || !data) { $('riwayat').innerHTML = `<p class="text-sm text-rose-600">${esc(error ?? 'Riwayat gagal dimuat.')}</p>`; return; }
+    orders = data.orders ?? [];
+    const c = data.credit;
+    if (c && (c.balance > 0 || c.history?.length)) {
+      $('saldo-nilai').textContent = rupiah(c.balance);
+      $('saldo-riwayat').innerHTML = c.history.map((h) => `<li class="flex justify-between gap-3"><span>${esc(CREDIT_KIND[h.kind] ?? h.kind)} · <span class="font-mono">${esc(h.invoice)}</span></span><b>${h.amount > 0 ? '+' : '−'}${rupiah(Math.abs(h.amount))}</b></li>`).join('');
+      $('saldo-card').classList.remove('hidden');
+    }
     hitung();
     render();
   }

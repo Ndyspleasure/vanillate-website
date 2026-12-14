@@ -6,8 +6,11 @@
 //    methods   { amount }                       → metode bayar Duitku + biaya
 //    nickname  { game, target, zone? }          → cek nama akun lewat relay VPS
 //    voucher   { code, product_id }             → pratinjau potongan
-//    checkout  { product_id, target, zone, email, wa, method, voucher, nickname }
+//    checkout  { product_id, target, zone, email, wa, method, voucher, nickname, use_credit }
 //                                               → { invoice, key, pay_url }
+//              use_credit butuh login Google: saldo milik email akun (docs/TOPUP-SALDO.md)
+//    refund    { invoice, key, choice: 'credit' | 'transfer' }
+//                                               → pilihan pengembalian dana pesanan gagal
 //    status    { invoice, key }                 → status publik (+ langkah lanjut malas)
 //    find      { invoice, contact }             → { key } bila email/WA cocok
 //  Tidak ada API key Sancay di sini; semua panggilan Sancay lewat relay VPS.
@@ -87,7 +90,11 @@ Deno.serve(async (req) => {
       const parsed = parseCheckout(body);
       if (!parsed.ok) return reply(400, { error: parsed.error });
       const user = await userFromRequest(req, env);
-      const r = await checkout(io, { invoice: newInvoice(), lookupKey: newLookupKey(), userId: user?.id ?? null, input: parsed.input });
+      if (parsed.input.use_credit && !user?.email) return reply(401, { error: 'Masuk dengan Google untuk memakai saldo.' });
+      const r = await checkout(io, {
+        invoice: newInvoice(), lookupKey: newLookupKey(), userId: user?.id ?? null,
+        creditEmail: parsed.input.use_credit ? user!.email : null, input: parsed.input,
+      });
       return reply(r.ok ? 200 : 400, r.ok ? { invoice: r.invoice, key: r.key, total: r.total, pay_url: r.payUrl } : { error: r.error });
     }
 
@@ -105,6 +112,25 @@ Deno.serve(async (req) => {
         o = (await loadOrder(invoice)) ?? o;
       }
       return reply(200, { order: publicOrder(o) });
+    }
+
+    if (action === 'refund') {
+      if (rateLimited(req, 'refund', 6)) return reply(429, { error: 'Terlalu sering. Tunggu sebentar.' });
+      const invoice = String(body.invoice ?? '');
+      const key = String(body.key ?? '');
+      const choice = String(body.choice ?? '');
+      if (!INVOICE_RE.test(invoice) || !key || (choice !== 'credit' && choice !== 'transfer')) return reply(400, { error: 'Permintaan tidak valid.' });
+      const o = await loadOrder(invoice);
+      if (!o || !safeEqual(o.lookup_key, key)) return reply(404, { error: 'Pesanan tidak ditemukan.' });
+      const r = choice === 'credit'
+        ? await io.rpc('topup_order_refund_credit', { p_invoice: invoice, p_actor: null, p_note: null })
+        : await io.rpc('topup_order_choose_transfer', { p_invoice: invoice });
+      if (!r?.ok) return reply(400, { error: r?.error ?? 'Pilihan tidak bisa disimpan.' });
+      await io.discord({ content: choice === 'credit'
+        ? `💜 Pembeli menjadikan **${invoice}** saldo Rp${Number(r.amount ?? 0).toLocaleString('id-ID')}.`
+        : `🏦 Pembeli memilih refund transfer untuk **${invoice}**. Tunggu data rekening lewat bantuan.` });
+      const after = await loadOrder(invoice);
+      return reply(200, { order: publicOrder(after ?? o) });
     }
 
     if (action === 'find') {

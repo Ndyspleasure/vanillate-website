@@ -57,25 +57,36 @@ const UL = 'mt-3 space-y-2 list-disc pl-5 text-ink-700 dark:text-cream-200/90 le
 
     <h2 id="refund" class={H2}>5. Pesanan gagal dan pengembalian dana</h2>
     <ul class={UL}>
-      <li>Bila pesanan berstatus <strong>Gagal</strong> setelah kamu membayar, dana kamu berhak dikembalikan penuh. Hubungi bantuan dengan menyertakan nomor invoice dan rekening atau e-wallet tujuan pengembalian.</li>
-      <li>Pengembalian dana diproses manual oleh tim kami setelah pesanan diperiksa. Setelah selesai, status pesanan berubah menjadi <strong>Dikembalikan</strong>.</li>
+      <li>Bila pesanan berstatus <strong>Gagal</strong> setelah kamu membayar, dana kamu berhak dikembalikan penuh. Di halaman pesanan kamu memilih salah satu cara: <strong>jadikan saldo</strong> atau <strong>transfer</strong>.</li>
+      <li><strong>Jadikan saldo</strong> berlaku seketika. Saldo tercatat pada email yang kamu isi di pesanan itu dan bisa dipakai untuk pembelian berikutnya.</li>
+      <li><strong>Transfer</strong> diproses manual oleh tim kami. Hubungi bantuan dengan nomor invoice dan rekening atau e-wallet tujuan. Setelah dana dikirim, status pesanan berubah menjadi <strong>Dikembalikan</strong>.</li>
+      <li>Pilihan yang sudah diambil tidak bisa diubah. Bila pesanan dibayar sebagian atau seluruhnya dengan saldo, bagian saldo itu selalu kembali menjadi saldo.</li>
       <li>Top up yang sudah <strong>Berhasil</strong> terkirim tidak bisa dibatalkan atau dikembalikan, termasuk bila ID akun yang diisi ternyata salah. Pastikan ID benar sebelum membayar.</li>
       <li>Pesanan yang belum dibayar tidak perlu dibatalkan. Cukup biarkan sampai kedaluwarsa.</li>
     </ul>
 
-    <h2 id="data" class={H2}>6. Data pembeli</h2>
+    <h2 id="saldo" class={H2}>6. Saldo Vanillate Store</h2>
+    <ul class={UL}>
+      <li>Saldo hanya berasal dari pengembalian dana pesanan yang gagal. Saldo tidak bisa diisi sendiri, ditarik menjadi uang, atau dipindahkan ke email lain.</li>
+      <li>Saldo tidak punya masa berlaku.</li>
+      <li>Saldo terikat pada email pesanan. Untuk memakainya, masuk dengan akun Google yang memakai email yang sama, lalu centang <strong>Pakai saldo</strong> saat membeli.</li>
+      <li>Bila saldo tidak cukup, sisanya dibayar dengan metode pembayaran biasa. Bila pesanan itu kedaluwarsa atau dibatalkan, saldo yang terpakai kembali utuh.</li>
+      <li>Riwayat saldo bisa dilihat di halaman <a href={url('/topup/riwayat')} class="text-amber-600 dark:text-amber-400 underline">Transaksi</a> setelah masuk.</li>
+    </ul>
+
+    <h2 id="data" class={H2}>7. Data pembeli</h2>
     <p class={P}>
       Untuk memproses pesanan kami menyimpan ID akun game, produk yang dibeli, email atau nomor WhatsApp, dan status pembayaran. Data ini dipakai hanya untuk menjalankan pesanan,
       mengirim invoice, dan membantu bila ada kendala. Data dibagikan sebatas yang diperlukan kepada penyedia layanan pembayaran dan distributor (pengiriman top up), serta tidak dijual kepada pihak lain.
       Bila kamu masuk dengan Google, pesananmu terhubung ke akun itu supaya muncul di riwayat pembelian. Kebijakan privasi umum ada di halaman <a href={url('/privacy')} class="text-amber-600 dark:text-amber-400 underline">Privacy Policy</a>.
     </p>
 
-    <h2 id="larangan" class={H2}>7. Larangan</h2>
+    <h2 id="larangan" class={H2}>8. Larangan</h2>
     <p class={P}>
       Dilarang memakai {site.name} untuk penipuan, pencucian uang, atau pembayaran dengan dana yang bukan milikmu. Pesanan yang terindikasi melanggar dapat kami tahan atau batalkan.
     </p>
 
-    <h2 id="kontak" class={H2}>8. Kontak</h2>
+    <h2 id="kontak" class={H2}>9. Kontak</h2>
     <ul class={UL}>
       <li>WhatsApp: <a href={buildDirectWhatsappUrl()} target="_blank" rel="noopener noreferrer" class="text-amber-600 dark:text-amber-400 underline">{formatWhatsappNumber()}</a></li>
       <li>Email: <a href={buildDirectMailtoUrl()} class="text-amber-600 dark:text-amber-400 underline">{supportEmail}</a></li>

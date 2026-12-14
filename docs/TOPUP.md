@@ -53,8 +53,10 @@ repo bot: `topup/relay/` dan `docs/topup-relay.md`.
    berisi tautan invoice.
 
 Status: `unpaid → paid → processing → success | failed`, plus `expired`
-(belum dibayar lewat batas waktu) dan `refunded` (owner menandai dana sudah
-dikembalikan, hanya dari `failed`). Status akhir tidak pernah ditimpa.
+(belum dibayar lewat batas waktu) dan `refunded` (dana dikembalikan, hanya
+dari `failed`: pembeli memilih saldo, atau owner menandai transfer selesai).
+Status akhir tidak pernah ditimpa. Saldo pembeli (store credit) dan pilihan
+pengembalian dana: `docs/TOPUP-SALDO.md`.
 
 Kegagalan sementara (saldo Sancay habis, Sancay tidak terjangkau) membuat
 pesanan tetap `paid` dan dicoba lagi (maks. 20 kali, jeda kunci 30 detik);

@@ -86,14 +86,20 @@ test('invoice & kunci: format tetap, cocok dengan pola ref_id relay', () => {
 });
 
 test('validasi checkout', () => {
-  const base = { product_id: 3312, target: '12345678', zone: '2201', wa: '0812-3456-7890', method: 'sp' };
+  const base = { product_id: 3312, target: '12345678', zone: '2201', email: 'Pembeli@Contoh.id', wa: '0812-3456-7890', method: 'sp' };
   const ok = parseCheckout(base);
   assert.ok(ok.ok);
   if (ok.ok) {
     assert.equal(ok.input.wa, '6281234567890');
     assert.equal(ok.input.method, 'SP');
+    assert.equal(ok.input.email, 'pembeli@contoh.id');
   }
   assert.equal(parseCheckout({ ...base, wa: '', email: '' }).ok, false, 'kontak wajib');
+  assert.equal(parseCheckout({ ...base, email: '', wa: '081234567890' }).ok, false, 'email wajib walau WA diisi');
+  assert.equal(parseCheckout({ ...base, method: '' }).ok, false, 'metode wajib tanpa saldo');
+  const pakaiSaldo = parseCheckout({ ...base, method: '', use_credit: true });
+  assert.ok(pakaiSaldo.ok && pakaiSaldo.input.use_credit, 'saldo boleh tanpa metode');
+  assert.equal(parseCheckout({ ...base, use_credit: 'true' }).ok && (parseCheckout({ ...base, use_credit: 'true' }) as any).input.use_credit, false, 'use_credit hanya boolean true');
   assert.equal(parseCheckout({ ...base, target: '<script>' }).ok, false);
   assert.equal(parseCheckout({ ...base, product_id: 'x' }).ok, false);
   assert.equal(parseCheckout({ ...base, voucher: 'a b' }).ok, false);
@@ -110,6 +116,13 @@ test('order publik tidak membocorkan modal, kunci, kontak, atau catatan internal
   // Fee yang ditampilkan ke pembeli = bagian yang benar-benar ia bayar.
   assert.equal(publicOrder({ status: 'paid', price: 23000, discount: 1000, fee: 200, total: 22200 }).fee, 200);
   assert.equal(publicOrder({ status: 'paid', price: 23000, discount: 0, fee: 200, total: 23000 }).fee, 0);
+  // Sebagian dibayar saldo: biaya tidak salah hitung.
+  assert.equal(publicOrder({ status: 'paid', price: 23000, discount: 0, total: 13200, credit_used: 10000 }).fee, 200);
+  const gagal = publicOrder({ status: 'failed', paid_at: '2026-12-14', total: 23000, contact_email: 'a@b.id', refund_choice: null });
+  assert.equal(gagal.can_choose_refund, true);
+  assert.equal(gagal.can_credit, true);
+  assert.equal(publicOrder({ status: 'failed', paid_at: null, total: 23000 }).can_choose_refund, false, 'belum dibayar');
+  assert.equal(publicOrder({ status: 'failed', paid_at: 'x', total: 23000, refund_choice: 'transfer' }).can_choose_refund, false, 'sudah memilih');
 });
 
 test('katalog Sancay → baris tabel', () => {

@@ -32,8 +32,8 @@ export const CORS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-/** Ambil user dari JWT pemanggil (null bila anon / tidak valid). */
-export async function userFromRequest(req: Request, env: TopupEnv): Promise<{ id: string } | null> {
+/** Ambil user dari JWT pemanggil (null bila anon / tidak valid), beserta email terverifikasinya. */
+export async function userFromRequest(req: Request, env: TopupEnv): Promise<{ id: string; email: string | null } | null> {
   const authz = req.headers.get('authorization') ?? '';
   const token = authz.replace(/^Bearer\s+/i, '');
   if (!token || token.split('.').length !== 3) return null;
@@ -46,7 +46,10 @@ export async function userFromRequest(req: Request, env: TopupEnv): Promise<{ id
   const res = await fetch(`${env.supabaseUrl}/auth/v1/user`, { headers: { apikey: env.serviceKey, Authorization: `Bearer ${token}` } });
   if (!res.ok) return null;
   const u = await res.json().catch(() => null);
-  return typeof u?.id === 'string' ? { id: u.id } : null;
+  if (typeof u?.id !== 'string') return null;
+  // Email hanya dipakai bila sudah terverifikasi (Google): pemilik saldo.
+  const email = typeof u.email === 'string' && u.email_confirmed_at ? u.email.trim().toLowerCase() : null;
+  return { id: u.id, email };
 }
 
 /** Batas sederhana per alamat IP per instance (pelengkap, bukan satu-satunya pagar). */
