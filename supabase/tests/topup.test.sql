@@ -155,7 +155,7 @@ begin
   r := public.topup_my_orders();
   if jsonb_array_length(r) <> 1 or r->0->>'invoice' <> 'VT261213BBBBBBBB' then raise exception 'GAGAL: riwayat pembeli salah: %', r; end if;
   if (r->0) ? 'cost' then raise exception 'GAGAL: riwayat membocorkan modal'; end if;
-  if r->0->>'game_slug' <> 'mobile-legends' or (r->0->>'buy_again')::boolean is not true then
+  if r->0->>'game_slug' <> 'mobile-legends' or (r->0->>'game_active')::boolean is not true then
     raise exception 'GAGAL: riwayat tanpa data Beli lagi: %', r->0;
   end if;
   begin
@@ -167,6 +167,26 @@ begin
   raise notice 'LULUS: riwayat pembeli & batas akses';
 end $$;
 reset role;
+-- Beli lagi hanya bila nominal yang sama masih dijual; bila habis, game tetap aktif.
+update public.topup_products set in_stock = true, active = true, gone = false where id = 3312;
+set role authenticated;
+do $$
+begin
+  if (public.topup_my_orders()->0->>'buy_again')::boolean is not true then raise exception 'GAGAL: Beli lagi mati padahal nominal dijual'; end if;
+end $$;
+reset role;
+update public.topup_products set in_stock = false where id = 3312;
+set role authenticated;
+do $$
+declare r jsonb := public.topup_my_orders();
+begin
+  if (r->0->>'buy_again')::boolean or not (r->0->>'game_active')::boolean then
+    raise exception 'GAGAL: nominal habis harus menjadi Cari produk serupa: %', r->0;
+  end if;
+  raise notice 'LULUS: Beli lagi dan Cari produk serupa';
+end $$;
+reset role;
+update public.topup_products set in_stock = true where id = 3312;
 reset request.jwt.claims;
 
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000a0ad', 'admin-topup@contoh.id') on conflict do nothing;
