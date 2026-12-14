@@ -1,11 +1,11 @@
 // Konfigurasi global situs. Ubah nilai di sini untuk update satu tempat.
 
 export const site = {
-  name: 'Vanillate Studio',
+  name: 'Vanillate Store',
   shortName: 'Vanillate',
-  tagline: 'Komunitas Indonesia untuk main, ngobrol, dan tumbuh bareng.',
+  tagline: 'Top up game cepat, aman, dan otomatis.',
   description:
-    'Vanillate Studio adalah komunitas Indonesia yang berkumpul di Discord untuk main game, ngobrol, dan membuat bot serta fitur seru bersama. Semua gratis, terbuka, dan dirawat oleh anggotanya.',
+    'Vanillate Store adalah tempat top up diamond, koin, dan voucher game di Indonesia. Bayar pakai QRIS, virtual account, atau e-wallet, pesanan diproses otomatis.',
   url: 'https://vanillate.id',
   locale: 'id-ID',
 
@@ -26,15 +26,13 @@ export const site = {
   },
 } as const;
 
-// Nav komunitas. URL lama (/products, /support) sengaja dipertahankan supaya
-// tautan dan peringkat pencarian tidak putus; hanya labelnya yang berubah.
-// Item level-produk (Changelog, Dashboard, Partnership) ada di footer.
+// Nav Vanillate Store (docs/BERANDA-TOKO.md). Halaman lama (bot, blog, panduan,
+// dashboard, kerja sama) tidak dihapus dan alamatnya tetap, hanya pindah ke
+// footer bagian "Lainnya" karena dipakai tautan dari bot dan mesin pencari.
 export const nav = [
-  { label: 'Beranda', href: '/' },
-  { label: 'Game & Bot', href: '/products' },
-  { label: 'Panduan', href: '/faq' },
-  { label: 'Blog', href: '/blog' },
-  { label: 'Tentang', href: '/about' },
+  { label: 'Top Up', href: '/' },
+  { label: 'Cek Pesanan', href: '/topup/riwayat' },
+  { label: 'Ketentuan', href: '/topup/ketentuan' },
   { label: 'Bantuan', href: '/support' },
 ];
 

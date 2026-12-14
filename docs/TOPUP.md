@@ -65,7 +65,8 @@ admin diberi tahu di Discord. Admin bisa menekan **Coba kirim lagi** atau
 
 | Halaman | Isi |
 |---|---|
-| `/topup` | Katalog game (RPC `topup_catalog`) |
+| `/` (beranda) | Katalog game (RPC `topup_catalog`, komponen `src/components/topup/StoreCatalog.astro`). `/topup` sejak 2026-12-14 hanya pengalihan ke beranda (`docs/BERANDA-TOKO.md`) |
+| `/topup/ketentuan` | Ketentuan dan Kebijakan Refund toko (terpisah dari `/terms` bot) |
 | `/topup/beli/?g=<slug>` | Form beli (RPC `topup_game`) |
 | `/topup/invoice/?id=<invoice>&k=<kunci>` | Status pesanan. Memeriksa ulang tiap 10 detik hanya saat belum final dan tab terlihat, maks. 30 menit |
 | `/topup/riwayat` | Cari pesanan (invoice + email/WA) atau riwayat akun Google (`topup_my_orders`) |

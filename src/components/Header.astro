@@ -39,12 +39,10 @@ const currentPath = base && rawPath.startsWith(base) ? (rawPath.slice(base.lengt
 
     <div class="flex items-center gap-1">
       <a
-        href={site.links.discordSupport}
-        target="_blank"
-        rel="noopener noreferrer"
+        href={url('/#katalog')}
         class="hidden md:inline-flex items-center gap-2 mr-1 rounded-full bg-amber-500 text-ink-950 px-4 py-2 text-sm font-medium hover:bg-amber-400 transition-colors"
       >
-        Gabung Discord
+        Top Up Sekarang
       </a>
       <ThemeToggle />
       <button
@@ -85,13 +83,10 @@ const currentPath = base && rawPath.startsWith(base) ? (rawPath.slice(base.lengt
         );
       })}
       <a
-        href={site.links.discordSupport}
-        target="_blank"
-        rel="noopener noreferrer"
+        href={url('/#katalog')}
         class="mt-2 inline-flex items-center justify-center gap-2 rounded-full bg-amber-500 text-ink-950 px-4 py-3 text-sm font-medium hover:bg-amber-400 transition-colors"
       >
-        Gabung Discord
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M17 7H8M17 7v9" /></svg>
+        Top Up Sekarang
       </a>
       <a
         href={url('/support#hubungi-support')}

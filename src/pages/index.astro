@@ -1,205 +1,131 @@
 ---
+// Beranda = Vanillate Store (keputusan pemilik 2026-12-14, docs/BERANDA-TOKO.md).
+// Isi komunitas lama dihapus. Teks dapat diubah dari /admin/halaman (tab
+// Beranda); field kosong kembali ke teks bawaan di src/data/pages.ts.
+// Biaya: halaman statis + satu RPC topup_catalog saat dibuka (StoreCatalog),
+// tanpa polling.
 import BaseLayout from '@layouts/BaseLayout.astro';
-import Button from '@components/Button.astro';
-import BotCard from '@components/BotCard.astro';
-import Vani from '@components/mascot/Vani.astro';
-import LiveGameCounter from '@components/LiveGameCounter.astro';
-import ServerShowcase from '@components/ServerShowcase.astro';
-import { getShowcase, sampleSeed } from '@/lib/showcase';
-import { pickSample } from '@/lib/showcase-model';
-import { bots, VANILLATE_PRODUCT } from '@data/bots';
-import { homeStats, site } from '@data/site';
+import StoreCatalog from '@components/topup/StoreCatalog.astro';
+import Icon from '@components/Icon.astro';
+import { VANILLATE_PRODUCT } from '@data/bots';
+import { site } from '@data/site';
 import { pageContent, type Pair } from '@data/pages';
 import { url } from '@utils/url';
 
-// Seluruh teks halaman ini dapat diubah dari /admin/halaman. Field yang
-// dikosongkan otomatis kembali ke teks bawaan (lihat src/data/pages.ts).
 const c = pageContent('home');
+const steps = c.steps as Pair[];
+const faqs = c.faqs as Pair[];
+const payMethods = c.payMethods as string[];
 
-// Beranda hanya menampilkan bot Vanillate.ID. Game dan bot lain tetap ada di
-// /products. Dipilih lewat slug, bukan flag `featured`, karena flag itu
-// terpasang di banyak produk.
-const featured = bots.find((b) => b.slug === VANILLATE_PRODUCT);
-const hasProducts = Boolean(featured);
-
-// Daftar server pemakai Vanillate.ID (marquee). Kosong = seksi tersembunyi.
-const showcase = await getShowcase();
-const showcaseSample = pickSample(showcase.servers, 36, sampleSeed());
-
-function formatNum(n: number): string {
-  return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-}
-
-// Ikon prinsip tetap di kode (aset visual), sedangkan judul & deskripsinya
-// datang dari CMS. Ikon dipasangkan berurutan; prinsip tambahan memakai ikon
-// terakhir sebagai cadangan supaya menambah item di CMS tidak pernah error.
-const principleIcons = [
-  '<path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8"/>',
-  '<path d="M2 12a10 10 0 1 0 20 0 10 10 0 0 0-20 0z"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/>',
-  '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
-];
-const principles = (c.principles as Pair[]).map((p, i) => ({
-  ...p,
-  icon: principleIcons[i] ?? principleIcons[principleIcons.length - 1],
-}));
+// FAQPage untuk hasil pencarian. Hanya teks yang memang tampil di halaman.
+const faqLd = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: faqs.map((f) => ({
+    '@type': 'Question',
+    name: f.title,
+    acceptedAnswer: { '@type': 'Answer', text: f.desc },
+  })),
+};
 ---
 
 <BaseLayout
-  title="Vanillate Studio: Komunitas Main dan Ngobrol Bareng di Indonesia"
+  title={`${site.name}: Top Up Game Cepat dan Otomatis`}
   rawTitle
-  description="Vanillate Studio adalah komunitas Indonesia di Discord untuk main game kata, ikut event, dan ngobrol bareng. Gabung gratis, lalu pasang game dan bot kami di servermu."
+  description={site.description}
 >
+  <script type="application/ld+json" set:html={JSON.stringify(faqLd)} slot="head" />
+
   <!-- HERO -->
-  <section class="relative overflow-hidden pt-20 pb-16 md:pt-28 md:pb-20">
-    <div class="aurora bg-amber-500/30 h-[500px] w-[500px] top-[-120px] left-[6%]" aria-hidden="true"></div>
-    <div class="aurora bg-teal-500/20 h-[400px] w-[400px] top-[60px] right-[4%]" style="animation-delay: -6s" aria-hidden="true"></div>
-
+  <section class="relative overflow-hidden pt-16 pb-8 md:pt-24 md:pb-10">
+    <div class="aurora bg-amber-500/25 h-[420px] w-[420px] top-[-140px] left-[5%]" aria-hidden="true"></div>
+    <div class="aurora bg-teal-500/15 h-[340px] w-[340px] top-[40px] right-[4%]" style="animation-delay: -6s" aria-hidden="true"></div>
     <div class="container-page relative">
-      <!-- Konten tetap prioritas utama; Vani hadir sebagai visual pendukung
-           di kolom kanan (desktop) dan di bawah CTA (mobile), tidak pernah
-           mengalahkan headline/CTA. -->
-      <div class="grid items-center gap-10 lg:grid-cols-[1.15fr_auto]">
-        <div class="min-w-0">
-          <p class="eyebrow mb-6 animate-fade-up">{c.heroEyebrow}</p>
-          <h1 class="font-display font-semibold tracking-tightest text-[clamp(2.4rem,6.4vw,5rem)] leading-[0.98] max-w-4xl animate-fade-up">
-            {c.heroTitle} <span class="italic text-amber-600 dark:text-amber-500">{c.heroTitleAccent}</span> {c.heroTitleEnd}
-          </h1>
-          <p class="mt-7 max-w-2xl text-lg md:text-xl text-ink-600 dark:text-cream-200/80 leading-relaxed animate-fade-up" style="animation-delay: 0.1s">
-            {c.heroLead}
-          </p>
-          <div class="mt-9 flex flex-wrap gap-3 animate-fade-up" style="animation-delay: 0.2s">
-            <Button href={site.links.discordSupport} variant="primary" size="lg" magnetic external>{c.heroCtaPrimary}</Button>
-            <Button href="/products" variant="secondary" size="lg" magnetic>{c.heroCtaSecondary}</Button>
-          </div>
-        </div>
-        <div class="justify-self-center lg:justify-self-end">
-          <Vani variant="hero" size="lg" priority animation="subtle" alt="Vani, maskot komunitas Vanillate" />
-        </div>
-      </div>
-
-      <!-- Rekam jejak: social proof + counter live (dipertahankan) -->
-      <div class="mt-14 animate-fade-up" style="animation-delay: 0.3s">
-        <p class="font-mono text-[11px] uppercase tracking-[0.2em] text-ink-500 dark:text-cream-300/50 mb-4">
-          {c.proofEyebrow}
-        </p>
-        <div class="grid max-w-4xl grid-cols-2 gap-px overflow-hidden rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-ink-900/10 dark:bg-cream-100/10 md:grid-cols-4">
-          {homeStats.map((s) => (
-            <div class="flex flex-col gap-1 bg-cream-50 dark:bg-ink-950 px-4 py-5 sm:px-5">
-              <span
-                class="font-display text-2xl md:text-[2rem] font-semibold tracking-tightest text-ink-900 dark:text-cream-50 tabular-nums"
-                data-count={s.num}
-                data-count-prefix={s.prefix}
-                data-count-suffix={s.suffix}
-              >
-                {s.prefix + formatNum(s.num) + s.suffix}
-              </span>
-              <span class="text-sm font-semibold text-ink-800 dark:text-cream-100">{s.label}</span>
-              <span class="text-xs text-ink-500 dark:text-cream-300/60 leading-snug">{s.hint}</span>
-            </div>
-          ))}
-        </div>
-        <LiveGameCounter />
-      </div>
-    </div>
-  </section>
-
-  <!-- GAME & BOT -->
-  <section class="container-page py-16 md:py-20 border-t border-ink-900/10 dark:border-cream-100/10">
-    <div class="mb-10 flex items-end justify-between gap-6 flex-wrap reveal">
-      <div>
-        <p class="eyebrow mb-3">{c.catalogEyebrow}</p>
-        <h2 class="font-display text-3xl md:text-5xl font-semibold tracking-tightest max-w-xl">
-          {c.catalogTitle}
-        </h2>
-        <p class="mt-4 max-w-xl text-ink-600 dark:text-cream-200/80 leading-relaxed">
-          {c.catalogDesc}
-        </p>
-      </div>
-      <a href={url('/products')} class="text-sm text-ink-700 dark:text-cream-200 hover:text-amber-600 dark:hover:text-amber-400 inline-flex items-center gap-1.5">
-        {c.catalogLinkLabel}
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
-      </a>
-    </div>
-
-    {hasProducts ? (
-      <div class="grid gap-6 reveal" style="--reveal-delay: 80ms">
-        {featured && <BotCard bot={featured} featured />}
-      </div>
-    ) : (
-      <div class="flex flex-col items-center gap-4 rounded-2xl border border-dashed border-ink-900/15 dark:border-cream-100/15 px-6 py-14 text-center">
-        <Vani expression="sleeping" size="md" animation="subtle" alt="" />
-        <p class="text-ink-500 dark:text-cream-300/60">
-          Belum ada game atau bot yang ditampilkan. Tambahkan lewat panel admin.
-        </p>
-      </div>
-    )}
-  </section>
-
-  <!-- TENTANG KITA -->
-  <section class="container-page py-16 md:py-20 border-t border-ink-900/10 dark:border-cream-100/10">
-    <div class="grid gap-12 md:grid-cols-[1fr_1.5fr] items-start">
-      <div class="reveal">
-        <p class="eyebrow mb-3">{c.aboutEyebrow}</p>
-        <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest max-w-md">
-          {c.aboutTitle}
-        </h2>
-        <p class="mt-4 text-ink-600 dark:text-cream-200/80 leading-relaxed">
-          {c.aboutDesc}
-        </p>
-        <a href={url('/about')} class="mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-amber-600 dark:text-amber-400">
-          {c.aboutLinkLabel}
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+      <p class="eyebrow mb-5 animate-fade-up">{c.heroEyebrow}</p>
+      <h1 class="font-display font-semibold tracking-tightest text-[clamp(2.2rem,5.6vw,4.25rem)] leading-[1.02] max-w-3xl animate-fade-up">
+        {c.heroTitle} <span class="italic text-amber-600 dark:text-amber-500">{c.heroTitleAccent}</span>
+      </h1>
+      <p class="mt-6 max-w-2xl text-lg text-ink-600 dark:text-cream-200/80 leading-relaxed animate-fade-up" style="animation-delay: 0.1s">
+        {c.heroLead}
+      </p>
+      <div class="mt-8 flex flex-wrap gap-3 animate-fade-up" style="animation-delay: 0.2s">
+        <a href="#katalog" class="inline-flex items-center gap-2 rounded-full bg-amber-500 text-ink-950 px-6 py-3 font-medium hover:bg-amber-400 transition-colors">
+          Top up sekarang
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg>
+        </a>
+        <a href={url('/topup/riwayat')} class="inline-flex items-center rounded-full border border-ink-900/15 dark:border-cream-100/15 px-6 py-3 font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 transition-colors">
+          Cek pesanan
         </a>
       </div>
-      <div class="grid gap-4 sm:grid-cols-3">
-        {principles.map((p, i) => (
-          <div class="reveal rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/40 dark:bg-ink-900/40 p-6 transition-colors hover:border-amber-500/40" style={`--reveal-delay: ${i * 110}ms`}>
-            <span class="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={p.icon} />
-            </span>
-            <h3 class="font-display text-lg font-semibold mb-2">{p.title}</h3>
-            <p class="text-sm text-ink-600 dark:text-cream-200/80 leading-relaxed">{p.desc}</p>
-          </div>
-        ))}
-      </div>
     </div>
   </section>
 
-  <ServerShowcase
-    variant="compact"
-    servers={showcaseSample}
-    total={showcase.servers.length}
-    eyebrow="Komunitas"
-    heading="Ribuan server menggunakan dan merasakan manfaat komunitas Vanillate"
-    intro="Mereka memakai Vanillate.ID untuk game dan fitur sosial di komunitasnya."
-  />
+  <!-- KATALOG -->
+  <section id="katalog" class="container-page scroll-mt-20 py-10">
+    <h2 class="font-display text-2xl md:text-3xl font-semibold tracking-tightest mb-6">{c.catalogTitle}</h2>
+    <StoreCatalog />
+  </section>
 
-  <!-- CTA -->
-  <section class="container-page pb-24">
-    <div class="rounded-3xl bg-ink-900 dark:bg-ink-900 p-10 md:p-16 relative overflow-hidden reveal">
-      <div class="aurora bg-amber-500/20 h-[300px] w-[300px] top-[-50px] right-[-50px]" aria-hidden="true"></div>
-      <div class="relative grid gap-8 md:grid-cols-[1fr_auto] md:items-center">
-        <div class="max-w-2xl">
-        <h2 class="font-display text-3xl md:text-5xl font-semibold tracking-tightest text-cream-50">
-          {c.ctaTitle}
-        </h2>
-        <p class="mt-4 text-cream-100/80 text-lg leading-relaxed">
-          {c.ctaText}
-        </p>
-        <div class="mt-8 flex flex-wrap gap-3">
-          <a href={site.links.discordSupport} target="_blank" rel="noopener noreferrer" data-magnetic="0.35" class="inline-flex items-center gap-2 rounded-full bg-amber-500 text-ink-950 px-6 py-3 font-medium hover:bg-amber-400 transition-colors">
-            {c.ctaPrimaryLabel}
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
-          </a>
-          <a href={url('/support')} data-magnetic="0.3" class="inline-flex items-center rounded-full border border-cream-100/20 text-cream-100 px-6 py-3 font-medium hover:bg-cream-100/5 transition-colors">
-            {c.ctaSecondaryLabel}
-          </a>
-        </div>
-        </div>
-        <div class="hidden md:flex justify-self-end">
-          <Vani expression="point-left" size="sm" animation="subtle" alt="" />
-        </div>
+  <!-- CARA BELI -->
+  <section id="cara-beli" class="container-page scroll-mt-20 py-14 border-t border-ink-900/10 dark:border-cream-100/10">
+    <h2 class="font-display text-2xl md:text-3xl font-semibold tracking-tightest mb-8">{c.stepsTitle}</h2>
+    <ol class="grid gap-4 md:grid-cols-3">
+      {steps.map((s, i) => (
+        <li class="rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/40 dark:bg-ink-900/40 p-6">
+          <span class="font-mono text-sm text-amber-600 dark:text-amber-400">0{i + 1}</span>
+          <h3 class="mt-3 font-display text-lg font-semibold">{s.title}</h3>
+          <p class="mt-2 text-sm text-ink-600 dark:text-cream-200/80 leading-relaxed">{s.desc}</p>
+        </li>
+      ))}
+    </ol>
+  </section>
+
+  <!-- METODE BAYAR -->
+  <section class="container-page py-14 border-t border-ink-900/10 dark:border-cream-100/10">
+    <div class="grid gap-6 md:grid-cols-[1fr_auto] md:items-center">
+      <div class="max-w-2xl">
+        <h2 class="font-display text-2xl md:text-3xl font-semibold tracking-tightest">{c.payTitle}</h2>
+        <p class="mt-3 text-ink-600 dark:text-cream-200/80 leading-relaxed">{c.payDesc}</p>
       </div>
+      <ul class="flex flex-wrap gap-2">
+        {payMethods.map((m) => (
+          <li class="rounded-full border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium">{m}</li>
+        ))}
+      </ul>
     </div>
+  </section>
+
+  <!-- BANNER BOT (kecil, keputusan pemilik) -->
+  <section class="container-page py-4">
+    <a href={url(`/products/${VANILLATE_PRODUCT}`)} class="group flex flex-wrap items-center gap-4 rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/40 dark:bg-ink-900/40 px-5 py-4 hover:border-amber-500/50 transition-colors">
+      <span class="inline-flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400"><Icon name="discord" class="h-5 w-5" /></span>
+      <div class="min-w-0 flex-1">
+        <p class="font-semibold">{c.botTitle}</p>
+        <p class="text-sm text-ink-600 dark:text-cream-200/80">{c.botText}</p>
+      </div>
+      <span class="inline-flex items-center gap-1.5 text-sm font-medium text-amber-600 dark:text-amber-400">
+        {c.botCtaLabel}
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+      </span>
+    </a>
+  </section>
+
+  <!-- FAQ -->
+  <section id="faq" class="container-page scroll-mt-20 py-14 pb-24">
+    <h2 class="font-display text-2xl md:text-3xl font-semibold tracking-tightest mb-6">{c.faqTitle}</h2>
+    <div class="divide-y divide-ink-900/10 dark:divide-cream-100/10 rounded-2xl border border-ink-900/10 dark:border-cream-100/10">
+      {faqs.map((f) => (
+        <details class="group px-5 py-4">
+          <summary class="cursor-pointer list-none font-medium flex items-center justify-between gap-4">
+            {f.title}
+            <span class="text-ink-400 transition-transform group-open:rotate-45" aria-hidden="true">+</span>
+          </summary>
+          <p class="mt-3 text-sm text-ink-600 dark:text-cream-200/80 leading-relaxed">{f.desc}</p>
+        </details>
+      ))}
+    </div>
+    <p class="mt-6 text-sm text-ink-600 dark:text-cream-200/80">
+      Masih bingung? <a href={url('/support')} class="text-amber-600 dark:text-amber-400 underline">Hubungi bantuan</a> atau baca <a href={url('/topup/ketentuan')} class="text-amber-600 dark:text-amber-400 underline">ketentuan top up</a>.
+    </p>
   </section>
 </BaseLayout>

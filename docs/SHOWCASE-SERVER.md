@@ -1,8 +1,10 @@
 # 🌐 Showcase Server: Daftar Server Pemakai Bot di Website
 
 Barisan kartu server Discord yang memakai Vanillate.ID, bergerak menyamping di
-**beranda** (satu baris ringkas) dan **`/products/vanillateID/`** (dua baris, ada
-tombol Gabung dan "Lihat semua server"). Keputusan pemilik 2026-11-05.
+**`/products/vanillateID/`** (dua baris, ada tombol Gabung dan "Lihat semua
+server"). Keputusan pemilik 2026-11-05. **Sejak 2026-12-14 tidak lagi tampil di
+beranda**, karena beranda menjadi Vanillate Store (`docs/BERANDA-TOKO.md`); teks
+di dashboard › Share Server ikut diubah menjadi "halaman produk".
 Sisi bot: repo `sambung-kata-bot`, `docs/showcase-server.md`.
 
 ## 1. Aturan
@@ -55,7 +57,7 @@ SQL: `supabase/showcase-servers.sql` (aditif, idempoten), rollback
   server kecil juga tampil. Pengacakan urutan tampilan, penggandaan baris gelung,
   dan animasi hanya di browser. Teks halaman tidak menyebut kata "acak" supaya
   terkesan komunitas, bukan undian.
-- Hanya sampel di HTML (36 di beranda, 90 di produk). Daftar lengkap dimuat saat
+- Hanya sampel di HTML (90 di produk; varian `compact` tidak dipakai lagi sejak beranda menjadi toko). Daftar lengkap dimuat saat
   diklik dan diurutkan acak tiap dibuka (tidak terbesar dulu), jadi server kecil ikut terlihat. Konsekuensinya tidak semua server selalu ada di HTML, dan itu disengaja.
 - Link undangan `rel="nofollow ugc noopener noreferrer"` (konten buatan pengguna).
 - Tanpa layout shift: kartu berukuran tetap, gambar punya `width`/`height` dan

@@ -39,6 +39,8 @@ export default defineConfig({
         !page.includes('/faq/sambung-kata') &&
         // Tag blog noindex (tumpang tindih dengan kategori); redirect slug lama.
         !page.includes('/blog/tag/') &&
+        // /topup dialihkan ke beranda; beli, invoice, dan riwayat diberi noindex.
+        !/^\/topup(\/(beli|invoice|riwayat))?$/.test(pathOf(page)) &&
         !blogInfo.exclude.has(pathOf(page)),
       serialize(item) {
         const lastmod = blogInfo.lastmod.get(pathOf(item.url));

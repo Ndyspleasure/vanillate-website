@@ -1,0 +1,84 @@
+---
+// Ketentuan dan Kebijakan Refund Vanillate Store (docs/BERANDA-TOKO.md §4).
+// Terpisah dari /terms karena /terms adalah ketentuan bot Discord yang
+// ditautkan dari Discord Developer Portal. Isi mengikuti cara kerja toko di
+// docs/TOPUP.md; perubahan alur pesanan wajib ikut memperbarui halaman ini.
+import BaseLayout from '@layouts/BaseLayout.astro';
+import { site } from '@data/site';
+import { buildDirectMailtoUrl, buildDirectWhatsappUrl, formatWhatsappNumber, supportEmail } from '@data/support';
+import { url } from '@utils/url';
+
+const lastUpdated = '14 Desember 2026';
+const H2 = 'font-display text-2xl font-semibold tracking-tightest mt-12 mb-4 scroll-mt-24';
+const P = 'text-ink-700 dark:text-cream-200/90 leading-relaxed';
+const UL = 'mt-3 space-y-2 list-disc pl-5 text-ink-700 dark:text-cream-200/90 leading-relaxed';
+---
+
+<BaseLayout
+  title="Ketentuan dan Kebijakan Refund"
+  description={`Ketentuan pembelian top up game di ${site.name}: proses pesanan, pembayaran, pesanan gagal, pengembalian dana, dan data pembeli.`}
+>
+  <section class="container-page max-w-3xl pt-16 md:pt-24 pb-24">
+    <p class="eyebrow mb-5">{site.name}</p>
+    <h1 class="font-display font-semibold tracking-tightest text-4xl md:text-5xl leading-tight">Ketentuan dan Kebijakan Refund</h1>
+    <p class="mt-4 font-mono text-xs text-ink-500 dark:text-cream-300/70">Terakhir diperbarui {lastUpdated}</p>
+    <p class={`mt-6 ${P}`}>
+      Halaman ini berlaku untuk setiap pembelian top up game di {site.name} (vanillate.id). Dengan membuat pesanan, kamu menyetujui ketentuan di bawah.
+      Ketentuan bot Discord Vanillate.ID ada di halaman terpisah, <a href={url('/terms')} class="text-amber-600 dark:text-amber-400 underline">Ketentuan Bot</a>.
+    </p>
+
+    <h2 id="layanan" class={H2}>1. Layanan</h2>
+    <p class={P}>
+      {site.name} menjual top up diamond, koin, dan voucher game. Pesanan dikirim lewat mitra distributor resmi kami ke akun game sesuai ID yang kamu isi.
+      Kami bukan pengembang atau penerbit game yang dijual, dan tidak berafiliasi dengan penerbit tersebut kecuali disebutkan.
+    </p>
+
+    <h2 id="pemesanan" class={H2}>2. Pemesanan</h2>
+    <ul class={UL}>
+      <li>Kamu wajib mengisi ID akun (dan server atau zona bila diminta) dengan benar. Untuk sebagian game, nama akun ditampilkan sebelum bayar supaya bisa kamu periksa.</li>
+      <li>Harga yang berlaku adalah harga yang tampil saat checkout. Harga dapat berubah sewaktu-waktu mengikuti harga distributor.</li>
+      <li>Email atau nomor WhatsApp dipakai untuk mengirim tautan invoice dan menghubungimu bila ada kendala.</li>
+    </ul>
+
+    <h2 id="pembayaran" class={H2}>3. Pembayaran</h2>
+    <ul class={UL}>
+      <li>Pembayaran diproses oleh Duitku (QRIS, virtual account, e-wallet, dan metode lain yang tampil saat checkout). Biaya metode bayar, bila ada, ditampilkan sebelum kamu membayar.</li>
+      <li>Setiap pesanan punya batas waktu bayar yang tertera di invoice. Pesanan yang belum dibayar sampai batas itu otomatis kedaluwarsa dan tidak diproses.</li>
+      <li>Kami tidak pernah meminta data kartu, PIN, atau kata sandi akun game.</li>
+    </ul>
+
+    <h2 id="proses" class={H2}>4. Proses pesanan</h2>
+    <p class={P}>
+      Pesanan diproses otomatis setelah pembayaran terkonfirmasi, umumnya dalam beberapa menit. Pada saat ramai atau saat distributor mengalami gangguan, proses bisa lebih lama.
+      Status terbaru selalu bisa dilihat di halaman invoice atau di <a href={url('/topup/riwayat')} class="text-amber-600 dark:text-amber-400 underline">Cek Pesanan</a>.
+    </p>
+
+    <h2 id="refund" class={H2}>5. Pesanan gagal dan pengembalian dana</h2>
+    <ul class={UL}>
+      <li>Bila pesanan berstatus <strong>Gagal</strong> setelah kamu membayar, dana kamu berhak dikembalikan penuh. Hubungi bantuan dengan menyertakan nomor invoice dan rekening atau e-wallet tujuan pengembalian.</li>
+      <li>Pengembalian dana diproses manual oleh tim kami setelah pesanan diperiksa. Setelah selesai, status pesanan berubah menjadi <strong>Dikembalikan</strong>.</li>
+      <li>Top up yang sudah <strong>Berhasil</strong> terkirim tidak bisa dibatalkan atau dikembalikan, termasuk bila ID akun yang diisi ternyata salah. Pastikan ID benar sebelum membayar.</li>
+      <li>Pesanan yang belum dibayar tidak perlu dibatalkan. Cukup biarkan sampai kedaluwarsa.</li>
+    </ul>
+
+    <h2 id="data" class={H2}>6. Data pembeli</h2>
+    <p class={P}>
+      Untuk memproses pesanan kami menyimpan ID akun game, produk yang dibeli, email atau nomor WhatsApp, dan status pembayaran. Data ini dipakai hanya untuk menjalankan pesanan,
+      mengirim invoice, dan membantu bila ada kendala. Data dibagikan sebatas yang diperlukan kepada Duitku (pembayaran) dan distributor (pengiriman top up), serta tidak dijual kepada pihak lain.
+      Bila kamu masuk dengan Google, pesananmu terhubung ke akun itu supaya muncul di riwayat pembelian. Kebijakan privasi umum ada di halaman <a href={url('/privacy')} class="text-amber-600 dark:text-amber-400 underline">Privacy Policy</a>.
+    </p>
+
+    <h2 id="larangan" class={H2}>7. Larangan</h2>
+    <p class={P}>
+      Dilarang memakai {site.name} untuk penipuan, pencucian uang, atau pembayaran dengan dana yang bukan milikmu. Pesanan yang terindikasi melanggar dapat kami tahan atau batalkan.
+    </p>
+
+    <h2 id="kontak" class={H2}>8. Kontak</h2>
+    <ul class={UL}>
+      <li>WhatsApp: <a href={buildDirectWhatsappUrl()} target="_blank" rel="noopener noreferrer" class="text-amber-600 dark:text-amber-400 underline">{formatWhatsappNumber()}</a></li>
+      <li>Email: <a href={buildDirectMailtoUrl()} class="text-amber-600 dark:text-amber-400 underline">{supportEmail}</a></li>
+      <li>Formulir bantuan: <a href={url('/support')} class="text-amber-600 dark:text-amber-400 underline">vanillate.id/support</a></li>
+    </ul>
+    <p class={`mt-6 ${P}`}>Ketentuan ini dapat diperbarui. Perubahan berlaku untuk pesanan yang dibuat setelah tanggal pembaruan di atas.</p>
+  </section>
+</BaseLayout>
