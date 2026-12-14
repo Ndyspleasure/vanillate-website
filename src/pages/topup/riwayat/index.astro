@@ -6,7 +6,7 @@
 import BaseLayout from '@layouts/BaseLayout.astro';
 import Vani from '@components/mascot/Vani.astro';
 import Icon from '@components/Icon.astro';
-const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-50 dark:bg-ink-950 px-4 py-3 text-sm outline-none focus:border-amber-500 transition-colors';
+const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-50 dark:bg-ink-950 px-4 py-3 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/30 transition-colors';
 // Empat saringan supaya muat satu baris di ponsel tanpa digeser. Status detail
 // (Gagal, Kedaluwarsa, Dikembalikan) tetap tampil di lencana tiap kartu.
 const FILTERS = [
@@ -18,8 +18,7 @@ const FILTERS = [
 ---
 
 <BaseLayout title="Transaksi" description="Lacak status pesanan top up atau lihat riwayat pembelianmu." noindex={true}>
-  <section class="relative overflow-hidden bg-ink-900 text-cream-50 rounded-b-[2rem]">
-    <div class="aurora bg-amber-500/25 h-[300px] w-[300px] top-[-140px] right-[-40px]" aria-hidden="true"></div>
+  <section class="relative overflow-hidden bg-ink-900 text-cream-50 rounded-b-2xl">
     <div class="container-page relative max-w-3xl pt-8 pb-20 md:pt-12">
       <h1 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">Transaksi</h1>
       <p class="mt-2 text-sm text-cream-100/70">Lacak pesananmu dengan nomor invoice, atau masuk untuk melihat semua riwayat pembelian.</p>
@@ -27,7 +26,7 @@ const FILTERS = [
   </section>
 
   <section class="container-page relative z-10 max-w-3xl -mt-12 pb-20 space-y-6">
-    <form id="f-cari" class="rounded-3xl bg-cream-50 dark:bg-ink-900 border border-ink-900/10 dark:border-cream-100/10 p-5 shadow-xl shadow-ink-900/10" novalidate>
+    <form id="f-cari" class="rounded-2xl bg-cream-50 dark:bg-ink-900 border border-ink-900/10 dark:border-cream-100/10 p-5" novalidate>
       <h2 class="flex items-center gap-2 font-semibold"><Icon name="search" class="h-4 w-4 text-amber-600" /> Lacak pesanan</h2>
       <div class="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
         <div><label class="block text-xs font-medium mb-1.5 text-ink-500 dark:text-cream-300/70" for="c-inv">Nomor invoice</label><input id="c-inv" maxlength="16" class={`${INPUT} uppercase font-mono`} placeholder="VT261213XXXXXXXX" /></div>
@@ -44,7 +43,7 @@ const FILTERS = [
       </div>
 
       <!-- Belum login -->
-      <div id="masuk" class="hidden mt-4 flex-col items-center gap-3 rounded-3xl border border-dashed border-ink-900/15 dark:border-cream-100/15 px-6 py-10 text-center">
+      <div id="masuk" class="hidden mt-4 flex-col items-center gap-3 rounded-2xl border border-dashed border-ink-900/15 dark:border-cream-100/15 px-6 py-10 text-center">
         <Vani expression="wave" size="sm" animation="subtle" alt="" />
         <p class="font-semibold">Masuk untuk melihat semua transaksimu</p>
         <p class="max-w-sm text-sm text-ink-500 dark:text-cream-300/70">Pesanan yang dibuat setelah masuk dengan Google otomatis tersimpan di sini.</p>
@@ -53,10 +52,10 @@ const FILTERS = [
 
       <!-- Sudah login -->
       <div id="daftar" class="hidden mt-4">
-        <section id="saldo-card" class="hidden mb-4 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-500 p-4 text-ink-950">
+        <section id="saldo-card" class="hidden mb-4 rounded-2xl bg-amber-400 p-4 text-ink-950">
           <div class="flex items-center justify-between gap-3">
             <div>
-              <p class="text-xs font-medium uppercase tracking-wider">Saldo Vanillate Store</p>
+              <p class="text-sm font-semibold">Saldo Vanillate Store</p>
               <p id="saldo-nilai" class="mt-1 font-display text-2xl font-semibold">Rp0</p>
             </div>
             <a href="/#katalog" class="rounded-xl bg-ink-950 px-4 py-2 text-sm font-semibold text-cream-50">Belanja</a>
@@ -145,7 +144,7 @@ const FILTERS = [
         <div class="mt-3 flex gap-3">
           ${o.game_image
             ? `<img src="${esc(o.game_image)}" alt="" loading="lazy" class="h-14 w-14 flex-none rounded-xl object-cover" />`
-            : `<span class="flex h-14 w-14 flex-none items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-teal-500 font-display font-semibold text-ink-950">${esc(inisial(o.game_name))}</span>`}
+            : `<span class="flex h-14 w-14 flex-none items-center justify-center rounded-xl bg-amber-400 font-display font-semibold text-ink-950">${esc(inisial(o.game_name))}</span>`}
           <div class="min-w-0 flex-1">
             <p class="font-semibold leading-snug">${esc(o.product_name)}</p>
             <p class="text-sm text-ink-500 dark:text-cream-300/70">${esc(o.game_name)}${tujuan ? ` · ${tujuan}` : ''}</p>

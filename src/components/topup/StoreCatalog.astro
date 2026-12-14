@@ -74,7 +74,7 @@ import Vani from '@components/mascot/Vani.astro';
       <a href="/topup/beli/?g=${encodeURIComponent(g.slug)}" class="group flex flex-col items-center text-center" title="${esc(g.name)}. ${esc(label)}">
         <span class="relative block w-full max-w-[96px] aspect-square overflow-hidden rounded-2xl bg-ink-900/5 dark:bg-cream-100/5 shadow-sm ring-1 ring-ink-900/5 dark:ring-cream-100/10 group-hover:ring-amber-500/60 transition">
           ${gambar}
-          ${g.popular && !habis ? '<span class="absolute left-1 top-1 rounded-md bg-rose-500 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white shadow">Hot</span>' : ''}
+          ${g.popular && !habis ? '<span class="absolute left-1 top-1 rounded-md bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">Populer</span>' : ''}
           ${habis ? '<span class="absolute inset-x-0 bottom-0 bg-ink-950/70 py-0.5 text-[10px] font-medium text-cream-50">Habis</span>' : ''}
         </span>
         <span class="mt-2 text-[12px] sm:text-sm leading-tight line-clamp-2 text-ink-800 dark:text-cream-100">${esc(g.name)}</span>

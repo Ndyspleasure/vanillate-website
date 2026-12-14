@@ -77,6 +77,14 @@ alasan di deskripsi PR. Setelah itu ambil tangkapan layar ponsel dan desktop
   - Kotak inisial game (bila belum ada gambar) dan bilah kuota flash sale jadi warna datar. Label diskon dibuat gelap supaya tetap terbaca di atas gambar apa pun.
   - Gambar game tidak lagi membesar saat disentuh.
   - Kolom CMS `heroTitleAccent` tetap ada tetapi tampil sebagai teks biasa.
+- **Halaman top up lain (PR #210):**
+  - Transaksi: aurora dihapus, kotak lacak tanpa bayangan tebal, kartu saldo dan kotak inisial game jadi warna datar, label saldo tidak lagi huruf kapital.
+  - Footer (semua halaman): judul kolom jadi teks tebal biasa, tagline tanpa font mono.
+  - Ketentuan: label di atas judul dihapus, tanggal tanpa font mono.
+  - Invoice: label "Nomor invoice" ditulis biasa. Font mono tetap untuk nomor invoice, nomor bayar, dan SN karena itu kode.
+  - Beli: kolom isian punya cincin fokus, lencana "Flash sale" dan "Populer" tidak lagi huruf kapital, ruang atas halaman dikurangi di ponsel.
+  - Bilah bayar di layar kecil (`#bar`): total dan tombol Bayar selalu terlihat setelah nominal dipilih. Bila ada yang kurang, pesannya tampil di bilah dan bagian yang kurang digulir ke tengah layar.
+  - Kelas global `.eyebrow` masih dipakai halaman lama (bot, blog, kerja sama). Dibereskan saat halaman itu dirombak.
 - **Belum diubah, dengan alasan:**
   - Palet krem, hitam, dan kuning adalah warna merek Vanillate.
   - Font isi Inter dipakai di seluruh situs, jadi menggantinya perlu keputusan terpisah.

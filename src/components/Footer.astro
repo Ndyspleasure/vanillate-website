@@ -44,7 +44,7 @@ const channels = [
     </div>
 
     <div>
-      <p class="eyebrow mb-4">{site.name}</p>
+      <p class="mb-4 text-sm font-semibold text-ink-900 dark:text-cream-50">{site.name}</p>
       <ul class="space-y-2">
         <li><a href={url('/')} class="text-sm text-ink-700 dark:text-cream-200 hover:text-amber-600 dark:hover:text-amber-400 transition-colors">Top Up Game</a></li>
         <li><a href={url('/topup/riwayat')} class="text-sm text-ink-700 dark:text-cream-200 hover:text-amber-600 dark:hover:text-amber-400 transition-colors">Cek Pesanan</a></li>
@@ -56,7 +56,7 @@ const channels = [
     <!-- Halaman lama tetap ada (dipakai tautan bot dan mesin pencari), sengaja
          hanya di sini supaya tidak menonjol. docs/BERANDA-TOKO.md -->
     <div>
-      <p class="eyebrow mb-4">Lainnya</p>
+      <p class="mb-4 text-sm font-semibold text-ink-900 dark:text-cream-50">Lainnya</p>
       <ul class="space-y-2">
         <li><a href={url(`/products/${VANILLATE_PRODUCT}`)} class="text-sm text-ink-700 dark:text-cream-200 hover:text-amber-600 dark:hover:text-amber-400 transition-colors">Bot Discord Vanillate.ID</a></li>
         <li><a href={url('/dashboard')} class="text-sm text-ink-700 dark:text-cream-200 hover:text-amber-600 dark:hover:text-amber-400 transition-colors">Dashboard Server</a></li>
@@ -71,7 +71,7 @@ const channels = [
   <div class="hairline">
     <div class="container-page py-6 flex flex-col sm:flex-row items-center justify-between gap-2">
       <p class="text-xs text-ink-500 dark:text-cream-300/60">&copy; {year} {site.name}. {t.footer.rights}</p>
-      <p class="text-xs text-ink-500 dark:text-cream-300/60 font-mono">{global.footerTagline}</p>
+      <p class="text-xs text-ink-500 dark:text-cream-300/60">{global.footerTagline}</p>
     </div>
   </div>
 </footer>
