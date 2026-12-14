@@ -129,7 +129,7 @@ export const pageDefaults: Record<string, Record<string, any>> = {
       { title: 'Bayar dan selesai', desc: 'Bayar lewat metode pilihanmu. Pesanan dikirim otomatis dan kamu menerima tautan invoice untuk memantau statusnya.' },
     ],
     payTitle: 'Bayar dengan cara yang kamu suka',
-    payDesc: 'Pembayaran diproses oleh Duitku, payment gateway berizin di Indonesia. Metode yang tersedia ditampilkan saat checkout beserta biayanya.',
+    payDesc: 'Pembayaran diproses oleh penyedia layanan pembayaran berizin di Indonesia. Metode yang tersedia ditampilkan saat checkout beserta biayanya.',
     payMethods: ['QRIS', 'Virtual Account', 'E-wallet'],
     botTitle: 'Punya server Discord?',
     botText: 'Pasang Vanillate.ID, bot Discord kami untuk game dan fitur server. Gratis.',

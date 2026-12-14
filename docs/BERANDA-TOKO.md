@@ -68,3 +68,12 @@ kontak sebelum akun produksi aktif.
 - Selama toko ditutup (`topup_settings.enabled = false`) RPC mengembalikan
   daftar kosong dan beranda menampilkan pemberitahuan bahwa toko sedang
   disiapkan.
+
+## 6. Nama penyedia tidak disebut di halaman publik
+
+Keputusan pemilik 2026-12-14: nama payment gateway dan distributor tidak ditulis
+di teks publik (beranda, ketentuan, FAQ). Pakai sebutan umum "penyedia layanan
+pembayaran berizin" dan "distributor". Pesan galat untuk pembeli juga tidak
+menyebut nama penyedia (Edge Function `topup` hanya mengirim pesan umum).
+Pembeli tetap akan melihat halaman pembayaran penyedia saat checkout; itu tidak
+bisa disembunyikan.
