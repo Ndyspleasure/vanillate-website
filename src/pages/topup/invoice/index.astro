@@ -18,7 +18,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
 
 <script>
   import { esc } from '@/lib/admin-ui';
-  import { rupiah, status, STATUS_STYLE } from '@/lib/topup/client';
+  import { refundChoice, rupiah, status, STATUS_STYLE } from '@/lib/topup/client';
 
   const box = document.getElementById('box')!;
   const p = new URLSearchParams(location.search);
@@ -31,7 +31,27 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
   const baris = (k: string, v: string) => `<div class="flex justify-between gap-4 py-1.5"><dt class="text-ink-500 dark:text-cream-300/60">${k}</dt><dd class="text-right break-all">${v}</dd></div>`;
   const waktu = (iso: string | null) => (iso ? new Date(iso).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : 'belum ada');
 
+  let pesanan: any = null;
+
+  // Pesanan gagal yang sudah dibayar: pembeli memilih saldo (langsung) atau transfer (manual).
+  function pilihanRefund(o: any): string {
+    if (!o.can_choose_refund) return '';
+    const nilai = rupiah((Number(o.total) || 0) + (Number(o.credit_used) || 0));
+    return `
+      <div class="mt-4 rounded-xl border border-ink-900/10 dark:border-cream-100/10 p-4 text-sm space-y-3">
+        <p class="font-semibold">Pilih cara pengembalian dana</p>
+        <div class="grid gap-2 sm:grid-cols-2">
+          ${o.can_credit ? `<button type="button" data-refund="credit" class="rounded-xl bg-amber-500 px-4 py-3 text-left font-semibold text-ink-950 hover:bg-amber-400">
+            Jadikan saldo ${nilai}<span class="mt-0.5 block text-xs font-normal">Langsung masuk, bisa dipakai belanja lagi. Masuk dengan Google memakai email pesanan.</span></button>` : ''}
+          <button type="button" data-refund="transfer" class="rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-3 text-left font-semibold hover:border-amber-500">
+            Transfer ke rekening<span class="mt-0.5 block text-xs font-normal text-ink-500 dark:text-cream-300/70">Diproses manual oleh tim. Kirim nomor invoice dan rekening atau e-wallet lewat bantuan.</span></button>
+        </div>
+        <p id="r-msg" class="text-xs text-rose-600" role="alert"></p>
+      </div>`;
+  }
+
   function render(o: any) {
+    pesanan = o;
     const pembayaran = o.status === 'unpaid' ? `
       <div class="mt-6 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm space-y-3">
         <p>Bayar <b>${rupiah(o.total)}</b> lewat <b>${esc(o.pay_name ?? o.pay_method)}</b> sebelum <b>${esc(waktu(o.pay_expires_at))}</b>.</p>
@@ -49,7 +69,8 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
         <h1 class="font-mono text-xl font-semibold">${esc(o.invoice)}</h1></div>
         <span class="rounded-full px-3 py-1 text-sm ${STATUS_STYLE[o.status] ?? ''}">${esc(o.status_label)}</span>
       </div>
-      ${pembayaran}${hasil}
+      ${pembayaran}${hasil}${pilihanRefund(o)}
+      ${o.refund_choice === 'transfer' && o.status === 'failed' ? '<p class="mt-3 text-sm"><a class="underline" href="/support">Hubungi bantuan</a> dan kirim nomor invoice beserta rekening atau e-wallet tujuan.</p>' : ''}
       <dl class="mt-6 divide-y divide-ink-900/5 dark:divide-cream-100/5 text-sm">
         ${baris('Game', esc(o.game_name))}
         ${baris('Nominal', esc(o.product_name))}
@@ -57,7 +78,8 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
         ${baris('Harga', rupiah(o.price))}
         ${o.discount ? baris('Potongan voucher', `−${rupiah(o.discount)}`) : ''}
         ${o.fee ? baris('Biaya pembayaran', rupiah(o.fee)) : ''}
-        ${baris('Total', `<b>${rupiah(o.total)}</b>`)}
+        ${o.credit_used ? baris('Dibayar dengan saldo', `−${rupiah(o.credit_used)}`) : ''}
+        ${baris(o.credit_used ? 'Sisa dibayar' : 'Total', `<b>${rupiah(o.total)}</b>`)}
         ${baris('Dibuat', esc(waktu(o.created_at)))}
         ${o.paid_at ? baris('Dibayar', esc(waktu(o.paid_at))) : ''}
         ${o.done_at && o.status === 'success' ? baris('Selesai', esc(waktu(o.done_at))) : ''}
@@ -78,9 +100,27 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
   }
   function jadwal() { timer = window.setTimeout(() => (document.hidden ? jadwal() : muat()), 10_000); }
 
-  box.addEventListener('click', (e) => {
+  box.addEventListener('click', async (e) => {
     const t = e.target as HTMLElement;
     if (t.id === 'b-cek') muat();
+    const r = t.closest('[data-refund]') as HTMLButtonElement | null;
+    if (r && pesanan) {
+      const pilih = r.dataset.refund as 'credit' | 'transfer';
+      const tanya = pilih === 'credit'
+        ? 'Jadikan dana pesanan ini saldo? Saldo tidak bisa ditarik menjadi uang, tetapi bisa dipakai belanja kapan saja.'
+        : 'Pilih pengembalian lewat transfer? Setelah ini kamu perlu menghubungi bantuan dan pilihan tidak bisa diubah sendiri.';
+      if (!confirm(tanya)) return;
+      box.querySelectorAll<HTMLButtonElement>('[data-refund]').forEach((b) => { b.disabled = true; });
+      const { data, error } = await refundChoice(invoice, key, pilih);
+      if (error || !data) {
+        const m = document.getElementById('r-msg');
+        if (m) m.textContent = error ?? 'Pilihan gagal disimpan.';
+        box.querySelectorAll<HTMLButtonElement>('[data-refund]').forEach((b) => { b.disabled = false; });
+        return;
+      }
+      render(data.order);
+      return;
+    }
     const c = t.closest('[data-copy]') as HTMLElement | null;
     if (c) navigator.clipboard?.writeText(c.dataset.copy ?? '').then(() => { c.textContent = 'Tersalin'; });
   });

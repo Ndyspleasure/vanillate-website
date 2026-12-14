@@ -5,7 +5,7 @@
 //
 //  viewer : balance, usage, events, check
 //  editor : sancay_search, nickname_games, add_game, sync, retry
-//  owner  : refund
+//  owner  : refund (tandai sudah ditransfer), refund_credit (jadikan saldo pembeli)
 //  Pengaturan, katalog (aktif, markup, override harga), dan voucher diubah
 //  langsung dari halaman CMS lewat RLS (editor), bukan lewat fungsi ini.
 // ════════════════════════════════════════════════════════════════════════════
@@ -21,7 +21,7 @@ const RANK: Record<string, number> = { viewer: 1, admin: 2, owner: 3 };
 const NEED: Record<string, number> = {
   balance: 1, usage: 1, events: 1, check: 1,
   sancay_search: 2, nickname_games: 2, add_game: 2, sync: 2, retry: 2,
-  refund: 3,
+  refund: 3, refund_credit: 3,
 };
 
 async function caller(req: Request): Promise<{ id: string; role: string } | null> {
@@ -127,6 +127,13 @@ Deno.serve(async (req) => {
         if (!inv || note.length < 3) return reply(400, { error: 'Isi catatan pengembalian dana (cara dan waktu transfer).' });
         const ok = await io.rpc('topup_order_refund', { p_invoice: inv, p_note: note, p_actor: me.id });
         return reply(ok ? 200 : 400, ok ? { ok: true } : { error: 'Hanya pesanan berstatus gagal yang bisa ditandai dikembalikan.' });
+      }
+      case 'refund_credit': {
+        const inv = invoiceOf(body);
+        if (!inv) return reply(400, { error: 'Invoice tidak valid.' });
+        const note = String(body.note ?? '').trim().slice(0, 300) || 'Dijadikan saldo oleh admin';
+        const r = await io.rpc('topup_order_refund_credit', { p_invoice: inv, p_actor: me.id, p_note: note });
+        return reply(r?.ok ? 200 : 400, r?.ok ? { ok: true, amount: r.amount } : { error: r?.error ?? 'Gagal.' });
       }
     }
     return reply(400, { error: 'UNKNOWN_ACTION' });

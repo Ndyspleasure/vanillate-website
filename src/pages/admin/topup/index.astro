@@ -11,7 +11,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
 <AdminLayout title="Top Up: Pesanan" active="topup-pesanan">
   <AdminPageHeader eyebrow="Top Up" title="Pesanan" description="Pesanan top up dari vanillate.id/topup. Pesanan gagal setelah dibayar perlu pengembalian dana manual." />
   <div class="px-6 lg:px-10 py-8 space-y-6">
-    <div id="ringkas" class="grid gap-3 sm:grid-cols-5"></div>
+    <div id="ringkas" class="grid gap-3 sm:grid-cols-3 lg:grid-cols-6"></div>
     <div class="flex flex-wrap items-center gap-3">
       <button type="button" id="b-saldo" class={BTN}>Cek saldo Sancay</button>
       <span id="saldo" class="text-sm"></span>
@@ -72,7 +72,8 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     const kotak = (k: string, v: string) => `<div class="rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-4"><p class="text-xs text-ink-500 dark:text-cream-300/60">${k}</p><p class="mt-1 text-xl font-semibold">${v}</p></div>`;
     el('ringkas').innerHTML = kotak('Pesanan hari ini', String(data.totals.orders)) + kotak('Berhasil', String(data.totals.success))
       + kotak('Omzet', rp(data.money.revenue)) + kotak('Laba', rp(data.money.profit))
-      + kotak('Perlu refund', String(data.totals.need_refund));
+      + kotak('Perlu refund', String(data.totals.need_refund))
+      + kotak('Saldo pembeli (semua)', rp(data.totals.credit_outstanding ?? 0));
   }
 
   async function muat() {
@@ -80,7 +81,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     if (!sb) return;
     el('tabel').innerHTML = stateBlock('loading', 'Memuat pesanan…');
     let q = sb.from('topup_orders')
-      .select('invoice,status,game_name,product_name,target,zone,nickname,total,cost,cost_actual,fee,discount,voucher_code,pay_name,contact_email,contact_wa,sancay_ref,sn,error_code,message,dispatch_attempts,refund_note,created_at,paid_at,done_at')
+      .select('invoice,status,game_name,product_name,target,zone,nickname,total,credit_used,refund_choice,cost,cost_actual,fee,discount,voucher_code,pay_name,contact_email,contact_wa,sancay_ref,sn,error_code,message,dispatch_attempts,refund_note,created_at,paid_at,done_at')
       .order('created_at', { ascending: false }).limit(100);
     const st = el<HTMLSelectElement>('f-status').value;
     if (st === 'perlu') q = q.in('status', ['paid', 'failed']);
@@ -98,8 +99,8 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
         <td class="py-2 pr-3 font-mono text-xs">${esc(o.invoice)}</td>
         <td class="pr-3">${esc(o.game_name)}<br><span class="text-xs">${esc(o.product_name)}</span></td>
         <td class="pr-3">${esc(o.target)}${o.zone ? ` (${esc(o.zone)})` : ''}</td>
-        <td class="pr-3">${rp(o.total)}</td>
-        <td class="pr-3"><span class="rounded-full px-2 py-0.5 text-xs ${STATUS_STYLE[o.status] ?? ''}">${esc(STATUS_LABEL[o.status] ?? o.status)}</span>${o.status === 'failed' && o.paid_at ? '<br><span class="text-xs text-rose-600">perlu refund</span>' : ''}</td>
+        <td class="pr-3">${rp(o.total + (o.credit_used ?? 0))}${o.credit_used ? `<br><span class="text-xs">saldo ${rp(o.credit_used)}</span>` : ''}</td>
+        <td class="pr-3"><span class="rounded-full px-2 py-0.5 text-xs ${STATUS_STYLE[o.status] ?? ''}">${esc(STATUS_LABEL[o.status] ?? o.status)}</span>${o.status === 'failed' && o.paid_at ? `<br><span class="text-xs text-rose-600">${o.refund_choice === 'transfer' ? 'pembeli minta transfer' : 'menunggu pilihan pembeli'}</span>` : ''}</td>
         <td class="pr-3 text-xs">${esc(tgl(o.created_at))}</td>
         <td><button type="button" class="${BTN}" data-lihat="${esc(o.invoice)}">Detail</button></td></tr>`).join('')}
       </tbody></table>`;
@@ -111,14 +112,15 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     const box = el('detail');
     const bolehEdit = role === 'owner' || role === 'admin';
     const { data: ev } = await adminAction('events', { invoice: inv });
-    const laba = o.status === 'success' ? o.total - o.fee - (o.cost_actual ?? o.cost) : null;
+    const laba = o.status === 'success' ? o.total + (o.credit_used ?? 0) - o.fee - (o.cost_actual ?? o.cost) : null;
     box.innerHTML = `
       <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="font-mono font-semibold">${esc(o.invoice)}</h2>
       <button type="button" class="${BTN}" data-tutup="1">Tutup</button></div>
       <dl class="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
         <div>Kontak: ${esc(o.contact_email ?? '')} ${esc(o.contact_wa ?? '')}</div>
         <div>Nama akun: ${esc(o.nickname ?? 'tidak dicek')}</div>
-        <div>Bayar: ${esc(o.pay_name ?? '')}, biaya ${rp(o.fee)}, diskon ${rp(o.discount)} ${o.voucher_code ? `(${esc(o.voucher_code)})` : ''}</div>
+        <div>Bayar: ${esc(o.pay_name ?? '')}, biaya ${rp(o.fee)}, diskon ${rp(o.discount)} ${o.voucher_code ? `(${esc(o.voucher_code)})` : ''}${o.credit_used ? `, saldo ${rp(o.credit_used)}` : ''}</div>
+        ${o.refund_choice ? `<div>Pengembalian: ${o.refund_choice === 'credit' ? 'saldo' : 'transfer'}</div>` : ''}
         <div>Modal: ${rp(o.cost)}${o.cost_actual ? `, dipotong ${rp(o.cost_actual)}` : ''}${laba !== null ? `, laba ${rp(laba)}` : ''}</div>
         <div>Sancay: ${esc(o.sancay_ref ?? 'belum')} ${o.sn ? `, SN ${esc(o.sn)}` : ''}</div>
         <div>Percobaan kirim: ${o.dispatch_attempts}${o.error_code ? `, kode ${esc(o.error_code)}` : ''}</div>
@@ -128,7 +130,8 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
       <div class="flex flex-wrap gap-2">
         <button type="button" class="${BTN}" data-aksi="check" data-inv="${esc(o.invoice)}">Cek status</button>
         ${bolehEdit && (o.status === 'paid' || o.status === 'processing') ? `<button type="button" class="${BTN}" data-aksi="retry" data-inv="${esc(o.invoice)}">Kirim ulang ke Sancay</button>` : ''}
-        ${role === 'owner' && o.status === 'failed' ? `<button type="button" class="${BTN}" data-aksi="refund" data-inv="${esc(o.invoice)}">Tandai dana sudah dikembalikan</button>` : ''}
+        ${role === 'owner' && o.status === 'failed' ? `<button type="button" class="${BTN}" data-aksi="refund" data-inv="${esc(o.invoice)}">Tandai sudah ditransfer</button>` : ''}
+        ${role === 'owner' && o.status === 'failed' && o.paid_at && o.contact_email ? `<button type="button" class="${BTN}" data-aksi="refund_credit" data-inv="${esc(o.invoice)}">Jadikan saldo pembeli</button>` : ''}
       </div>
       <p id="d-msg" class="text-sm" role="status"></p>
       <details><summary class="cursor-pointer text-sm">Jejak (${(ev?.events ?? []).length})</summary>
@@ -147,15 +150,19 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     if (!aksi || !inv) return;
     const body: Record<string, unknown> = { invoice: inv };
     if (aksi === 'refund') {
-      const note = prompt('Catat cara dan waktu pengembalian dana (mis. transfer BCA 13/12 10.00):');
+      const note = prompt('Catat cara dan waktu transfer (mis. transfer BCA 13/12 10.00). Bagian yang dibayar dengan saldo kembali ke saldo otomatis:');
       if (!note) return;
       body.note = note;
+    }
+    if (aksi === 'refund_credit') {
+      if (!confirm('Jadikan dana pesanan ini saldo untuk email pembeli? Tidak bisa dibatalkan.')) return;
+      body.note = prompt('Catatan (opsional):') ?? '';
     }
     t.disabled = true;
     const { data, error } = await adminAction(aksi, body);
     t.disabled = false;
     const m = document.getElementById('d-msg');
-    if (m) m.textContent = error ? error : aksi === 'refund' ? 'Tercatat.' : `Status sekarang: ${STATUS_LABEL[data?.order?.status] ?? data?.order?.status}${data?.order?.message ? `. ${data.order.message}` : ''}`;
+    if (m) m.textContent = error ? error : aksi === 'refund' ? 'Tercatat.' : aksi === 'refund_credit' ? `Saldo ${rp(data?.amount ?? 0)} masuk ke email pembeli.` : `Status sekarang: ${STATUS_LABEL[data?.order?.status] ?? data?.order?.status}${data?.order?.message ? `. ${data.order.message}` : ''}`;
     await muat();
     void ringkas();
   }

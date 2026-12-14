@@ -48,6 +48,33 @@ test('checkout: biaya ditanggung pembeli, tagihan Duitku dengan tanda tangan, ta
   assert.equal(set.p_total, 23200);
 });
 
+test('checkout: saldo menutup semua → lunas tanpa tagihan, langsung dikirim', async () => {
+  const { io, calls } = fakeIO({
+    rpc: {
+      topup_order_create: () => ({ ok: true, paid: true, credit_used: 23000, subtotal: 0, game_name: 'ML', product_name: '86' }),
+      topup_order_claim_dispatch: () => ({ ...ORDER, total: 0 }),
+      topup_order_apply: () => ({ order: { ...ORDER, status: 'processing' }, became_final: false }),
+    },
+    relay: () => ({ status: 200, data: { status: true, state: 'processing', ref: 'S1' } }),
+  });
+  const r = await checkout(io, { invoice: 'VT261213AAAAAAAA', lookupKey: 'k', userId: 'u1', creditEmail: 'a@b.id', input: { ...INPUT, method: '', use_credit: true } });
+  assert.deepEqual(r, { ok: true, invoice: 'VT261213AAAAAAAA', key: 'k', total: 0, payUrl: null });
+  assert.equal(calls.some((c) => c.kind === 'duitku'), false, 'tanpa tagihan pembayaran');
+  assert.ok(calls.some((c) => c.name === 'POST /order'), 'langsung dikirim ke distributor');
+  const p = calls.find((c) => c.name === 'topup_order_create')!.args.p;
+  assert.equal(p.use_credit, true);
+  assert.equal(p.credit_email, 'a@b.id');
+});
+
+test('checkout: use_credit tanpa email akun tidak memakai saldo', async () => {
+  const { io, calls } = fakeIO({ rpc: { topup_order_create: () => ({ ok: false, error: 'Pilih metode pembayaran.' }) } });
+  const r = await checkout(io, { invoice: 'VT261213AAAAAAAA', lookupKey: 'k', userId: null, input: { ...INPUT, method: '', use_credit: true } });
+  assert.equal(r.ok, false);
+  const p = calls.find((c) => c.name === 'topup_order_create')!.args.p;
+  assert.equal(p.use_credit, false);
+  assert.equal(p.credit_email, null);
+});
+
 test('checkout: biaya ditanggung toko tetap dicatat sebagai fee, tidak ditambahkan ke total', async () => {
   const { io, calls } = fakeIO({
     rpc: { topup_order_create: () => ({ ok: true, subtotal: 23000, fee_by_buyer: false, expiry_min: 60, game_name: 'ML', product_name: '86' }) },

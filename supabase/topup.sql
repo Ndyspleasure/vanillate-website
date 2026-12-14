@@ -149,6 +149,57 @@ create table if not exists public.topup_events (
 create index if not exists topup_events_invoice_idx on public.topup_events (invoice, id desc);
 create index if not exists topup_events_created_idx on public.topup_events (created_at);
 
+-- ─── Saldo pembeli (docs/TOPUP-SALDO.md) ────────────────────────────────────
+-- Saldo hanya berasal dari pengembalian dana (pesanan gagal) dan pembayaran
+-- yang masuk setelah pesanan bersaldo kedaluwarsa. Tidak bisa diisi sendiri dan
+-- tidak bisa ditarik: kredit toko, bukan dompet. Pemiliknya = email pesanan.
+alter table public.topup_orders add column if not exists credit_used integer not null default 0;
+alter table public.topup_orders add column if not exists refund_choice text;
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'topup_orders_credit_used_check') then
+    alter table public.topup_orders add constraint topup_orders_credit_used_check check (credit_used >= 0);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'topup_orders_refund_choice_check') then
+    alter table public.topup_orders add constraint topup_orders_refund_choice_check
+      check (refund_choice is null or refund_choice in ('credit', 'transfer'));
+  end if;
+end $$;
+
+-- Buku saldo: hanya tambah baris (append-only). Saldo = jumlah amount per email.
+--   refund +  pesanan gagal dijadikan saldo (sekali per pesanan)
+--   spend  -  saldo dipakai saat checkout (sekali per pesanan)
+--   return +  saldo yang dipakai dikembalikan (pesanan batal, kedaluwarsa, atau refund transfer)
+--   late   +  pembayaran masuk setelah pesanan bersaldo kedaluwarsa
+create table if not exists public.topup_credit_ledger (
+  id         bigint generated always as identity primary key,
+  email      text not null check (email = lower(email) and char_length(email) between 3 and 120),
+  amount     integer not null check (amount <> 0),
+  kind       text not null check (kind in ('refund', 'spend', 'return', 'late')),
+  invoice    text not null references public.topup_orders (invoice) on delete restrict,
+  note       text check (note is null or char_length(note) <= 300),
+  actor      uuid,
+  created_at timestamptz not null default now(),
+  check ((kind = 'spend') = (amount < 0))
+);
+create index if not exists topup_credit_email_idx on public.topup_credit_ledger (email, id desc);
+create unique index if not exists topup_credit_once_idx on public.topup_credit_ledger (invoice, kind);
+
+create or replace function public.topup_credit_append_only()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  raise exception 'buku saldo hanya bisa ditambah';
+end;
+$$;
+do $$
+begin
+  if not exists (select 1 from pg_trigger where tgname = 'topup_credit_append_only'
+                   and tgrelid = 'public.topup_credit_ledger'::regclass) then
+    create trigger topup_credit_append_only before update or delete on public.topup_credit_ledger
+      for each row execute function public.topup_credit_append_only();
+  end if;
+end $$;
+
 -- ─── RLS & hak akses ────────────────────────────────────────────────────────
 
 alter table public.topup_settings enable row level security;
@@ -157,6 +208,7 @@ alter table public.topup_products enable row level security;
 alter table public.topup_vouchers enable row level security;
 alter table public.topup_orders   enable row level security;
 alter table public.topup_events   enable row level security;
+alter table public.topup_credit_ledger enable row level security;
 
 revoke all on public.topup_settings, public.topup_games, public.topup_products,
               public.topup_vouchers, public.topup_orders, public.topup_events
@@ -173,11 +225,14 @@ grant update (price_override, active, sort) on public.topup_products to authenti
 grant insert, update, delete on public.topup_vouchers to authenticated;
 grant all on public.topup_settings, public.topup_games, public.topup_products,
              public.topup_vouchers, public.topup_orders, public.topup_events to service_role;
+revoke all on public.topup_credit_ledger from anon, authenticated;
+grant select on public.topup_credit_ledger to authenticated;
+grant select, insert on public.topup_credit_ledger to service_role;
 
 do $$
 declare t text;
 begin
-  foreach t in array array['topup_settings','topup_games','topup_products','topup_vouchers','topup_orders','topup_events'] loop
+  foreach t in array array['topup_settings','topup_games','topup_products','topup_vouchers','topup_orders','topup_events','topup_credit_ledger'] loop
     execute format('drop policy if exists "admin baca %1$s" on public.%1$I', t);
     execute format('create policy "admin baca %1$s" on public.%1$I for select to authenticated using (public.is_admin())', t);
   end loop;
@@ -254,6 +309,41 @@ as $$
   insert into public.topup_events (invoice, kind, detail) values (p_invoice, left(p_kind, 40), coalesce(p_detail, '{}'::jsonb));
 $$;
 
+-- ─── Saldo: fungsi bantu (khusus service_role) ──────────────────────────────
+
+create or replace function public.topup_credit_balance(p_email text)
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(sum(amount), 0)::integer from public.topup_credit_ledger where email = lower(p_email);
+$$;
+
+-- Kunci per email selama transaksi supaya dua checkout bersamaan tidak memakai saldo yang sama.
+create or replace function public.topup_credit_lock(p_email text)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  select pg_advisory_xact_lock(hashtextextended('topup_credit:' || lower(p_email), 0));
+$$;
+
+-- Kembalikan saldo yang dipakai sebuah pesanan (sekali per pesanan).
+create or replace function public.topup_credit_return(o public.topup_orders, p_note text)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  insert into public.topup_credit_ledger (email, amount, kind, invoice, note)
+  select lower(o.contact_email), o.credit_used, 'return', o.invoice, left(p_note, 300)
+   where o.credit_used > 0 and o.contact_email is not null
+  on conflict (invoice, kind) do nothing;
+$$;
+
 -- Buat pesanan: harga dari database (bukan dari browser), voucher diklaim atomik.
 -- p: invoice, lookup_key, user_id, product_id, target, zone, nickname, email, wa, method, voucher
 create or replace function public.topup_order_create(p jsonb)
@@ -270,6 +360,10 @@ declare
   v_price integer;
   v_disc integer := 0;
   v_code text := nullif(upper(trim(p->>'voucher')), '');
+  -- credit_email diisi Edge Function dari akun Google yang terverifikasi, bukan dari browser.
+  v_email text := nullif(lower(trim(p->>'credit_email')), '');
+  v_credit integer := 0;
+  v_paid boolean := false;
   o public.topup_orders;
 begin
   select * into s from public.topup_settings where id = 1;
@@ -314,21 +408,44 @@ begin
     end if;
   end if;
 
+  -- Saldo: dipakai sebanyak mungkin sampai menutup harga. Sisa dibayar seperti biasa.
+  if coalesce((p->>'use_credit')::boolean, false) and v_email is not null then
+    perform public.topup_credit_lock(v_email);
+    v_credit := greatest(0, least(public.topup_credit_balance(v_email), v_price - v_disc));
+  end if;
+  v_paid := v_credit > 0 and v_credit = v_price - v_disc;
+  if not v_paid and nullif(p->>'method', '') is null then
+    if v.code is not null then update public.topup_vouchers set used = used - 1 where code = v.code; end if;
+    return jsonb_build_object('ok', false, 'error', 'Pilih metode pembayaran.');
+  end if;
+
   insert into public.topup_orders (
     invoice, lookup_key, user_id, game_slug, game_name, product_id, product_name,
     target, zone, nickname, contact_email, contact_wa, cost, price, discount, total,
-    voucher_code, pay_method, pay_expires_at)
+    voucher_code, pay_method, pay_name, pay_expires_at, credit_used, status, paid_at)
   values (
     p->>'invoice', p->>'lookup_key', nullif(p->>'user_id', '')::uuid, g.slug, g.name, pr.id,
     coalesce(pr.denom_label, pr.name),
     p->>'target', nullif(p->>'zone', ''), nullif(p->>'nickname', ''),
-    nullif(p->>'email', ''), nullif(p->>'wa', ''), pr.cost, v_price, v_disc, v_price - v_disc,
-    v.code, p->>'method', now() + make_interval(mins => s.pay_expiry_min))
+    case when v_credit > 0 then v_email else nullif(lower(trim(p->>'email')), '') end,
+    nullif(p->>'wa', ''), pr.cost, v_price, v_disc, v_price - v_disc - v_credit,
+    v.code,
+    case when v_paid then 'SALDO' else p->>'method' end,
+    case when v_paid then 'Saldo Vanillate Store' end,
+    case when v_paid then null else now() + make_interval(mins => s.pay_expiry_min) end,
+    v_credit,
+    case when v_paid then 'paid' else 'unpaid' end,
+    case when v_paid then now() end)
   returning * into o;
-  perform public.topup_log(o.invoice, 'created', jsonb_build_object('product', pr.id, 'price', v_price, 'discount', v_disc));
+  if v_credit > 0 then
+    insert into public.topup_credit_ledger (email, amount, kind, invoice)
+    values (v_email, -v_credit, 'spend', o.invoice);
+  end if;
+  perform public.topup_log(o.invoice, 'created', jsonb_build_object('product', pr.id, 'price', v_price, 'discount', v_disc, 'credit', v_credit));
   return jsonb_build_object('ok', true, 'invoice', o.invoice, 'subtotal', o.total, 'cost', o.cost,
                             'fee_by_buyer', s.fee_by_buyer, 'expiry_min', s.pay_expiry_min,
-                            'product_name', o.product_name, 'game_name', o.game_name);
+                            'product_name', o.product_name, 'game_name', o.game_name,
+                            'credit_used', v_credit, 'paid', v_paid);
 end;
 $$;
 
@@ -377,6 +494,7 @@ begin
   returning * into o;
   if o.invoice is null then return false; end if;
   perform public.topup_release_voucher(o);
+  perform public.topup_credit_return(o, 'Pesanan batal sebelum dibayar');
   perform public.topup_log(p_invoice, p_status, jsonb_build_object('note', p_note));
   return true;
 end;
@@ -391,6 +509,23 @@ set search_path = ''
 as $$
 declare o public.topup_orders;
 begin
+  -- Pesanan bersaldo yang kedaluwarsa lalu tetap dibayar: saldonya sudah
+  -- dikembalikan, jadi pembayaran ini dijadikan saldo juga (tidak diproses).
+  update public.topup_orders
+     set status = 'refunded', refund_choice = 'credit', paid_at = now(), updated_at = now(),
+         pay_ref = coalesce(pay_ref, p_ref), refund_note = 'Pembayaran masuk setelah batas waktu, dijadikan saldo',
+         public_message = 'Pembayaran masuk setelah batas waktu. Dananya sudah menjadi saldo Vanillate Store untuk email pesanan ini.'
+   where invoice = p_invoice and status = 'expired' and credit_used > 0 and p_amount >= total
+     and contact_email is not null
+  returning * into o;
+  if o.invoice is not null then
+    insert into public.topup_credit_ledger (email, amount, kind, invoice, note)
+    values (lower(o.contact_email), o.total, 'late', o.invoice, 'Pembayaran masuk setelah batas waktu')
+    on conflict (invoice, kind) do nothing;
+    perform public.topup_log(p_invoice, 'late_credit', jsonb_build_object('amount', p_amount, 'ref', p_ref));
+    return null;
+  end if;
+
   update public.topup_orders
      set status = 'paid', paid_at = now(), updated_at = now(), pay_ref = coalesce(pay_ref, p_ref)
    where invoice = p_invoice and status in ('unpaid', 'expired') and p_amount >= total
@@ -486,6 +621,11 @@ begin
     return jsonb_build_object('order', to_jsonb(o), 'became_final', false);
   end if;
   perform public.topup_log(p_invoice, p_status, jsonb_build_object('ref', p_sancay_ref, 'error', p_error_code));
+  -- Dibayar penuh dengan saldo lalu gagal: saldo langsung kembali, tanpa perlu memilih.
+  if p_status = 'failed' and o.total = 0 and o.credit_used > 0 then
+    perform public.topup_order_refund_credit(o.invoice, null, 'Otomatis: dibayar penuh dengan saldo');
+    select * into o from public.topup_orders where invoice = p_invoice;
+  end if;
   -- Hasil hanya untuk service_role: kunci invoice ikut untuk tautan di email pembeli.
   return jsonb_build_object('order', to_jsonb(o), 'became_final', final);
 end;
@@ -500,26 +640,93 @@ set search_path = ''
 as $$
 begin
   update public.topup_orders set notified_at = now()
-   where invoice = p_invoice and notified_at is null and status in ('success', 'failed');
+   where invoice = p_invoice and notified_at is null and status in ('success', 'failed', 'refunded');
   return found;
 end;
 $$;
 
--- Admin (owner) mencatat dana sudah dikembalikan di luar sistem (transfer manual / Duitku).
+-- Admin (owner) mencatat dana sudah dikembalikan di luar sistem (transfer manual).
+-- Bagian yang dibayar dengan saldo dikembalikan ke saldo (sekali).
 create or replace function public.topup_order_refund(p_invoice text, p_note text, p_actor uuid)
 returns boolean
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare o public.topup_orders;
 begin
   update public.topup_orders
      set status = 'refunded', refund_note = left(p_note, 300), updated_at = now(),
+         refund_choice = coalesce(refund_choice, 'transfer'),
          public_message = 'Dana pesanan ini sudah dikembalikan.'
-   where invoice = p_invoice and status = 'failed';
-  if not found then return false; end if;
+   where invoice = p_invoice and status = 'failed'
+  returning * into o;
+  if o.invoice is null then return false; end if;
+  perform public.topup_credit_return(o, 'Bagian saldo dikembalikan, sisanya ditransfer');
   perform public.topup_log(p_invoice, 'refunded', jsonb_build_object('actor', p_actor, 'note', left(p_note, 300)));
   return true;
+end;
+$$;
+
+-- Jadikan pesanan gagal (sudah dibayar) sebagai saldo untuk email pesanan.
+-- Pembeli memilihnya di halaman invoice (p_actor null) atau owner dari CMS.
+create or replace function public.topup_order_refund_credit(p_invoice text, p_actor uuid default null, p_note text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare o public.topup_orders; v_amount integer;
+begin
+  select * into o from public.topup_orders where invoice = p_invoice for update;
+  if o.invoice is null or o.status <> 'failed' then
+    return jsonb_build_object('ok', false, 'error', 'Hanya pesanan gagal yang bisa dijadikan saldo.');
+  end if;
+  if o.paid_at is null then
+    return jsonb_build_object('ok', false, 'error', 'Pesanan ini belum dibayar, jadi tidak ada dana yang dikembalikan.');
+  end if;
+  if o.contact_email is null then
+    return jsonb_build_object('ok', false, 'error', 'Pesanan ini tidak punya email, jadi dana dikembalikan lewat transfer. Hubungi bantuan.');
+  end if;
+  if o.refund_choice = 'transfer' and p_actor is null then
+    return jsonb_build_object('ok', false, 'error', 'Kamu sudah memilih transfer. Hubungi bantuan bila ingin mengubahnya.');
+  end if;
+  v_amount := o.total + o.credit_used
+            - coalesce((select sum(amount) from public.topup_credit_ledger where invoice = o.invoice and kind = 'return'), 0);
+  if v_amount > 0 then
+    insert into public.topup_credit_ledger (email, amount, kind, invoice, note, actor)
+    values (lower(o.contact_email), v_amount, 'refund', o.invoice, left(p_note, 300), p_actor);
+  end if;
+  update public.topup_orders
+     set status = 'refunded', refund_choice = 'credit', updated_at = now(),
+         refund_note = left(coalesce(p_note, 'Dijadikan saldo oleh pembeli'), 300),
+         public_message = 'Dana pesanan ini sudah menjadi saldo Vanillate Store untuk email pesanan. Masuk dengan Google memakai email yang sama untuk memakainya.'
+   where invoice = o.invoice;
+  perform public.topup_log(o.invoice, 'refund_credit', jsonb_build_object('actor', p_actor, 'amount', v_amount));
+  return jsonb_build_object('ok', true, 'amount', v_amount);
+end;
+$$;
+
+-- Pembeli memilih pengembalian lewat transfer (sekali). Bagian saldo langsung kembali.
+create or replace function public.topup_order_choose_transfer(p_invoice text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare o public.topup_orders;
+begin
+  update public.topup_orders
+     set refund_choice = 'transfer', updated_at = now(),
+         public_message = 'Kamu memilih pengembalian lewat transfer. Hubungi bantuan dengan nomor invoice ini dan rekening atau e-wallet tujuan.'
+   where invoice = p_invoice and status = 'failed' and paid_at is not null and refund_choice is null and total > 0
+  returning * into o;
+  if o.invoice is null then
+    return jsonb_build_object('ok', false, 'error', 'Pilihan pengembalian dana untuk pesanan ini sudah dibuat atau tidak tersedia.');
+  end if;
+  perform public.topup_credit_return(o, 'Bagian saldo dikembalikan, sisanya ditransfer');
+  perform public.topup_log(o.invoice, 'refund_transfer_chosen', '{}'::jsonb);
+  return jsonb_build_object('ok', true);
 end;
 $$;
 
@@ -540,6 +747,7 @@ begin
     returning *
   loop
     perform public.topup_release_voucher(o);
+    perform public.topup_credit_return(o, 'Pesanan kedaluwarsa');
     n := n + 1;
   end loop;
   delete from public.topup_events where created_at < now() - interval '180 days';
@@ -614,7 +822,7 @@ as $$
   select coalesce(jsonb_agg(jsonb_build_object(
            'invoice', o.invoice, 'key', o.lookup_key, 'status', o.status, 'game_name', o.game_name,
            'product_name', o.product_name, 'target', o.target, 'zone', o.zone, 'total', o.total,
-           'created_at', o.created_at,
+           'created_at', o.created_at, 'credit_used', o.credit_used,
            -- Untuk tombol di halaman Transaksi. buy_again: toko buka, game aktif,
            -- dan nominal yang sama masih dijual (Beli lagi). Bila tidak,
            -- game_active dan game_category dipakai tombol Cari produk serupa.
@@ -628,6 +836,42 @@ as $$
   left join public.topup_games g on g.slug = o.game_slug
   left join public.topup_products p on p.id = o.product_id
   left join public.topup_settings st on st.id = 1;
+$$;
+
+-- Saldo pembeli yang login: milik email akun Google yang terverifikasi.
+create or replace function public.topup_my_credit()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare v_email text;
+begin
+  select lower(u.email) into v_email from auth.users u
+   where u.id = auth.uid() and auth.uid() is not null and u.email is not null and u.email_confirmed_at is not null;
+  if v_email is null then
+    return jsonb_build_object('email', null, 'balance', 0, 'history', '[]'::jsonb);
+  end if;
+  return jsonb_build_object(
+    'email', v_email,
+    'balance', public.topup_credit_balance(v_email),
+    'history', coalesce((select jsonb_agg(jsonb_build_object('kind', l.kind, 'amount', l.amount, 'invoice', l.invoice,
+                                                             'created_at', l.created_at) order by l.id desc)
+                           from (select * from public.topup_credit_ledger where email = v_email
+                                  order by id desc limit 20) l), '[]'::jsonb));
+end;
+$$;
+
+-- Halaman Transaksi: riwayat dan saldo dalam SATU panggilan.
+create or replace function public.topup_my_account()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object('orders', public.topup_my_orders(), 'credit', public.topup_my_credit());
 $$;
 
 -- ─── Laporan admin (agregat) ────────────────────────────────────────────────
@@ -649,7 +893,7 @@ begin
      where created_at >= (p_from::timestamp at time zone 'Asia/Jakarta')
        and created_at <  ((p_to + 1)::timestamp at time zone 'Asia/Jakarta')
   ), ok as (
-    select *, total - fee - coalesce(cost_actual, cost) as profit from o where status = 'success'
+    select *, total + credit_used - fee - coalesce(cost_actual, cost) as profit from o where status = 'success'
   )
   select jsonb_build_object(
     'totals', (select jsonb_build_object(
@@ -658,16 +902,18 @@ begin
         'failed', count(*) filter (where status in ('failed', 'refunded')),
         'unpaid', count(*) filter (where status in ('unpaid', 'expired')),
         'pending', count(*) filter (where status in ('paid', 'processing')),
-        'need_refund', count(*) filter (where status = 'failed' and paid_at is not null)) from o),
+        'need_refund', count(*) filter (where status = 'failed' and paid_at is not null),
+        -- Saldo semua pembeli saat ini (bukan per rentang tanggal): kewajiban toko.
+        'credit_outstanding', (select coalesce(sum(amount), 0) from public.topup_credit_ledger)) from o),
     'money', (select jsonb_build_object(
-        'revenue', coalesce(sum(total), 0), 'fee', coalesce(sum(fee), 0),
+        'revenue', coalesce(sum(total + credit_used), 0), 'credit_used', coalesce(sum(credit_used), 0), 'fee', coalesce(sum(fee), 0),
         'cost', coalesce(sum(coalesce(cost_actual, cost)), 0), 'discount', coalesce(sum(discount), 0),
         'profit', coalesce(sum(profit), 0)) from ok),
     'by_day', coalesce((select jsonb_agg(x order by x->>'d') from (
-        select jsonb_build_object('d', d, 'orders', count(*), 'revenue', sum(total), 'profit', sum(profit)) x
+        select jsonb_build_object('d', d, 'orders', count(*), 'revenue', sum(total + credit_used), 'profit', sum(profit)) x
           from ok group by d) q), '[]'::jsonb),
     'by_game', coalesce((select jsonb_agg(x order by (x->>'revenue')::bigint desc) from (
-        select jsonb_build_object('game', game_name, 'orders', count(*), 'revenue', sum(total), 'profit', sum(profit)) x
+        select jsonb_build_object('game', game_name, 'orders', count(*), 'revenue', sum(total + credit_used), 'profit', sum(profit)) x
           from ok group by game_name) q), '[]'::jsonb))
   into r;
   return r;
@@ -692,6 +938,12 @@ begin
     'public.topup_order_apply(text, text, text, text, text, text, text, integer)',
     'public.topup_order_claim_notify(text)',
     'public.topup_order_refund(text, text, uuid)',
+    'public.topup_order_refund_credit(text, uuid, text)',
+    'public.topup_order_choose_transfer(text)',
+    'public.topup_credit_balance(text)',
+    'public.topup_credit_lock(text)',
+    'public.topup_credit_return(public.topup_orders, text)',
+    'public.topup_credit_append_only()',
     'public.topup_expire_unpaid()',
     'public.topup_sync_apply(jsonb, jsonb)',
     'public.topup_price_apply(jsonb)'
@@ -707,6 +959,10 @@ grant execute on function public.topup_catalog() to anon, authenticated, service
 grant execute on function public.topup_game(text) to anon, authenticated, service_role;
 revoke execute on function public.topup_my_orders() from public, anon;
 grant execute on function public.topup_my_orders() to authenticated;
+revoke execute on function public.topup_my_credit() from public, anon;
+grant execute on function public.topup_my_credit() to authenticated;
+revoke execute on function public.topup_my_account() from public, anon;
+grant execute on function public.topup_my_account() to authenticated;
 revoke execute on function public.topup_report(date, date) from public, anon;
 grant execute on function public.topup_report(date, date) to authenticated;
 

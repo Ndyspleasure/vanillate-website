@@ -45,7 +45,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
       </tbody></table></section>`;
     box.innerHTML = `<div class="grid gap-3 sm:grid-cols-4">
         ${k('Pesanan', String(t.orders))}${k('Berhasil', String(t.success))}${k('Gagal atau dikembalikan', String(t.failed))}${k('Perlu refund', String(t.need_refund))}
-        ${k('Omzet', rp(m.revenue))}${k('Biaya pembayaran', rp(m.fee))}${k('Modal Sancay', rp(m.cost))}${k('Laba bersih', rp(m.profit))}
+        ${k('Omzet', rp(m.revenue))}${m.credit_used ? k('Dibayar dengan saldo', rp(m.credit_used)) : ''}${k('Saldo pembeli (semua)', rp(t.credit_outstanding ?? 0))}${k('Biaya pembayaran', rp(m.fee))}${k('Modal Sancay', rp(m.cost))}${k('Laba bersih', rp(m.profit))}
       </div>
       ${tabel('Per game', 'Game', data.by_game, 'game')}
       ${tabel('Per hari', 'Tanggal', data.by_day, 'd')}`;

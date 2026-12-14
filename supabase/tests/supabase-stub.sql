@@ -32,6 +32,8 @@ create table if not exists auth.users (
   email text
 );
 
+alter table auth.users add column if not exists email_confirmed_at timestamptz;
+
 create table if not exists auth.identities (
   id              uuid primary key default gen_random_uuid(),
   provider_id     text not null,
