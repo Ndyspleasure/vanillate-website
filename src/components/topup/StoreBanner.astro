@@ -1,0 +1,101 @@
+---
+// Banner promo Vanillate Store (docs/TOPUP-PROMO.md). Diatur dari CMS
+// /admin/topup/banner. Data ikut RPC topup_catalog() yang sudah dipanggil
+// katalog (loadCatalog dibagi bersama): nol query tambahan. Geser otomatis
+// tiap 6 detik di browser saja, tanpa polling. Tersembunyi bila tidak ada banner.
+---
+
+<div id="toko-banner" class="hidden mb-4" aria-roledescription="carousel" aria-label="Promo Vanillate Store">
+  <div id="toko-banner-track" class="no-scrollbar flex snap-x snap-mandatory overflow-x-auto rounded-3xl shadow-xl shadow-ink-950/20 scroll-smooth"></div>
+  <div id="toko-banner-dots" class="mt-2.5 flex justify-center gap-1.5"></div>
+</div>
+
+<style>
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+</style>
+
+<script>
+  import { esc } from '@/lib/admin-ui';
+  import { loadCatalog, type Banner } from '@/lib/topup/client';
+
+  const box = document.getElementById('toko-banner')!;
+  const track = document.getElementById('toko-banner-track')!;
+  const dots = document.getElementById('toko-banner-dots')!;
+
+  // Kelas ditulis utuh supaya terbaca Tailwind.
+  const TEMA: Record<Banner['theme'], string> = {
+    amber: 'bg-gradient-to-br from-amber-300 via-amber-400 to-amber-500 text-ink-950',
+    teal: 'bg-gradient-to-br from-teal-400 via-teal-500 to-emerald-600 text-ink-950',
+    violet: 'bg-gradient-to-br from-violet-500 via-purple-500 to-fuchsia-500 text-white',
+    rose: 'bg-gradient-to-br from-rose-400 via-rose-500 to-pink-600 text-white',
+    ink: 'bg-gradient-to-br from-ink-800 via-ink-900 to-ink-950 text-cream-50',
+  };
+  const TOMBOL: Record<Banner['theme'], string> = {
+    amber: 'bg-ink-950 text-amber-400', teal: 'bg-ink-950 text-teal-300', violet: 'bg-white text-violet-700',
+    rose: 'bg-white text-rose-600', ink: 'bg-amber-500 text-ink-950',
+  };
+
+  function slide(b: Banner, i: number, n: number): string {
+    const luar = Boolean(b.link?.startsWith('https://'));
+    const tag = b.link ? 'a' : 'div';
+    const attr = b.link ? `href="${esc(b.link)}"${luar ? ' target="_blank" rel="noopener"' : ''}` : '';
+    const label = `aria-roledescription="slide" aria-label="${i + 1} dari ${n}: ${esc(b.title)}"`;
+    const dasar = 'relative block w-full flex-none snap-center overflow-hidden aspect-[2/1] sm:aspect-[3/1]';
+    if (b.image) {
+      return `<${tag} ${attr} ${label} class="${dasar} bg-ink-900">
+        <img src="${esc(b.image)}" alt="${esc(b.title)}" ${i ? 'loading="lazy"' : 'fetchpriority="high"'} class="absolute inset-0 h-full w-full object-cover" />
+      </${tag}>`;
+    }
+    const t = TEMA[b.theme] ?? TEMA.amber;
+    return `<${tag} ${attr} ${label} class="${dasar} ${t}">
+      <span class="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/20" aria-hidden="true"></span>
+      <span class="absolute right-20 -bottom-16 h-32 w-32 rounded-full bg-white/10" aria-hidden="true"></span>
+      <span class="relative flex h-full flex-col justify-center gap-1.5 p-5 md:p-10 max-w-2xl">
+        <span class="font-display text-xl sm:text-2xl md:text-4xl font-semibold tracking-tight leading-tight line-clamp-2">${esc(b.title)}</span>
+        ${b.subtitle ? `<span class="text-sm md:text-base opacity-80 line-clamp-2">${esc(b.subtitle)}</span>` : ''}
+        ${b.link ? `<span class="mt-1.5 inline-flex w-fit items-center rounded-full px-4 py-1.5 text-xs md:text-sm font-semibold ${TOMBOL[b.theme] ?? TOMBOL.amber}">${esc(b.cta_label || 'Lihat')}</span>` : ''}
+      </span>
+    </${tag}>`;
+  }
+
+  let aktif = 0;
+  let jeda = false;
+  const DOT = 'h-1.5 rounded-full transition-all';
+
+  function tandai(i: number) {
+    aktif = i;
+    dots.querySelectorAll<HTMLButtonElement>('button').forEach((d, j) => {
+      d.className = `${DOT} ${j === i ? 'w-5 bg-amber-500' : 'w-1.5 bg-ink-900/20 dark:bg-cream-100/25'}`;
+      d.setAttribute('aria-current', String(j === i));
+    });
+  }
+  const ke = (i: number) => track.scrollTo({ left: i * track.clientWidth, behavior: 'smooth' });
+
+  async function init() {
+    const { data } = await loadCatalog();
+    const list = data?.banners ?? [];
+    if (!list.length) return;
+    track.innerHTML = list.map((b, i) => slide(b, i, list.length)).join('');
+    box.classList.remove('hidden');
+    if (list.length < 2) return;
+    dots.innerHTML = list.map((_, i) => `<button type="button" aria-label="Banner ${i + 1}"></button>`).join('');
+    tandai(0);
+    dots.addEventListener('click', (e) => {
+      const i = [...dots.children].indexOf((e.target as HTMLElement).closest('button')!);
+      if (i >= 0) ke(i);
+    });
+    track.addEventListener('scroll', () => {
+      const i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
+      if (i !== aktif) tandai(i);
+    }, { passive: true });
+    for (const ev of ['pointerenter', 'focusin', 'touchstart']) track.addEventListener(ev, () => { jeda = true; }, { passive: true });
+    for (const ev of ['pointerleave', 'focusout']) track.addEventListener(ev, () => { jeda = false; });
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    setInterval(() => {
+      if (jeda || document.hidden) return;
+      ke((aktif + 1) % list.length);
+    }, 6000);
+  }
+  init();
+</script>

@@ -78,9 +78,10 @@ Deno.serve(async (req) => {
       const pid = Number(body.product_id);
       if (!/^[A-Z0-9]{3,24}$/.test(code) || !Number.isInteger(pid)) return reply(400, { error: 'Kode voucher tidak valid.' });
       const [v] = await io.select(`topup_vouchers?code=eq.${code}&select=*`);
-      const [p] = await io.select(`topup_products?id=eq.${pid}&select=game_slug,cost,price,price_override`);
+      const [p] = await io.select(`topup_products?id=eq.${pid}&select=game_slug,cost`);
       if (!p) return reply(400, { error: 'Nominal tidak ditemukan.' });
-      const price = Math.max(p.cost, p.price_override ?? p.price);
+      // Harga sekarang dari database (ikut flash sale), sama dengan yang dipakai checkout.
+      const price = Number(await io.rpc('topup_price_now', { p_product: pid })) || p.cost;
       const r = voucherDiscount(v ?? null, price, p.cost, p.game_slug);
       return reply(200, r.ok ? { ok: true, discount: r.discount } : { ok: false, error: r.reason });
     }

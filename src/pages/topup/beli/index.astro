@@ -159,12 +159,32 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
   }
 
   function renderProduk() {
-    $('produk').innerHTML = game!.products.map((p) => `
-      <button type="button" data-id="${p.id}" ${p.in_stock ? '' : 'disabled'} class="rounded-xl border border-ink-900/15 dark:border-cream-100/15 p-3 text-left disabled:opacity-40">
+    $('produk').innerHTML = game!.products.map((p) => {
+      const flash = p.flash && p.normal_price && p.normal_price > p.price;
+      return `
+      <button type="button" data-id="${p.id}" ${p.in_stock ? '' : 'disabled'} class="relative rounded-xl border ${flash ? 'border-rose-500/40 bg-rose-500/5' : 'border-ink-900/15 dark:border-cream-100/15'} p-3 text-left disabled:opacity-40">
+        ${flash ? '<span class="absolute -top-2 right-2 rounded-md bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">Flash Sale</span>' : ''}
         <span class="block text-sm font-medium">${esc(p.denom_label ?? p.name)}</span>
-        <span class="mt-1 block text-sm text-amber-700 dark:text-amber-400">${rupiah(p.price)}</span>
+        <span class="mt-1 block text-sm ${flash ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-amber-700 dark:text-amber-400'}">${rupiah(p.price)}</span>
+        ${flash ? `<span class="block text-xs text-ink-500 dark:text-cream-300/60"><s>${rupiah(p.normal_price)}</s>${p.flash!.left !== null ? `, sisa ${p.flash!.left}` : ''}</span>` : ''}
         ${p.in_stock ? '' : '<span class="mt-1 block text-xs">Stok habis</span>'}
-      </button>`).join('') || '<p class="text-sm">Belum ada nominal yang dijual.</p>';
+      </button>`;
+    }).join('') || '<p class="text-sm">Belum ada nominal yang dijual.</p>';
+  }
+
+  // Harga berubah saat checkout (flash sale mulai, selesai, atau habis): muat ulang daftar nominal.
+  async function segarkanProduk() {
+    const { data } = await loadGame(slug);
+    if (!data) return;
+    const id = produk?.id;
+    game = data;
+    produk = null; metode = null; diskon = 0; kodeVoucher = '';
+    $('v-msg').textContent = '';
+    $('metode').innerHTML = '';
+    renderProduk();
+    ringkas();
+    const b = id ? ($('produk').querySelector(`button[data-id="${id}"]`) as HTMLButtonElement | null) : null;
+    if (b && !b.disabled) b.click();
   }
 
   async function init() {
@@ -228,6 +248,9 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
       d = JSON.parse(sessionStorage.getItem('vanillate-beli-lagi') ?? 'null');
       sessionStorage.removeItem('vanillate-beli-lagi');
     } catch { d = null; }
+    // ?p= dari kartu flash sale di beranda: pilih nominal itu.
+    const p = Number(new URLSearchParams(location.search).get('p'));
+    if ((!d || d.g !== slug) && Number.isInteger(p) && p > 0) d = { g: slug, p };
     if (!d || d.g !== slug) return;
     const isi = (id: string, v?: string) => { const el = document.getElementById(id) as HTMLInputElement | null; if (el && v) el.value = String(v).slice(0, el.maxLength > 0 ? el.maxLength : 64); };
     isi('f-target', d.t);
@@ -290,10 +313,12 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     const { data, error } = await checkout({
       product_id: produk.id, target: val('f-target'), zone: val('f-zone'), email: val('email'), wa: val('wa'),
       method: lunasSaldo() ? '' : metode!.code, voucher: kodeVoucher, nickname: nickOk, use_credit: kredit() > 0,
+      expect_price: produk.price,
     });
     if (error || !data) {
       msg.textContent = error ?? 'Pesanan gagal dibuat.';
       btn.disabled = false; btn.textContent = 'Bayar sekarang';
+      if (error?.includes('Periksa harga terbaru')) await segarkanProduk();
       return;
     }
     try { localStorage.setItem(`topup:${data.invoice}`, data.key); } catch { /* abaikan */ }

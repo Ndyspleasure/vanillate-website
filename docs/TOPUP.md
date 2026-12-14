@@ -75,11 +75,13 @@ admin diberi tahu di Discord. Admin bisa menekan **Coba kirim lagi** atau
 | `/admin/topup` | Pesanan, ringkasan hari ini, saldo Sancay, cek, kirim ulang, refund |
 | `/admin/topup/katalog` | Pengaturan toko, sinkron katalog, tambah game dari Sancay, harga per game/produk |
 | `/admin/topup/voucher` | Voucher (langsung lewat RLS, editor) |
+| `/admin/topup/banner`, `/admin/topup/flashsale` | Banner beranda dan Flash Sale (`docs/TOPUP-PROMO.md`) |
 | `/admin/topup/laporan` | Laporan agregat `topup_report` |
 
 Harga jual = `modal + markup% + markup tetap`, dibulatkan ke atas ke
 kelipatan `round_to`, tidak pernah di bawah modal. Game dan produk bisa punya
-override. Potongan voucher tidak pernah membuat harga di bawah modal.
+override. Potongan voucher dan harga flash sale tidak pernah membuat harga di
+bawah modal.
 
 ## 4. Biaya sumber daya
 

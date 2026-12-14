@@ -11,9 +11,16 @@ export function topupClient(): SupabaseClient | null {
 }
 
 export interface CatalogGame { slug: string; name: string; category: string | null; publisher: string | null; image: string | null; popular: boolean; from_price: number | null }
-export interface Catalog { enabled: boolean; notice: string | null; games: CatalogGame[] }
+export interface Banner { id: number; title: string; subtitle: string | null; image: string | null; link: string | null; cta_label: string | null; theme: 'amber' | 'teal' | 'violet' | 'rose' | 'ink' }
+export interface FlashItem { product_id: number; game_slug: string; game_name: string; image: string | null; name: string; price: number; normal_price: number; quota: number | null; sold: number }
+export interface FlashSale { id: number; title: string; starts_at: string; ends_at: string; live: boolean; items: FlashItem[] }
+export interface Catalog { enabled: boolean; notice: string | null; games: CatalogGame[]; banners?: Banner[]; flash?: FlashSale | null }
 export interface Field { name: 'target' | 'zone'; label: string; required: boolean }
-export interface Product { id: number; name: string; denom_label: string | null; description: string | null; price: number; in_stock: boolean }
+export interface Product {
+  id: number; name: string; denom_label: string | null; description: string | null; price: number; in_stock: boolean;
+  /** Ada bila nominal ini sedang flash sale: harga normal (dicoret) dan sisa kuota (null = tanpa batas). */
+  normal_price?: number | null; flash?: { ends_at: string; left: number | null } | null;
+}
 export interface GameDetail { slug: string; name: string; category: string | null; publisher: string | null; image: string | null; fields: Field[]; nickname: boolean; note: string | null; notice: string | null; fee_by_buyer: boolean; products: Product[] }
 export interface PayMethod { code: string; name: string; image: string | null; fee: number; min?: number }
 
@@ -38,11 +45,25 @@ async function call<T>(body: Record<string, unknown>): Promise<{ data?: T; error
   return { data: data as T };
 }
 
-export async function loadCatalog(): Promise<{ data?: Catalog; error?: string }> {
-  const sb = topupClient();
-  if (!sb) return { error: 'Toko top up belum dikonfigurasi.' };
-  const { data, error } = await sb.rpc('topup_catalog');
-  return error ? { error: 'Katalog gagal dimuat.' } : { data: data as Catalog };
+let catalogOnce: Promise<{ data?: Catalog; error?: string }> | null = null;
+
+/** Katalog, banner, dan flash sale. Satu RPC per kunjungan, dipakai bersama semua bagian beranda. */
+export function loadCatalog(): Promise<{ data?: Catalog; error?: string }> {
+  catalogOnce ??= (async () => {
+    const sb = topupClient();
+    if (!sb) return { error: 'Toko top up belum dikonfigurasi.' };
+    const { data, error } = await sb.rpc('topup_catalog');
+    return error ? { error: 'Katalog gagal dimuat.' } : { data: data as Catalog };
+  })();
+  return catalogOnce;
+}
+
+/** Sisa waktu "01:02:03" atau "2 hari 03:04:05". */
+export function sisaWaktu(ms: number): string {
+  const t = Math.max(0, Math.floor(ms / 1000));
+  const d = Math.floor(t / 86400);
+  const hms = [Math.floor((t % 86400) / 3600), Math.floor((t % 3600) / 60), t % 60].map((n) => String(n).padStart(2, '0')).join(':');
+  return d ? `${d} hari ${hms}` : hms;
 }
 
 export async function loadGame(slug: string): Promise<{ data?: GameDetail | null; error?: string }> {

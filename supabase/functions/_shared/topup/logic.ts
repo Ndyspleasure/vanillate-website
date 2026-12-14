@@ -227,6 +227,8 @@ export interface CheckoutInput {
   method: string; voucher: string | null; nickname: string | null;
   /** Pakai saldo akun (butuh login Google). Metode boleh kosong bila saldo menutup semua. */
   use_credit?: boolean;
+  /** Harga yang dilihat pembeli. Database menolak pesanan bila harga sekarang berbeda (flash sale mulai atau selesai). */
+  expect_price?: number | null;
 }
 
 export function normalizeWa(v: string): string | null {
@@ -255,9 +257,11 @@ export function parseCheckout(body: Record<string, unknown>): { ok: true; input:
   const voucherRaw = String(body.voucher ?? '').trim().toUpperCase();
   if (voucherRaw && !/^[A-Z0-9]{3,24}$/.test(voucherRaw)) return { ok: false, error: 'Format kode voucher tidak valid.' };
   const nick = String(body.nickname ?? '').trim().slice(0, 64);
+  const expect = Number(body.expect_price);
+  const expectPrice = Number.isInteger(expect) && expect > 0 && expect < 1_000_000_000 ? expect : null;
   return {
     ok: true,
-    input: { product_id: productId, target, zone: zoneRaw || null, email: emailRaw, wa, method, voucher: voucherRaw || null, nickname: nick || null, use_credit: useCredit },
+    input: { product_id: productId, target, zone: zoneRaw || null, email: emailRaw, wa, method, voucher: voucherRaw || null, nickname: nick || null, use_credit: useCredit, expect_price: expectPrice },
   };
 }
 

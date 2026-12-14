@@ -6,6 +6,7 @@
 --  • topup_games     : game yang DIJUAL (dipilih admin dari katalog Sancay)
 --  • topup_products  : nominal per game, modal (cost) dan harga jual (price)
 --  • topup_vouchers  : kode promo
+--  • topup_banners, topup_flash_sales, topup_flash_items : promo beranda (docs/TOPUP-PROMO.md)
 --  • topup_orders    : pesanan pembeli (invoice = ref_id Sancay = merchantOrderId Duitku)
 --  • topup_events    : jejak audit per pesanan (dihapus setelah 180 hari)
 --
@@ -200,6 +201,55 @@ begin
   end if;
 end $$;
 
+-- ─── Banner & Flash Sale (docs/TOPUP-PROMO.md) ──────────────────────────────
+-- Diatur dari CMS (/admin/topup/banner, /admin/topup/flashsale), dibaca pembeli
+-- lewat topup_catalog() yang memang sudah dipanggil sekali saat beranda dibuka:
+-- tidak ada query tambahan untuk pengunjung. Harga flash sale ditegakkan di
+-- topup_order_create (bukan dari browser), kuota diklaim atomik seperti voucher.
+create table if not exists public.topup_banners (
+  id         bigint generated always as identity primary key,
+  title      text not null check (char_length(title) between 1 and 80),
+  subtitle   text check (subtitle is null or char_length(subtitle) <= 160),
+  image      text check (image is null or (char_length(image) <= 500 and image ~ '^https://')),
+  link       text check (link is null or (char_length(link) <= 300 and link ~ '^(/([^/].*)?|https://\S+)$')),
+  cta_label  text check (cta_label is null or char_length(cta_label) <= 30),
+  theme      text not null default 'amber' check (theme in ('amber', 'teal', 'violet', 'rose', 'ink')),
+  active     boolean not null default true,
+  starts_at  timestamptz,
+  ends_at    timestamptz,
+  sort       integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (starts_at is null or ends_at is null or ends_at > starts_at)
+);
+
+create table if not exists public.topup_flash_sales (
+  id         bigint generated always as identity primary key,
+  title      text not null check (char_length(title) between 1 and 60),
+  starts_at  timestamptz not null,
+  ends_at    timestamptz not null,
+  active     boolean not null default true,
+  created_at timestamptz not null default now(),
+  check (ends_at > starts_at),
+  check (ends_at - starts_at <= interval '31 days')
+);
+
+create table if not exists public.topup_flash_items (
+  id         bigint generated always as identity primary key,
+  sale_id    bigint not null references public.topup_flash_sales (id) on delete cascade,
+  product_id integer not null references public.topup_products (id) on delete cascade,
+  price      integer not null check (price > 0),
+  quota      integer check (quota is null or quota > 0),
+  sold       integer not null default 0 check (sold >= 0),
+  sort       integer not null default 0,
+  created_at timestamptz not null default now(),
+  unique (sale_id, product_id)
+);
+create index if not exists topup_flash_items_product_idx on public.topup_flash_items (product_id);
+
+-- Item flash sale yang dipakai pesanan (tanpa FK: riwayat pesanan tetap utuh bila item dihapus).
+alter table public.topup_orders add column if not exists flash_item_id bigint;
+
 -- ─── RLS & hak akses ────────────────────────────────────────────────────────
 
 alter table public.topup_settings enable row level security;
@@ -209,6 +259,9 @@ alter table public.topup_vouchers enable row level security;
 alter table public.topup_orders   enable row level security;
 alter table public.topup_events   enable row level security;
 alter table public.topup_credit_ledger enable row level security;
+alter table public.topup_banners     enable row level security;
+alter table public.topup_flash_sales enable row level security;
+alter table public.topup_flash_items enable row level security;
 
 revoke all on public.topup_settings, public.topup_games, public.topup_products,
               public.topup_vouchers, public.topup_orders, public.topup_events
@@ -228,15 +281,24 @@ grant all on public.topup_settings, public.topup_games, public.topup_products,
 revoke all on public.topup_credit_ledger from anon, authenticated;
 grant select on public.topup_credit_ledger to authenticated;
 grant select, insert on public.topup_credit_ledger to service_role;
+revoke all on public.topup_banners, public.topup_flash_sales, public.topup_flash_items from anon, authenticated;
+grant select, insert, delete on public.topup_banners, public.topup_flash_sales, public.topup_flash_items to authenticated;
+grant update (title, subtitle, image, link, cta_label, theme, active, starts_at, ends_at, sort, updated_at)
+  on public.topup_banners to authenticated;
+grant update (title, starts_at, ends_at, active) on public.topup_flash_sales to authenticated;
+grant update (price, quota, sort) on public.topup_flash_items to authenticated;
+grant all on public.topup_banners, public.topup_flash_sales, public.topup_flash_items to service_role;
 
 do $$
 declare t text;
 begin
-  foreach t in array array['topup_settings','topup_games','topup_products','topup_vouchers','topup_orders','topup_events','topup_credit_ledger'] loop
+  foreach t in array array['topup_settings','topup_games','topup_products','topup_vouchers','topup_orders','topup_events','topup_credit_ledger',
+                          'topup_banners','topup_flash_sales','topup_flash_items'] loop
     execute format('drop policy if exists "admin baca %1$s" on public.%1$I', t);
     execute format('create policy "admin baca %1$s" on public.%1$I for select to authenticated using (public.is_admin())', t);
   end loop;
-  foreach t in array array['topup_settings','topup_games','topup_products','topup_vouchers'] loop
+  foreach t in array array['topup_settings','topup_games','topup_products','topup_vouchers',
+                          'topup_banners','topup_flash_sales','topup_flash_items'] loop
     execute format('drop policy if exists "editor ubah %1$s" on public.%1$I', t);
     execute format('create policy "editor ubah %1$s" on public.%1$I for update to authenticated using (public.is_admin_editor()) with check (public.is_admin_editor())', t);
   end loop;
@@ -251,8 +313,58 @@ create policy "editor tambah topup_vouchers" on public.topup_vouchers
 drop policy if exists "editor hapus topup_vouchers" on public.topup_vouchers;
 create policy "editor hapus topup_vouchers" on public.topup_vouchers
   for delete to authenticated using (public.is_admin_editor() and used = 0);
+do $$
+declare t text;
+begin
+  foreach t in array array['topup_banners','topup_flash_sales','topup_flash_items'] loop
+    execute format('drop policy if exists "editor tambah %1$s" on public.%1$I', t);
+    execute format('create policy "editor tambah %1$s" on public.%1$I for insert to authenticated with check (public.is_admin_editor())', t);
+  end loop;
+end $$;
+drop policy if exists "editor hapus topup_banners" on public.topup_banners;
+create policy "editor hapus topup_banners" on public.topup_banners
+  for delete to authenticated using (public.is_admin_editor());
+-- Item yang sudah terjual tidak bisa dihapus (riwayat kuota); matikan acaranya saja.
+drop policy if exists "editor hapus topup_flash_items" on public.topup_flash_items;
+create policy "editor hapus topup_flash_items" on public.topup_flash_items
+  for delete to authenticated using (public.is_admin_editor() and sold = 0);
+drop policy if exists "editor hapus topup_flash_sales" on public.topup_flash_sales;
+create policy "editor hapus topup_flash_sales" on public.topup_flash_sales
+  for delete to authenticated using (public.is_admin_editor()
+    and not exists (select 1 from public.topup_flash_items i where i.sale_id = topup_flash_sales.id and i.sold > 0));
 
 -- ─── Katalog publik (tanpa modal) ───────────────────────────────────────────
+
+-- Item flash sale yang berlaku sekarang untuk satu produk: acara aktif dan sedang
+-- berjalan, kuota masih ada, dan memang lebih murah dari harga normal.
+create or replace function public.topup_flash_pick(p_product integer)
+returns public.topup_flash_items
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select i.* from public.topup_flash_items i
+    join public.topup_flash_sales s on s.id = i.sale_id
+    join public.topup_products p on p.id = i.product_id
+   where i.product_id = p_product and s.active and s.starts_at <= now() and s.ends_at > now()
+     and (i.quota is null or i.sold < i.quota)
+     and i.price < coalesce(p.price_override, p.price)
+   order by i.price, i.id
+   limit 1;
+$$;
+
+-- Harga jual saat ini (flash sale bila ada), tidak pernah di bawah modal.
+create or replace function public.topup_price_now(p_product integer)
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select greatest(coalesce((public.topup_flash_pick(p.id)).price, coalesce(p.price_override, p.price)), p.cost)
+    from public.topup_products p where p.id = p_product;
+$$;
 
 create or replace function public.topup_catalog()
 returns jsonb
@@ -268,10 +380,45 @@ as $$
       select jsonb_agg(jsonb_build_object(
                'slug', g.slug, 'name', g.name, 'category', g.category, 'publisher', g.publisher,
                'image', g.image, 'popular', g.popular,
-               'from_price', (select min(greatest(coalesce(p.price_override, p.price), p.cost)) from public.topup_products p
+               'from_price', (select min(public.topup_price_now(p.id)) from public.topup_products p
                                where p.game_slug = g.slug and p.active and not p.gone and p.in_stock))
              order by g.popular desc, g.sort, g.name)
-      from public.topup_games g where g.active), '[]'::jsonb) else '[]'::jsonb end)
+      from public.topup_games g where g.active), '[]'::jsonb) else '[]'::jsonb end,
+    -- Banner tampil juga saat toko ditutup (misalnya pengumuman pembukaan). Maks. 8.
+    'banners', coalesce((
+      select jsonb_agg(jsonb_build_object('id', b.id, 'title', b.title, 'subtitle', b.subtitle, 'image', b.image,
+                                          'link', b.link, 'cta_label', b.cta_label, 'theme', b.theme) order by b.sort, b.id)
+        from (select * from public.topup_banners
+               where active and (starts_at is null or starts_at <= now()) and (ends_at is null or ends_at > now())
+               order by sort, id limit 8) b), '[]'::jsonb),
+    -- Satu acara flash sale: yang sedang berjalan, atau yang dimulai dalam 2 hari.
+    'flash', case when s.enabled then (
+      select jsonb_build_object(
+               'id', fs.id, 'title', fs.title, 'starts_at', fs.starts_at, 'ends_at', fs.ends_at,
+               'live', fs.starts_at <= now(),
+               'items', coalesce((
+                 select jsonb_agg(jsonb_build_object(
+                          'product_id', p.id, 'game_slug', g.slug, 'game_name', g.name, 'image', g.image,
+                          'name', coalesce(p.denom_label, p.name),
+                          'price', greatest(i.price, p.cost),
+                          'normal_price', greatest(coalesce(p.price_override, p.price), p.cost),
+                          'quota', i.quota, 'sold', i.sold) order by i.sort, i.id)
+                   from public.topup_flash_items i
+                   join public.topup_products p on p.id = i.product_id
+                   join public.topup_games g on g.slug = p.game_slug
+                  where i.sale_id = fs.id and p.active and not p.gone and p.in_stock and g.active
+                    and i.price < coalesce(p.price_override, p.price)), '[]'::jsonb))
+        from public.topup_flash_sales fs
+       where fs.active and fs.ends_at > now() and fs.starts_at <= now() + interval '2 days'
+         -- Lewati acara yang tidak punya nominal untuk ditampilkan (semua mati,
+         -- stok habis, atau tidak lebih murah), supaya acara lain yang berjalan tetap tampil.
+         and exists (select 1 from public.topup_flash_items i
+                       join public.topup_products p on p.id = i.product_id
+                       join public.topup_games g on g.slug = p.game_slug
+                      where i.sale_id = fs.id and p.active and not p.gone and p.in_stock and g.active
+                        and i.price < coalesce(p.price_override, p.price))
+       order by (fs.starts_at <= now()) desc, fs.starts_at, fs.ends_at
+       limit 1) end)
   from public.topup_settings s where s.id = 1;
 $$;
 
@@ -288,10 +435,18 @@ as $$
     'notice', s.notice, 'fee_by_buyer', s.fee_by_buyer,
     'products', coalesce((
       select jsonb_agg(jsonb_build_object(
-               'id', p.id, 'name', p.name, 'denom_label', p.denom_label, 'description', p.description,
-               'price', greatest(coalesce(p.price_override, p.price), p.cost), 'in_stock', p.in_stock)
-             order by p.sort, greatest(coalesce(p.price_override, p.price), p.cost))
-      from public.topup_products p where p.game_slug = g.slug and p.active and not p.gone), '[]'::jsonb)
+               'id', x.id, 'name', x.name, 'denom_label', x.denom_label, 'description', x.description,
+               'price', greatest(coalesce(x.flash_price, x.normal), x.cost), 'in_stock', x.in_stock,
+               'normal_price', case when x.flash_price is not null then greatest(x.normal, x.cost) end,
+               'flash', case when x.flash_price is not null then jsonb_build_object(
+                          'ends_at', x.flash_ends, 'left', case when x.quota is null then null else greatest(0, x.quota - x.sold) end) end)
+             order by x.sort, greatest(x.normal, x.cost))
+      from (select p.*, coalesce(p.price_override, p.price) as normal,
+                   f.price as flash_price, f.quota, f.sold,
+                   (select fs.ends_at from public.topup_flash_sales fs where fs.id = f.sale_id) as flash_ends
+              from public.topup_products p
+              left join lateral public.topup_flash_pick(p.id) f on true
+             where p.game_slug = g.slug and p.active and not p.gone) x), '[]'::jsonb)
   ) end
   from public.topup_settings s
   left join public.topup_games g on g.slug = p_slug and g.active
@@ -357,6 +512,7 @@ declare
   pr public.topup_products;
   g public.topup_games;
   v public.topup_vouchers;
+  fi public.topup_flash_items;
   v_price integer;
   v_disc integer := 0;
   v_code text := nullif(upper(trim(p->>'voucher')), '');
@@ -385,8 +541,15 @@ begin
     return jsonb_build_object('ok', false, 'error', 'Server atau zone wajib diisi untuk game ini.');
   end if;
   v_price := coalesce(pr.price_override, pr.price);
+  fi := public.topup_flash_pick(pr.id);
+  if fi.id is not null then v_price := fi.price; end if;
   if v_price < pr.cost then v_price := pr.cost; end if;
-
+  -- Harga yang dilihat pembeli harus sama dengan harga sekarang (flash sale bisa
+  -- dimulai, berakhir, atau habis kuotanya di antara keduanya).
+  if (p->>'expect_price') is not null and (p->>'expect_price') ~ '^[0-9]{1,9}$'
+     and (p->>'expect_price')::integer <> v_price then
+    return jsonb_build_object('ok', false, 'error', 'Harga nominal ini baru saja berubah. Periksa harga terbaru lalu coba lagi.', 'price_changed', true);
+  end if;
   if v_code is not null then
     update public.topup_vouchers t set used = t.used + 1
      where t.code = v_code and t.active
@@ -408,6 +571,19 @@ begin
     end if;
   end if;
 
+  -- Kuota flash diklaim SETELAH voucher: urutan kunci baris selalu voucher lalu
+  -- item flash (sama dengan topup_release_voucher dan topup_order_mark_paid),
+  -- supaya checkout dan pembatalan yang berjalan bersamaan tidak saling deadlock.
+  if fi.id is not null then
+    update public.topup_flash_items t set sold = t.sold + 1
+     where t.id = fi.id and (t.quota is null or t.sold < t.quota)
+    returning * into fi;
+    if fi.id is null then
+      if v.code is not null then update public.topup_vouchers set used = used - 1 where code = v.code; end if;
+      return jsonb_build_object('ok', false, 'error', 'Kuota flash sale nominal ini baru saja habis. Periksa harga terbaru lalu coba lagi.', 'price_changed', true);
+    end if;
+  end if;
+
   -- Saldo: dipakai sebanyak mungkin sampai menutup harga. Sisa dibayar seperti biasa.
   if coalesce((p->>'use_credit')::boolean, false) and v_email is not null then
     perform public.topup_credit_lock(v_email);
@@ -416,13 +592,14 @@ begin
   v_paid := v_credit > 0 and v_credit = v_price - v_disc;
   if not v_paid and nullif(p->>'method', '') is null then
     if v.code is not null then update public.topup_vouchers set used = used - 1 where code = v.code; end if;
+    if fi.id is not null then update public.topup_flash_items set sold = greatest(0, sold - 1) where id = fi.id; end if;
     return jsonb_build_object('ok', false, 'error', 'Pilih metode pembayaran.');
   end if;
 
   insert into public.topup_orders (
     invoice, lookup_key, user_id, game_slug, game_name, product_id, product_name,
     target, zone, nickname, contact_email, contact_wa, cost, price, discount, total,
-    voucher_code, pay_method, pay_name, pay_expires_at, credit_used, status, paid_at)
+    voucher_code, pay_method, pay_name, pay_expires_at, credit_used, status, paid_at, flash_item_id)
   values (
     p->>'invoice', p->>'lookup_key', nullif(p->>'user_id', '')::uuid, g.slug, g.name, pr.id,
     coalesce(pr.denom_label, pr.name),
@@ -435,13 +612,14 @@ begin
     case when v_paid then null else now() + make_interval(mins => s.pay_expiry_min) end,
     v_credit,
     case when v_paid then 'paid' else 'unpaid' end,
-    case when v_paid then now() end)
+    case when v_paid then now() end,
+    fi.id)
   returning * into o;
   if v_credit > 0 then
     insert into public.topup_credit_ledger (email, amount, kind, invoice)
     values (v_email, -v_credit, 'spend', o.invoice);
   end if;
-  perform public.topup_log(o.invoice, 'created', jsonb_build_object('product', pr.id, 'price', v_price, 'discount', v_disc, 'credit', v_credit));
+  perform public.topup_log(o.invoice, 'created', jsonb_build_object('product', pr.id, 'price', v_price, 'discount', v_disc, 'credit', v_credit, 'flash', fi.id));
   return jsonb_build_object('ok', true, 'invoice', o.invoice, 'subtotal', o.total, 'cost', o.cost,
                             'fee_by_buyer', s.fee_by_buyer, 'expiry_min', s.pay_expiry_min,
                             'product_name', o.product_name, 'game_name', o.game_name,
@@ -449,7 +627,7 @@ begin
 end;
 $$;
 
--- Lepas voucher sekali saja (pesanan batal sebelum dibayar).
+-- Lepas voucher dan kuota flash sale sekali saja (pesanan batal sebelum dibayar).
 create or replace function public.topup_release_voucher(o public.topup_orders)
 returns void
 language sql
@@ -457,6 +635,7 @@ security definer
 set search_path = ''
 as $$
   update public.topup_vouchers set used = greatest(0, used - 1) where code = o.voucher_code;
+  update public.topup_flash_items set sold = greatest(0, sold - 1) where id = o.flash_item_id;
 $$;
 
 -- Simpan tagihan Duitku. Hanya untuk pesanan unpaid yang belum punya tagihan.
@@ -534,6 +713,9 @@ begin
   -- Pesanan kedaluwarsa yang ternyata dibayar: voucher diklaim ulang tanpa batas kuota.
   if o.voucher_code is not null and o.done_at is not null then
     update public.topup_vouchers set used = used + 1 where code = o.voucher_code;
+  end if;
+  if o.flash_item_id is not null and o.done_at is not null then
+    update public.topup_flash_items set sold = sold + 1 where id = o.flash_item_id;
   end if;
   update public.topup_orders set done_at = null where invoice = o.invoice;
   perform public.topup_log(p_invoice, 'paid', jsonb_build_object('amount', p_amount, 'ref', p_ref));
@@ -929,6 +1111,8 @@ begin
     'public.topup_log(text, text, jsonb)',
     'public.topup_order_create(jsonb)',
     'public.topup_release_voucher(public.topup_orders)',
+    'public.topup_flash_pick(integer)',
+    'public.topup_price_now(integer)',
     'public.topup_order_set_payment(text, integer, integer, text, text, text, text, text)',
     'public.topup_order_cancel(text, text, text, text)',
     'public.topup_order_mark_paid(text, integer, text)',

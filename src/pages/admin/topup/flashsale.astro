@@ -1,0 +1,230 @@
+---
+// Top Up: Flash Sale. Langsung lewat RLS (editor menulis, viewer membaca).
+// Harga flash ditegakkan database saat checkout (topup_order_create), kuota
+// diklaim atomik, tidak pernah di bawah modal. docs/TOPUP-PROMO.md.
+import AdminLayout from '@layouts/AdminLayout.astro';
+import AdminPageHeader from '@components/AdminPageHeader.astro';
+const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500';
+const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5';
+---
+
+<AdminLayout title="Top Up: Flash Sale" active="topup-flashsale">
+  <AdminPageHeader eyebrow="Top Up" title="Flash Sale" description="Harga khusus untuk waktu terbatas, dengan kuota per nominal. Beranda menampilkan acara yang sedang berjalan, atau yang dimulai dalam 2 hari." />
+  <div class="px-6 lg:px-10 py-8 space-y-8">
+    <form id="f-s" class="hidden rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 grid gap-4 sm:grid-cols-4" novalidate>
+      <p class="sm:col-span-4 text-sm font-semibold">Acara baru</p>
+      <div class="sm:col-span-2"><label class="block text-sm mb-1" for="s-title">Nama acara</label><input id="s-title" maxlength="60" class={INPUT} placeholder="Flash Sale Jumat" /></div>
+      <div><label class="block text-sm mb-1" for="s-start">Mulai</label><input id="s-start" type="datetime-local" class={INPUT} /></div>
+      <div><label class="block text-sm mb-1" for="s-end">Selesai</label><input id="s-end" type="datetime-local" class={INPUT} /></div>
+      <div class="sm:col-span-4 flex items-center gap-3"><button class={BTN}>Buat acara</button><span id="s-msg" class="text-sm" role="status"></span></div>
+    </form>
+
+    <div id="acara" class="overflow-x-auto"></div>
+
+    <section id="detail" class="hidden space-y-4">
+      <h2 id="d-judul" class="font-display text-lg font-semibold"></h2>
+      <form id="f-i" class="hidden rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 grid gap-4 sm:grid-cols-5" novalidate>
+        <div><label class="block text-sm mb-1" for="i-game">Game</label><select id="i-game" class={INPUT}><option value="">Pilih game</option></select></div>
+        <div class="sm:col-span-2"><label class="block text-sm mb-1" for="i-prod">Nominal</label><select id="i-prod" class={INPUT} disabled><option value="">Pilih game dulu</option></select></div>
+        <div><label class="block text-sm mb-1" for="i-price">Harga flash (Rp)</label><input id="i-price" type="number" min="1" class={INPUT} /></div>
+        <div><label class="block text-sm mb-1" for="i-quota">Kuota</label><input id="i-quota" type="number" min="1" class={INPUT} placeholder="tanpa batas" /></div>
+        <p id="i-info" class="sm:col-span-5 text-xs text-ink-500 dark:text-cream-300/60"></p>
+        <div class="sm:col-span-5 flex items-center gap-3"><button class={BTN}>Tambah nominal</button><span id="i-msg" class="text-sm" role="status"></span></div>
+      </form>
+      <div id="items" class="overflow-x-auto"></div>
+    </section>
+  </div>
+</AdminLayout>
+
+<script>
+  import { getSupabase } from '@/lib/supabase';
+  import { esc, stateBlock, pesanError } from '@/lib/admin-ui';
+  import { rp, tgl } from '@/lib/topup/admin';
+
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const inp = (id: string) => el<HTMLInputElement>(id);
+  const BTN = 'rounded-lg border border-ink-900/15 dark:border-cream-100/15 px-3 py-1.5 text-xs hover:bg-ink-900/5 dark:hover:bg-cream-100/5';
+  const SMALL = 'w-24 rounded-lg border border-ink-900/15 dark:border-cream-100/15 bg-transparent px-2 py-1 text-xs';
+  let edit = false;
+  let sales: any[] = [];
+  let pilih: number | null = null;
+  let produk: any[] = [];
+
+  const dariLokal = (v: string) => (v ? new Date(v).toISOString() : null);
+  const normal = (p: any) => Math.max(p.cost, p.price_override ?? p.price);
+
+  document.addEventListener('admin:ready', async (e) => {
+    const r = (e as CustomEvent).detail?.role;
+    edit = r === 'owner' || r === 'admin';
+    if (edit) el('f-s').classList.remove('hidden');
+    const { data: games } = await getSupabase()!.from('topup_games').select('slug,name').eq('active', true).order('name');
+    el('i-game').insertAdjacentHTML('beforeend', (games ?? []).map((g: any) => `<option value="${esc(g.slug)}">${esc(g.name)}</option>`).join(''));
+    el('i-game').addEventListener('change', muatProduk);
+    el('i-prod').addEventListener('change', info);
+    inp('i-price').addEventListener('input', info);
+    el('f-s').addEventListener('submit', buatAcara);
+    el('f-i').addEventListener('submit', tambahItem);
+    el('acara').addEventListener('click', aksiAcara);
+    el('items').addEventListener('click', aksiItem);
+    void muat();
+  });
+
+  function status(s: any): string {
+    const now = Date.now();
+    if (!s.active) return 'Mati';
+    if (Date.parse(s.ends_at) <= now) return 'Selesai';
+    if (Date.parse(s.starts_at) > now) return 'Terjadwal';
+    return 'Berjalan';
+  }
+
+  async function buatAcara(e: Event) {
+    e.preventDefault();
+    const msg = el('s-msg');
+    const title = inp('s-title').value.trim();
+    const start = dariLokal(inp('s-start').value);
+    const end = dariLokal(inp('s-end').value);
+    if (!title || !start || !end) { msg.textContent = 'Isi nama, waktu mulai, dan waktu selesai.'; return; }
+    if (end <= start) { msg.textContent = 'Waktu selesai harus setelah waktu mulai.'; return; }
+    if (Date.parse(end) - Date.parse(start) > 31 * 86400000) { msg.textContent = 'Satu acara paling lama 31 hari.'; return; }
+    const { data, error } = await getSupabase()!.from('topup_flash_sales').insert({ title, starts_at: start, ends_at: end }).select('id').single();
+    if (error) { msg.textContent = pesanError(error); return; }
+    msg.textContent = 'Acara dibuat. Tambahkan nominal di bawah.';
+    (el('f-s') as HTMLFormElement).reset();
+    pilih = data.id;
+    void muat();
+  }
+
+  async function muat() {
+    const { data, error } = await getSupabase()!.from('topup_flash_sales')
+      .select('*, topup_flash_items(sold)').order('starts_at', { ascending: false }).limit(50);
+    if (error) { el('acara').innerHTML = stateBlock('error', pesanError(error)); return; }
+    sales = data ?? [];
+    if (!sales.length) { el('acara').innerHTML = stateBlock('empty', 'Belum ada acara flash sale.'); el('detail').classList.add('hidden'); return; }
+    el('acara').innerHTML = `<table class="w-full text-sm"><thead><tr class="text-left text-xs text-ink-500 dark:text-cream-300/60"><th class="py-2">Acara</th><th>Waktu</th><th>Nominal</th><th>Terjual</th><th>Status</th><th></th></tr></thead><tbody>
+      ${sales.map((s) => {
+        const items = s.topup_flash_items ?? [];
+        const sold = items.reduce((n: number, i: any) => n + i.sold, 0);
+        return `<tr class="border-t border-ink-900/5 dark:border-cream-100/5 ${s.id === pilih ? 'bg-amber-500/10' : ''}">
+          <td class="py-2 font-medium">${esc(s.title)}</td>
+          <td class="text-xs">${esc(tgl(s.starts_at))}<br />sampai ${esc(tgl(s.ends_at))}</td>
+          <td>${items.length}</td><td>${sold}</td><td>${status(s)}</td>
+          <td class="whitespace-nowrap"><button type="button" class="${BTN}" data-buka="${s.id}">Kelola</button>
+            ${edit ? `<button type="button" class="${BTN}" data-toggle="${s.id}" data-on="${s.active ? 0 : 1}">${s.active ? 'Matikan' : 'Aktifkan'}</button>
+            ${status(s) === 'Berjalan' ? `<button type="button" class="${BTN}" data-akhiri="${s.id}">Akhiri sekarang</button>` : ''}
+            ${sold === 0 ? `<button type="button" class="${BTN}" data-hapus="${s.id}">Hapus</button>` : ''}` : ''}</td></tr>`;
+      }).join('')}</tbody></table>`;
+    if (pilih && sales.some((s) => s.id === pilih)) void muatItem();
+    else el('detail').classList.add('hidden');
+  }
+
+  async function aksiAcara(e: Event) {
+    const b = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
+    if (!b) return;
+    const sb = getSupabase()!;
+    if (b.dataset.buka) { pilih = Number(b.dataset.buka); void muat(); return; }
+    if (!edit) return;
+    let error: any = null;
+    if (b.dataset.toggle) ({ error } = await sb.from('topup_flash_sales').update({ active: b.dataset.on === '1' }).eq('id', Number(b.dataset.toggle)));
+    else if (b.dataset.akhiri) {
+      if (!confirm('Akhiri acara ini sekarang? Harga kembali normal saat itu juga.')) return;
+      const s = sales.find((x) => x.id === Number(b.dataset.akhiri));
+      // Selesai harus setelah mulai (aturan tabel).
+      const akhir = new Date(Math.max(Date.now(), Date.parse(s.starts_at) + 1000)).toISOString();
+      ({ error } = await sb.from('topup_flash_sales').update({ ends_at: akhir }).eq('id', s.id));
+    } else if (b.dataset.hapus) {
+      if (!confirm('Hapus acara ini beserta daftar nominalnya?')) return;
+      ({ error } = await sb.from('topup_flash_sales').delete().eq('id', Number(b.dataset.hapus)));
+      if (!error && pilih === Number(b.dataset.hapus)) pilih = null;
+    }
+    if (error) alert(pesanError(error));
+    void muat();
+  }
+
+  async function muatProduk() {
+    const slug = el<HTMLSelectElement>('i-game').value;
+    const sel = el<HTMLSelectElement>('i-prod');
+    produk = [];
+    sel.disabled = !slug;
+    sel.innerHTML = '<option value="">Pilih nominal</option>';
+    if (!slug) return info();
+    const { data } = await getSupabase()!.from('topup_products')
+      .select('id,name,denom_label,cost,price,price_override,in_stock').eq('game_slug', slug).eq('active', true).eq('gone', false).order('sort').order('price');
+    produk = data ?? [];
+    sel.insertAdjacentHTML('beforeend', produk.map((p) =>
+      `<option value="${p.id}">${esc(p.denom_label ?? p.name)} (${rp(normal(p))})${p.in_stock ? '' : ', stok habis'}</option>`).join(''));
+    info();
+  }
+
+  function info() {
+    const p = produk.find((x) => x.id === Number(el<HTMLSelectElement>('i-prod').value));
+    const harga = Math.round(Number(inp('i-price').value) || 0);
+    if (!p) { el('i-info').textContent = ''; return; }
+    let t = `Harga normal ${rp(normal(p))}, modal ${rp(p.cost)}.`;
+    if (harga && harga < p.cost) t += ` Harga flash di bawah modal, jadi pembeli membayar ${rp(p.cost)} (harga modal).`;
+    else if (harga && harga >= normal(p)) t += ' Harga flash harus lebih murah dari harga normal, kalau tidak nominal ini tidak ikut flash sale.';
+    else if (harga) t += ` Potongan ${Math.round((1 - harga / normal(p)) * 100)}%, laba kotor ${rp(harga - p.cost)} sebelum biaya pembayaran.`;
+    el('i-info').textContent = t;
+  }
+
+  async function tambahItem(e: Event) {
+    e.preventDefault();
+    const msg = el('i-msg');
+    const pid = Number(el<HTMLSelectElement>('i-prod').value);
+    const price = Math.round(Number(inp('i-price').value));
+    const q = inp('i-quota').value;
+    if (!pid || !price || price < 1) { msg.textContent = 'Pilih nominal dan isi harga flash.'; return; }
+    const p = produk.find((x) => x.id === pid);
+    if (p && price >= normal(p)) { msg.textContent = 'Harga flash harus lebih murah dari harga normal.'; return; }
+    const { error } = await getSupabase()!.from('topup_flash_items').insert({ sale_id: pilih, product_id: pid, price, quota: q === '' ? null : Math.max(1, Math.round(Number(q))) });
+    msg.textContent = error ? (error.code === '23505' ? 'Nominal ini sudah ada di acara ini.' : pesanError(error)) : 'Nominal ditambahkan.';
+    if (!error) { inp('i-price').value = ''; inp('i-quota').value = ''; info(); void muatItem(); }
+  }
+
+  async function muatItem() {
+    const s = sales.find((x) => x.id === pilih);
+    if (!s) return;
+    el('detail').classList.remove('hidden');
+    el('d-judul').textContent = `${s.title}: daftar nominal`;
+    if (edit) el('f-i').classList.remove('hidden');
+    const { data, error } = await getSupabase()!.from('topup_flash_items')
+      .select('*, topup_products(name,denom_label,cost,price,price_override,in_stock,active,gone,game_slug)').eq('sale_id', pilih!).order('sort').order('id');
+    if (error) { el('items').innerHTML = stateBlock('error', pesanError(error)); return; }
+    if (!data?.length) { el('items').innerHTML = stateBlock('empty', 'Belum ada nominal di acara ini.'); return; }
+    el('items').innerHTML = `<table class="w-full text-sm"><thead><tr class="text-left text-xs text-ink-500 dark:text-cream-300/60"><th class="py-2">Nominal</th><th>Normal</th><th>Modal</th><th>Harga flash</th><th>Kuota</th><th>Terjual</th><th>Urutan</th><th></th></tr></thead><tbody>
+      ${data.map((i: any) => {
+        const p = i.topup_products ?? {};
+        const n = normal(p);
+        const catatan = !p.active || p.gone ? 'nominal tidak dijual' : !p.in_stock ? 'stok habis' : i.price >= n ? 'tidak lebih murah, tidak tampil' : i.price < p.cost ? `dijual seharga modal ${rp(p.cost)}` : '';
+        return `<tr class="border-t border-ink-900/5 dark:border-cream-100/5" data-id="${i.id}">
+          <td class="py-2"><span class="text-xs text-ink-500 dark:text-cream-300/60">${esc(p.game_slug ?? '')}</span><br />${esc(p.denom_label ?? p.name ?? '')}${catatan ? `<br /><span class="text-xs text-rose-600">${esc(catatan)}</span>` : ''}</td>
+          <td>${rp(n)}</td><td>${rp(p.cost)}</td>
+          <td>${edit ? `<input type="number" min="1" class="${SMALL}" data-f="price" value="${i.price}" />` : rp(i.price)}</td>
+          <td>${edit ? `<input type="number" min="1" class="${SMALL}" data-f="quota" value="${i.quota ?? ''}" placeholder="tanpa batas" />` : (i.quota ?? 'tanpa batas')}</td>
+          <td>${i.sold}</td>
+          <td>${edit ? `<input type="number" class="${SMALL} w-16" data-f="sort" value="${i.sort}" />` : i.sort}</td>
+          <td class="whitespace-nowrap">${edit ? `<button type="button" class="${BTN}" data-simpan="${i.id}">Simpan</button>
+            ${i.sold === 0 ? `<button type="button" class="${BTN}" data-hapus-item="${i.id}">Hapus</button>` : ''}` : ''}</td></tr>`;
+      }).join('')}</tbody></table>
+      <p class="mt-2 text-xs text-ink-500 dark:text-cream-300/60">Nominal yang sudah terjual tidak bisa dihapus. Untuk menghentikannya, matikan atau akhiri acaranya.</p>`;
+  }
+
+  async function aksiItem(e: Event) {
+    const b = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
+    if (!b || !edit) return;
+    const sb = getSupabase()!;
+    let error: any = null;
+    if (b.dataset.simpan) {
+      const tr = b.closest('tr')!;
+      const v = (f: string) => (tr.querySelector(`[data-f="${f}"]`) as HTMLInputElement).value;
+      const price = Math.round(Number(v('price')));
+      if (!price || price < 1) { alert('Isi harga flash.'); return; }
+      ({ error } = await sb.from('topup_flash_items').update({
+        price, quota: v('quota') === '' ? null : Math.max(1, Math.round(Number(v('quota')))), sort: Math.round(Number(v('sort')) || 0),
+      }).eq('id', Number(b.dataset.simpan)));
+    } else if (b.dataset.hapusItem) {
+      ({ error } = await sb.from('topup_flash_items').delete().eq('id', Number(b.dataset.hapusItem)));
+    }
+    if (error) alert(pesanError(error));
+    void muat();
+  }
+</script>

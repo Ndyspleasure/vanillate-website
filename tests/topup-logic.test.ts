@@ -93,6 +93,13 @@ test('validasi checkout', () => {
     assert.equal(ok.input.wa, '6281234567890');
     assert.equal(ok.input.method, 'SP');
     assert.equal(ok.input.email, 'pembeli@contoh.id');
+    assert.equal(ok.input.expect_price, null);
+  }
+  const harga = parseCheckout({ ...base, expect_price: 22000 });
+  assert.ok(harga.ok && harga.input.expect_price === 22000, 'harga yang dilihat pembeli diteruskan');
+  for (const salah of ['abc', -1, 1.5, 1e12, null]) {
+    const r = parseCheckout({ ...base, expect_price: salah });
+    assert.ok(r.ok && r.input.expect_price === null, `expect_price tidak valid diabaikan: ${salah}`);
   }
   assert.equal(parseCheckout({ ...base, wa: '', email: '' }).ok, false, 'kontak wajib');
   assert.equal(parseCheckout({ ...base, email: '', wa: '081234567890' }).ok, false, 'email wajib walau WA diisi');
