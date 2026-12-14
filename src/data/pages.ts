@@ -42,7 +42,7 @@ export const pageSchemas: PageSchema[] = [
     description: 'Halaman depan toko top up: judul dan kolom cari, katalog game, cara beli (dengan metode bayar), banner bot, dan FAQ. Banner promo dan flash sale diatur di menu Top Up.',
     fields: [
       { key: 'heroTitle', label: 'Judul hero (sebelum kata beraksen)', type: 'text', help: 'Buat pendek: satu baris di ponsel' },
-      { key: 'heroTitleAccent', label: 'Kata beraksen (miring, warna emas)', type: 'text' },
+      { key: 'heroTitleAccent', label: 'Lanjutan judul (teks biasa, tanpa aksen)', type: 'text' },
       { key: 'catalogTitle', label: 'Judul section daftar game', type: 'text' },
       { key: 'stepsTitle', label: 'Judul section cara beli', type: 'text' },
       { key: 'steps', label: 'Langkah cara beli', type: 'pairs', help: 'Satu per baris: Judul | Deskripsi' },

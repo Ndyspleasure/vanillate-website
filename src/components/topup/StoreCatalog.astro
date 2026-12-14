@@ -67,8 +67,8 @@ import Vani from '@components/mascot/Vani.astro';
   function tile(g: CatalogGame): string {
     const habis = !g.from_price;
     const gambar = g.image
-      ? `<img src="${esc(g.image)}" alt="" loading="lazy" class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 ${habis ? 'grayscale' : ''}" />`
-      : `<span class="flex h-full w-full items-center justify-center bg-gradient-to-br from-amber-400 to-teal-500 font-display text-xl font-semibold text-ink-950">${esc(inisial(g.name))}</span>`;
+      ? `<img src="${esc(g.image)}" alt="" loading="lazy" class="h-full w-full object-cover ${habis ? 'grayscale' : ''}" />`
+      : `<span class="flex h-full w-full items-center justify-center bg-amber-400 font-display text-xl font-semibold text-ink-950">${esc(inisial(g.name))}</span>`;
     const label = habis ? 'Stok habis' : `Mulai ${rupiah(g.from_price)}`;
     return `
       <a href="/topup/beli/?g=${encodeURIComponent(g.slug)}" class="group flex flex-col items-center text-center" title="${esc(g.name)}. ${esc(label)}">
