@@ -7,7 +7,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
 ---
 
 <BaseLayout title="Invoice Top Up" description="Status pesanan top up." noindex={true}>
-  <section class="container-page max-w-2xl pt-12 pb-20">
+  <section class="container-page max-w-2xl pt-6 md:pt-12 pb-20">
     <a href="/" class="text-sm text-ink-500 dark:text-cream-300/60 hover:text-amber-600">Kembali ke daftar game</a>
     <div id="box" class={`mt-6 ${CARD}`}>
       <p class="text-sm text-ink-500 dark:text-cream-300/60">Memuat pesanan…</p>
@@ -65,7 +65,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
       : (o.status === 'paid' || o.status === 'processing') ? '<div class="mt-6 rounded-xl border border-sky-500/30 bg-sky-500/10 p-4 text-sm">Pembayaran diterima. Top up sedang diproses, biasanya selesai dalam beberapa menit.</div>' : '';
     box.innerHTML = `
       <div class="flex flex-wrap items-start justify-between gap-3">
-        <div><p class="text-xs uppercase tracking-wider text-ink-500 dark:text-cream-300/60">Invoice</p>
+        <div><p class="text-sm text-ink-500 dark:text-cream-300/60">Nomor invoice</p>
         <h1 class="font-mono text-xl font-semibold">${esc(o.invoice)}</h1></div>
         <span class="rounded-full px-3 py-1 text-sm ${STATUS_STYLE[o.status] ?? ''}">${esc(o.status_label)}</span>
       </div>

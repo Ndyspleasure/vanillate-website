@@ -39,17 +39,15 @@ export const pageSchemas: PageSchema[] = [
   {
     key: 'home',
     label: 'Beranda (Vanillate Store)',
-    description: 'Halaman depan toko top up: hero, katalog game, cara beli, metode bayar, banner bot, dan FAQ.',
+    description: 'Halaman depan toko top up: judul dan kolom cari, katalog game, cara beli (dengan metode bayar), banner bot, dan FAQ. Banner promo dan flash sale diatur di menu Top Up.',
     fields: [
-      { key: 'heroEyebrow', label: 'Eyebrow hero', type: 'text' },
-      { key: 'heroTitle', label: 'Judul hero (sebelum kata beraksen)', type: 'text' },
-      { key: 'heroTitleAccent', label: 'Kata beraksen (miring, warna emas)', type: 'text' },
-      { key: 'heroLead', label: 'Paragraf hero', type: 'textarea' },
+      { key: 'heroTitle', label: 'Judul hero (sebelum kata beraksen)', type: 'text', help: 'Buat pendek: satu baris di ponsel' },
+      { key: 'heroTitleAccent', label: 'Lanjutan judul (teks biasa, tanpa aksen)', type: 'text' },
       { key: 'catalogTitle', label: 'Judul section daftar game', type: 'text' },
       { key: 'stepsTitle', label: 'Judul section cara beli', type: 'text' },
       { key: 'steps', label: 'Langkah cara beli', type: 'pairs', help: 'Satu per baris: Judul | Deskripsi' },
-      { key: 'payTitle', label: 'Judul section metode bayar', type: 'text' },
-      { key: 'payDesc', label: 'Deskripsi metode bayar', type: 'textarea' },
+      { key: 'payTitle', label: 'Judul metode bayar (di dalam Cara beli)', type: 'text' },
+      { key: 'payDesc', label: 'Catatan metode bayar (teks kecil)', type: 'textarea' },
       { key: 'payMethods', label: 'Daftar metode bayar', type: 'list', help: 'Satu per baris, tampil sebagai label' },
       { key: 'botTitle', label: 'Judul banner bot Discord', type: 'text' },
       { key: 'botText', label: 'Teks banner bot Discord', type: 'text' },
@@ -116,11 +114,8 @@ export const pageSchemas: PageSchema[] = [
 // ─── Teks bawaan (yang sedang tayang) ────────────────────────────────────────
 export const pageDefaults: Record<string, Record<string, any>> = {
   home: {
-    heroEyebrow: 'Vanillate Store',
-    heroTitle: 'Top up game cepat,',
+    heroTitle: 'Top up game,',
     heroTitleAccent: 'langsung masuk.',
-    heroLead:
-      'Pilih game, isi ID akun, lalu bayar pakai QRIS, virtual account, atau e-wallet. Pesanan diproses otomatis begitu pembayaran diterima.',
     catalogTitle: 'Pilih game',
     stepsTitle: 'Cara beli',
     steps: [
@@ -128,7 +123,7 @@ export const pageDefaults: Record<string, Record<string, any>> = {
       { title: 'Isi ID akun', desc: 'Masukkan ID akun game dengan benar. Untuk game tertentu, nama akunmu dicek dulu sebelum bayar.' },
       { title: 'Bayar dan selesai', desc: 'Bayar lewat metode pilihanmu. Pesanan dikirim otomatis dan kamu menerima tautan invoice untuk memantau statusnya.' },
     ],
-    payTitle: 'Bayar dengan cara yang kamu suka',
+    payTitle: 'Metode bayar',
     payDesc: 'Pembayaran diproses oleh penyedia layanan pembayaran berizin di Indonesia. Metode yang tersedia ditampilkan saat checkout beserta biayanya.',
     payMethods: ['QRIS', 'Virtual Account', 'E-wallet'],
     botTitle: 'Punya server Discord?',

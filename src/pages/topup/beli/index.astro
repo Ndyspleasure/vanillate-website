@@ -3,13 +3,13 @@
 // Biaya: 1 RPC topup_game saat dibuka, 1 panggilan metode bayar per nominal
 // (di-cache Edge Function), cek nama akun dan voucher hanya saat diklik.
 import BaseLayout from '@layouts/BaseLayout.astro';
-const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-4 py-2.5 text-sm outline-none focus:border-amber-500 transition-colors';
+const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-4 py-2.5 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/30 transition-colors';
 const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/40 dark:bg-ink-900/40 p-5';
 const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-amber-500 text-sm font-semibold text-ink-900';
 ---
 
 <BaseLayout title="Beli Top Up" description="Isi ID akun, pilih nominal, lalu bayar. Top up diproses otomatis." noindex={true}>
-  <section class="container-page pt-12 pb-20">
+  <section class="container-page pt-6 md:pt-12 pb-20">
     <a href="/" class="text-sm text-ink-500 dark:text-cream-300/60 hover:text-amber-600">Kembali ke daftar game</a>
     <div id="kosong" class="hidden mt-10 text-sm"></div>
 
@@ -82,14 +82,39 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
       </aside>
     </div>
   </section>
+
+  <!-- Bilah bayar di layar kecil: total dan tombol Bayar selalu terlihat setelah
+       nominal dipilih, supaya pembeli tidak perlu menggulir ke ringkasan. -->
+  <div id="bar" class="beli-bar hidden lg:hidden fixed inset-x-0 z-30 border-t border-ink-900/10 dark:border-cream-100/10 bg-cream-50 dark:bg-ink-950">
+    <div class="container-page flex items-center gap-3 py-2.5">
+      <div class="min-w-0 flex-1">
+        <p class="text-xs text-ink-500 dark:text-cream-300/70"><span id="bar-produk"></span></p>
+        <p id="bar-total" class="font-display text-lg font-semibold leading-tight">Rp0</p>
+        <p id="bar-msg" class="text-xs text-rose-600 dark:text-rose-400" role="alert"></p>
+      </div>
+      <button type="button" id="bar-bayar" class="flex-none rounded-xl bg-amber-500 px-5 py-3 font-semibold text-ink-900 hover:bg-amber-400 disabled:opacity-50">Bayar sekarang</button>
+    </div>
+  </div>
 </BaseLayout>
+
+<style is:global>
+  .beli-bar { bottom: env(safe-area-inset-bottom); }
+  @media (max-width: 1023px) {
+    body:has(.beli-bar:not(.hidden)) #back-to-top { display: none; }
+    body:has(.beli-bar:not(.hidden)) .vani-contact { display: none; }
+    body:has(.beli-bar:not(.hidden)) main { padding-bottom: 5.5rem; }
+  }
+  @media (max-width: 767px) {
+    body:has(.store-bottom-nav) .beli-bar { bottom: calc(64px + env(safe-area-inset-bottom)); }
+  }
+</style>
 
 <script>
   import { esc } from '@/lib/admin-ui';
   import { checkout, loadGame, methods, myCredit, nickname, rupiah, voucher, type CreditInfo, type GameDetail, type PayMethod, type Product } from '@/lib/topup/client';
   import { getChatSupabase } from '@/lib/customer-auth';
 
-  const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-4 py-2.5 text-sm outline-none focus:border-amber-500 transition-colors';
+  const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-4 py-2.5 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/30 transition-colors';
   const PILIH = 'border-amber-500 ring-2 ring-amber-500/40';
   const $ = (id: string) => document.getElementById(id)!;
   const slug = new URLSearchParams(location.search).get('g') ?? '';
@@ -123,6 +148,9 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     $('r-saldo-row').classList.toggle('hidden', k === 0);
     $('r-saldo').textContent = `−${rupiah(k)}`;
     $('r-total').textContent = rupiah(Math.max(0, harga - diskon - k) + fee);
+    $('bar').classList.toggle('hidden', !produk);
+    $('bar-produk').textContent = produk ? `${produk.denom_label ?? produk.name}${metode ? `, ${metode.name}` : ''}` : '';
+    $('bar-total').textContent = $('r-total').textContent;
   }
 
   async function muatMetode() {
@@ -163,7 +191,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
       const flash = p.flash && p.normal_price && p.normal_price > p.price;
       return `
       <button type="button" data-id="${p.id}" ${p.in_stock ? '' : 'disabled'} class="relative rounded-xl border ${flash ? 'border-rose-500/40 bg-rose-500/5' : 'border-ink-900/15 dark:border-cream-100/15'} p-3 text-left disabled:opacity-40">
-        ${flash ? '<span class="absolute -top-2 right-2 rounded-md bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">Flash Sale</span>' : ''}
+        ${flash ? '<span class="absolute -top-2 right-2 rounded-md bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">Flash sale</span>' : ''}
         <span class="block text-sm font-medium">${esc(p.denom_label ?? p.name)}</span>
         <span class="mt-1 block text-sm ${flash ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-amber-700 dark:text-amber-400'}">${rupiah(p.price)}</span>
         ${flash ? `<span class="block text-xs text-ink-500 dark:text-cream-300/60"><s>${rupiah(p.normal_price)}</s>${p.flash!.left !== null ? `, sisa ${p.flash!.left}` : ''}</span>` : ''}
@@ -300,16 +328,34 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     await muatMetode();
   });
 
+  // Pesan galat tampil di ringkasan dan di bilah bayar, lalu bagian yang
+  // kurang digulir ke tengah layar (kolom isian langsung difokuskan).
+  function salah(teks: string, id: string) {
+    $('msg').textContent = teks;
+    $('bar-msg').textContent = teks;
+    const el = document.getElementById(id);
+    if (!el) return;
+    const halus = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ block: 'center', behavior: halus ? 'smooth' : 'auto' });
+    if (el instanceof HTMLInputElement) el.focus({ preventScroll: true });
+  }
+  const tombol = () => [$('b-bayar'), $('bar-bayar')] as HTMLButtonElement[];
+  function sibuk(ya: boolean) {
+    for (const b of tombol()) { b.disabled = ya; b.textContent = ya ? 'Membuat tagihan…' : 'Bayar sekarang'; }
+  }
+
+  $('bar-bayar').addEventListener('click', () => $('b-bayar').click());
+
   $('b-bayar').addEventListener('click', async () => {
     const msg = $('msg');
     msg.textContent = '';
-    if (!val('f-target')) { msg.textContent = 'Isi ID akun.'; return; }
-    if (game!.fields.some((f) => f.name === 'zone' && f.required) && !val('f-zone')) { msg.textContent = 'Isi server atau zone.'; return; }
-    if (!produk) { msg.textContent = 'Pilih nominal.'; return; }
-    if (!metode && !lunasSaldo()) { msg.textContent = 'Pilih metode pembayaran.'; return; }
-    if (!val('email')) { msg.textContent = 'Isi email.'; return; }
-    const btn = $('b-bayar') as HTMLButtonElement;
-    btn.disabled = true; btn.textContent = 'Membuat tagihan…';
+    $('bar-msg').textContent = '';
+    if (!val('f-target')) return salah('Isi ID akun.', 'f-target');
+    if (game!.fields.some((f) => f.name === 'zone' && f.required) && !val('f-zone')) return salah('Isi server atau zone.', 'f-zone');
+    if (!produk) return salah('Pilih nominal.', 'produk');
+    if (!metode && !lunasSaldo()) return salah('Pilih metode pembayaran.', 'metode');
+    if (!val('email')) return salah('Isi email.', 'email');
+    sibuk(true);
     const { data, error } = await checkout({
       product_id: produk.id, target: val('f-target'), zone: val('f-zone'), email: val('email'), wa: val('wa'),
       method: lunasSaldo() ? '' : metode!.code, voucher: kodeVoucher, nickname: nickOk, use_credit: kredit() > 0,
@@ -317,7 +363,8 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     });
     if (error || !data) {
       msg.textContent = error ?? 'Pesanan gagal dibuat.';
-      btn.disabled = false; btn.textContent = 'Bayar sekarang';
+      $('bar-msg').textContent = msg.textContent;
+      sibuk(false);
       if (error?.includes('Periksa harga terbaru')) await segarkanProduk();
       return;
     }

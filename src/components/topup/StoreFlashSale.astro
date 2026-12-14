@@ -6,8 +6,8 @@
 import Icon from '@components/Icon.astro';
 ---
 
-<section id="flash" class="hidden container-page pt-8" aria-labelledby="flash-judul">
-  <div class="rounded-3xl bg-gradient-to-br from-rose-500 via-rose-600 to-orange-500 p-4 md:p-6 text-white shadow-lg shadow-rose-500/20">
+<section id="flash" class="hidden container-page pt-4" aria-labelledby="flash-judul">
+  <div class="rounded-2xl bg-rose-600 p-4 md:p-6 text-white">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h2 id="flash-judul" class="inline-flex items-center gap-2 font-display text-lg md:text-2xl font-semibold tracking-tight">
         <Icon name="zap" class="h-5 w-5 md:h-6 md:w-6 text-amber-300" />
@@ -44,18 +44,18 @@ import Icon from '@components/Icon.astro';
     const bisa = live && !habis;
     const gambar = it.image
       ? `<img src="${esc(it.image)}" alt="" loading="lazy" class="h-full w-full object-cover ${habis ? 'grayscale' : ''}" />`
-      : `<span class="flex h-full w-full items-center justify-center bg-gradient-to-br from-amber-400 to-teal-500 font-display text-xl font-semibold text-ink-950">${esc(inisial(it.game_name))}</span>`;
+      : `<span class="flex h-full w-full items-center justify-center bg-amber-400 font-display text-xl font-semibold text-ink-950">${esc(inisial(it.game_name))}</span>`;
     const persen = it.quota ? Math.min(100, Math.round((it.sold / it.quota) * 100)) : 0;
     const bar = it.quota
       ? `<span class="mt-2 block h-4 overflow-hidden rounded-full bg-rose-500/15 relative">
-           <span class="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-rose-500 to-orange-500" style="width:${persen}%"></span>
+           <span class="absolute inset-y-0 left-0 rounded-full bg-rose-500" style="width:${persen}%"></span>
            <span class="relative block text-center text-[10px] font-semibold leading-4 ${persen > 55 ? 'text-white' : 'text-rose-700 dark:text-rose-300'}">${habis ? 'Habis' : `Sisa ${it.quota - it.sold}`}</span>
          </span>`
       : `<span class="mt-2 block text-center text-[10px] font-semibold text-rose-600 dark:text-rose-300">${it.sold ? `${it.sold} terjual` : 'Stok tersedia'}</span>`;
     const isi = `
       <span class="relative block aspect-square overflow-hidden rounded-xl bg-ink-900/5">
         ${gambar}
-        ${hemat > 0 ? `<span class="absolute right-1 top-1 rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-ink-950">−${hemat}%</span>` : ''}
+        ${hemat > 0 ? `<span class="absolute right-1 top-1 rounded-md bg-ink-950 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">−${hemat}%</span>` : ''}
         ${habis ? '<span class="absolute inset-0 flex items-center justify-center bg-ink-950/55 text-sm font-semibold text-white">Habis</span>' : ''}
       </span>
       <span class="mt-2 block truncate text-[11px] text-ink-500 dark:text-cream-300/70">${esc(it.game_name)}</span>
@@ -63,7 +63,7 @@ import Icon from '@components/Icon.astro';
       <span class="mt-1 block text-base font-bold text-rose-600 dark:text-rose-400">${rupiah(it.price)}</span>
       <span class="block text-xs text-ink-400 line-through">${rupiah(it.normal_price)}</span>
       ${bar}`;
-    const cls = 'w-36 sm:w-40 flex-none snap-start rounded-2xl bg-cream-50 dark:bg-ink-950 p-2.5 text-ink-900 dark:text-cream-50';
+    const cls = 'w-36 sm:w-40 flex-none snap-start rounded-xl bg-cream-50 dark:bg-ink-950 p-2.5 text-ink-900 dark:text-cream-50';
     return bisa
       ? `<a href="/topup/beli/?g=${encodeURIComponent(it.game_slug)}&p=${it.product_id}" class="${cls} hover:ring-2 hover:ring-amber-300 transition">${isi}</a>`
       : `<div class="${cls} ${habis ? 'opacity-80' : ''}" aria-disabled="true">${isi}</div>`;

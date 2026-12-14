@@ -11,7 +11,7 @@ Cara kerja toko (Duitku, Sancay, relay, Edge Function) tetap di `docs/TOPUP.md`.
 
 | Bagian | Isi |
 |---|---|
-| Beranda `/` | Tata letak ala aplikasi toko: pita atas gelap dengan kolom cari besar, banner promo dari CMS (carousel, bila ada), banner metode bayar, Flash Sale dari CMS (bila ada acara, `docs/TOPUP-PROMO.md`), tab kategori + grid ikon game (`StoreCatalog`, 4 kolom di ponsel), cara beli, banner kecil bot Vanillate.ID, FAQ (dengan data terstruktur `FAQPage`) |
+| Beranda `/` | Tata letak ala aplikasi toko, langsung ke produk (permintaan pemilik 2026-12-14): pita atas gelap yang pendek (judul satu baris + kolom cari, tanpa paragraf dan tanpa label di bawah kolom cari), banner promo dari CMS (carousel, bila ada), Flash Sale dari CMS (bila ada acara, `docs/TOPUP-PROMO.md`), tab kategori + grid ikon game (`StoreCatalog`, 4 kolom di ponsel), cara beli (di dalamnya metode bayar dan tiga jaminan toko, ringkas), banner kecil bot Vanillate.ID, FAQ (dengan data terstruktur `FAQPage`) |
 | Menu bawah (ponsel) | `StoreBottomNav`: Beranda, Transaksi, Bantuan. Hanya di `/`, `/topup/*`, `/support`; tombol kembali ke atas dinaikkan, Vani kontak disembunyikan di ponsel |
 | Transaksi `/topup/riwayat` | Lacak pesanan (invoice + kontak) dan riwayat pembeli yang login Google, dengan empat saringan status berangka (Semua, Belum Bayar, Diproses, Selesai) yang muat satu baris di ponsel, dihitung di browser tanpa query tambahan, dan tombol Beli lagi yang mengisi ulang formulir beli |
 | Menu atas | Top Up, Cek Pesanan, Ketentuan, Bantuan, dan tombol "Top Up Sekarang" (sebelumnya "Gabung Discord") |
