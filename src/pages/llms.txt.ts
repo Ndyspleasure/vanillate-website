@@ -22,13 +22,15 @@ export const GET: APIRoute = async () => {
     });
 
   const body = [
-    '# Vanillate.ID',
+    '# Vanillate Store (vanillate.id)',
     '',
-    `> ${site.description} Layanan utamanya adalah bot Discord Vanillate.ID (game seperti Sambung Kata, fitur sosial, dan Vanillate Dashboard untuk mengatur bot dari website), serta blog panduan dan tips berbahasa Indonesia.`,
+    `> ${site.description} Selain toko top up, situs ini juga memuat bot Discord Vanillate.ID beserta Vanillate Dashboard, serta blog panduan berbahasa Indonesia.`,
     '',
     '## Halaman Utama',
     '',
-    `- [Beranda](${abs('/')}): ${oneLine(site.tagline)}`,
+    `- [Top Up Game](${abs('/')}): ${oneLine(site.tagline)}`,
+    `- [Ketentuan dan Kebijakan Refund](${abs('/topup/ketentuan/')}): Proses pesanan, pembayaran, pesanan gagal, dan pengembalian dana.`,
+    `- [Bot Discord Vanillate.ID](${abs('/products/vanillateID/')}): Bot Discord untuk game dan fitur server.`,
     `- [Blog](${abs('/blog')}): Tips, panduan, dan cerita di balik produk ${site.name}.`,
     '',
     '## Panduan & Artikel Blog',

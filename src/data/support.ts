@@ -79,6 +79,12 @@ export type SupportOption = {
 
 export const supportProducts: SupportOption[] = [
   {
+    id: 'topup',
+    label: 'Vanillate Store (Top Up)',
+    desc: 'Pesanan top up belum masuk, gagal, atau pengembalian dana. Sertakan nomor invoice.',
+    icon: 'store',
+  },
+  {
     id: 'vanillateID',
     label: 'Vanillate.ID (Discord Bot)',
     desc: 'Bot Discord untuk game, sosial, dan pengelolaan server.',

@@ -10,7 +10,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
 
 <BaseLayout title="Beli Top Up" description="Isi ID akun, pilih nominal, lalu bayar. Top up diproses otomatis." noindex={true}>
   <section class="container-page pt-12 pb-20">
-    <a href="/topup/" class="text-sm text-ink-500 dark:text-cream-300/60 hover:text-amber-600">Kembali ke daftar game</a>
+    <a href="/" class="text-sm text-ink-500 dark:text-cream-300/60 hover:text-amber-600">Kembali ke daftar game</a>
     <div id="kosong" class="hidden mt-10 text-sm"></div>
 
     <div id="isi" class="hidden mt-6 grid gap-6 lg:grid-cols-[1fr_340px]">
@@ -148,7 +148,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
   async function init() {
     const { data, error } = await loadGame(slug);
     if (error || !data) {
-      $('kosong').innerHTML = esc(error ?? 'Game tidak ditemukan atau toko sedang ditutup.') + ' <a class="text-amber-600 underline" href="/topup/">Lihat game lain</a>';
+      $('kosong').innerHTML = esc(error ?? 'Game tidak ditemukan atau toko sedang ditutup.') + ' <a class="text-amber-600 underline" href="/">Lihat game lain</a>';
       $('kosong').classList.remove('hidden');
       return;
     }
