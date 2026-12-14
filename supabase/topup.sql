@@ -410,6 +410,13 @@ as $$
                     and i.price < coalesce(p.price_override, p.price)), '[]'::jsonb))
         from public.topup_flash_sales fs
        where fs.active and fs.ends_at > now() and fs.starts_at <= now() + interval '2 days'
+         -- Lewati acara yang tidak punya nominal untuk ditampilkan (semua mati,
+         -- stok habis, atau tidak lebih murah), supaya acara lain yang berjalan tetap tampil.
+         and exists (select 1 from public.topup_flash_items i
+                       join public.topup_products p on p.id = i.product_id
+                       join public.topup_games g on g.slug = p.game_slug
+                      where i.sale_id = fs.id and p.active and not p.gone and p.in_stock and g.active
+                        and i.price < coalesce(p.price_override, p.price))
        order by (fs.starts_at <= now()) desc, fs.starts_at, fs.ends_at
        limit 1) end)
   from public.topup_settings s where s.id = 1;
@@ -543,15 +550,6 @@ begin
      and (p->>'expect_price')::integer <> v_price then
     return jsonb_build_object('ok', false, 'error', 'Harga nominal ini baru saja berubah. Periksa harga terbaru lalu coba lagi.', 'price_changed', true);
   end if;
-  if fi.id is not null then
-    update public.topup_flash_items t set sold = t.sold + 1
-     where t.id = fi.id and (t.quota is null or t.sold < t.quota)
-    returning * into fi;
-    if fi.id is null then
-      return jsonb_build_object('ok', false, 'error', 'Kuota flash sale nominal ini baru saja habis. Periksa harga terbaru lalu coba lagi.', 'price_changed', true);
-    end if;
-  end if;
-
   if v_code is not null then
     update public.topup_vouchers t set used = t.used + 1
      where t.code = v_code and t.active
@@ -562,7 +560,6 @@ begin
        and v_price >= t.min_amount
     returning * into v;
     if v.code is null then
-      if fi.id is not null then update public.topup_flash_items set sold = greatest(0, sold - 1) where id = fi.id; end if;
       return jsonb_build_object('ok', false, 'error', 'Voucher tidak berlaku untuk pesanan ini.');
     end if;
     v_disc := case when v.kind = 'percent' then floor(v_price * v.value / 100.0)::integer else v.value end;
@@ -570,8 +567,20 @@ begin
     v_disc := greatest(0, least(v_disc, v_price - pr.cost));
     if v_disc = 0 then
       update public.topup_vouchers set used = used - 1 where code = v.code;
-      if fi.id is not null then update public.topup_flash_items set sold = greatest(0, sold - 1) where id = fi.id; end if;
       return jsonb_build_object('ok', false, 'error', 'Voucher tidak memberi potongan untuk produk ini.');
+    end if;
+  end if;
+
+  -- Kuota flash diklaim SETELAH voucher: urutan kunci baris selalu voucher lalu
+  -- item flash (sama dengan topup_release_voucher dan topup_order_mark_paid),
+  -- supaya checkout dan pembatalan yang berjalan bersamaan tidak saling deadlock.
+  if fi.id is not null then
+    update public.topup_flash_items t set sold = t.sold + 1
+     where t.id = fi.id and (t.quota is null or t.sold < t.quota)
+    returning * into fi;
+    if fi.id is null then
+      if v.code is not null then update public.topup_vouchers set used = used - 1 where code = v.code; end if;
+      return jsonb_build_object('ok', false, 'error', 'Kuota flash sale nominal ini baru saja habis. Periksa harga terbaru lalu coba lagi.', 'price_changed', true);
     end if;
   end if;
 

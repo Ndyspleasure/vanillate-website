@@ -393,6 +393,14 @@ begin
   update public.topup_flash_sales set starts_at = now() + interval '1 day', ends_at = now() + interval '1 day 2 hours' where id = fs;
   r := public.topup_catalog()->'flash';
   if (r->>'live')::boolean or public.topup_price_now(3312) <> 23000 then raise exception 'GAGAL: flash mendatang: %', r; end if;
+  -- Dua acara berjalan: acara pertama tanpa nominal yang bisa ditampilkan dilewati.
+  update public.topup_flash_sales set starts_at = now() - interval '2 hours', ends_at = now() + interval '1 hour' where id = fs;
+  update public.topup_flash_items set price = 30000 where id = it;  -- tidak lebih murah: tidak tampil
+  insert into public.topup_flash_sales (title, starts_at, ends_at) values ('Flash Lain', now() - interval '1 hour', now() + interval '2 hours') returning id into n;
+  insert into public.topup_flash_items (sale_id, product_id, price) values (n, 3312, 22500);
+  r := public.topup_catalog()->'flash';
+  if r->>'title' <> 'Flash Lain' or (r->'items'->0->>'price')::integer <> 22500 then raise exception 'GAGAL: acara kosong menutupi acara lain: %', r; end if;
+  delete from public.topup_flash_sales where id = n;
   update public.topup_flash_sales set active = false where id = fs;
   if public.topup_catalog()->'flash' <> 'null'::jsonb then raise exception 'GAGAL: flash mati tetap tampil'; end if;
   raise notice 'LULUS: flash sale (harga, kuota atomik, batal, terlambat, modal, jadwal)';

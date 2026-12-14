@@ -39,6 +39,8 @@ Cara kerja toko secara umum ada di `docs/TOPUP.md`, susunan beranda di
   - `topup_order_create` mengklaim kuota **atomik** (`sold + 1` dengan syarat
     kuota) seperti voucher, mencatat `topup_orders.flash_item_id`, dan
     mengembalikan kuota bila voucher ditolak atau metode bayar kosong.
+  - Urutan kunci baris selalu **voucher lalu item flash** (checkout,
+    pembatalan, bayar terlambat) supaya transaksi bersamaan tidak deadlock.
   - Pesanan yang batal atau kedaluwarsa sebelum dibayar mengembalikan kuota
     (`topup_release_voucher`). Pesanan kedaluwarsa yang tetap dibayar
     mengklaim ulang tanpa batas kuota (sama seperti voucher).
@@ -52,7 +54,8 @@ Cara kerja toko secara umum ada di `docs/TOPUP.md`, susunan beranda di
 - Voucher tetap bisa dipakai di atas harga flash, tetap tidak membuat harga
   di bawah modal.
 - Beranda menampilkan **satu acara**: yang sedang berjalan, atau yang dimulai
-  dalam 2 hari (kartu belum bisa diklik, hitung mundur "Mulai dalam"). Kartu
+  dalam 2 hari, dan hanya acara yang punya nominal untuk ditampilkan (acara
+  yang semua nominalnya mati atau stok habis dilewati) (kartu belum bisa diklik, hitung mundur "Mulai dalam"). Kartu
   menampilkan harga coret, persen hemat, dan sisa kuota; nominal yang habis
   tetap tampil dengan label Habis. Kartu membuka `/topup/beli/?g=<game>&p=<id>`
   dengan nominal itu langsung terpilih. Halaman beli menandai nominal flash
