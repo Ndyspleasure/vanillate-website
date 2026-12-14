@@ -4,8 +4,9 @@
 // node --test. Komponen StoreOrderReport memakai fungsi di sini lalu membuka
 // wa.me; website tidak mengirim apa pun, pembeli tetap yang menekan Kirim.
 //
-// Aturan: kunci akses pesanan (`k`) TIDAK pernah masuk ke pesan. Admin cukup
-// mencari nomor invoice di /admin/topup.
+// Aturan: kunci akses pesanan (`k`) dan alamat halaman admin TIDAK pernah
+// masuk ke pesan (keputusan pemilik 2026-12-14: alamat admin tidak dibuka ke
+// publik). Admin cukup mencari nomor invoice di CMS.
 
 export const INVOICE_RE = /^VT[0-9]{6}[A-Z0-9]{8}$/;
 
@@ -106,8 +107,6 @@ export interface ReportDraft {
   createdText?: string;
   /** Teks total sudah diformat oleh pemanggil (rupiah). */
   totalText?: string;
-  /** Alamat situs untuk tautan cek admin, tanpa garis miring di akhir. */
-  siteUrl?: string;
 }
 
 /** Pesan error untuk pembeli, atau null bila laporan siap dikirim. */
@@ -142,6 +141,5 @@ export function buildReportMessage(d: ReportDraft): string {
   out.push('', `Masalah: ${p?.label ?? 'belum dipilih'}`);
   const note = d.note.trim().slice(0, NOTE_MAX);
   if (note) out.push(`Catatan: ${note}`);
-  if (d.siteUrl) out.push('', `Cek admin: ${d.siteUrl}/admin/topup/?q=${o.invoice}`);
   return out.join('\n');
 }

@@ -29,22 +29,22 @@ test('validasi: invoice, masalah, dan catatan wajib', () => {
   assert.match(validateReport({ invoice: 'VT261214A1B2C3D4', problemId: 'lainnya', note: 'x'.repeat(501) })!, /500/);
 });
 
-test('pesan WhatsApp berisi data pesanan dan tautan cek admin, tanpa kunci akses', () => {
+test('pesan WhatsApp berisi data pesanan, tanpa kunci akses dan tanpa alamat admin', () => {
   const msg = buildReportMessage({
     order: { invoice: 'VT261214A1B2C3D4', game_name: 'Mobile Legends', product_name: '86 Diamonds', target: '12345', zone: '6789', status_label: 'Sedang diproses', key: 'rahasia' } as any,
-    problemId: 'belum-masuk', note: 'Sudah\n30 menit', createdText: '14 Desember 2026 10.21', totalText: 'Rp21.700', siteUrl: 'https://vanillate.id',
+    problemId: 'belum-masuk', note: 'Sudah\n30 menit', createdText: '14 Desember 2026 10.21', totalText: 'Rp21.700'
   });
   assert.match(msg, /Invoice: VT261214A1B2C3D4/);
   assert.match(msg, /ID akun: 12345 \(6789\)/);
   assert.match(msg, /Masalah: Pesanan belum masuk/);
   assert.match(msg, /Catatan: Sudah\n30 menit/);
-  assert.match(msg, /Cek admin: https:\/\/vanillate\.id\/admin\/topup\/\?q=VT261214A1B2C3D4/);
+  assert.doesNotMatch(msg, /admin/i);
   assert.doesNotMatch(msg, /rahasia/);
 });
 
 test('pesan tanpa detail pesanan melewati baris kosong', () => {
   const msg = buildReportMessage({ order: { invoice: 'VT261214A1B2C3D4' }, problemId: 'lainnya', note: 'Tolong cek' });
-  assert.doesNotMatch(msg, /Game:|ID akun:|Total:|Cek admin/);
+  assert.doesNotMatch(msg, /Game:|ID akun:|Total:/);
 });
 
 test('teks pilihan masalah tanpa tanda pisah', () => {
