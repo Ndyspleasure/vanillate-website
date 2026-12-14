@@ -1,268 +1,142 @@
 ---
+// Bantuan. Urutan mengikuti siapa yang paling sering datang sejak beranda
+// menjadi Vanillate Store: pembeli dengan masalah pesanan dulu (lapor lewat
+// WhatsApp, pilih pesanannya), lalu FAQ toko, lalu bot Discord dan lainnya.
+// Rancangan dan biaya: docs/TOPUP.md (Bantuan), daftar periksa desain:
+// docs/DESAIN-ANTI-SLOP.md.
 import BaseLayout from '@layouts/BaseLayout.astro';
-import Button from '@components/Button.astro';
-import FAQAccordion from '@components/FAQAccordion.astro';
 import Icon from '@components/Icon.astro';
 import SupportWizard from '@components/SupportWizard.astro';
-import Vani from '@components/mascot/Vani.astro';
+import StoreOrderReport from '@components/topup/StoreOrderReport.astro';
 import { site } from '@data/site';
-import { bots } from '@data/bots';
-import { pageContent } from '@data/pages';
-import { faqCategoryUrl, faqIndexUrl, faqItemsFrom, faqsByCategory, populatedFaqCategories } from '@data/faq';
+import { pageContent, type Pair } from '@data/pages';
+import { faqCategoryUrl, faqIndexUrl, faqsByCategory, populatedFaqCategories } from '@data/faq';
 import { url } from '@utils/url';
 import { inlineMarkdown } from '@utils/inline';
 import type { IconName } from '@data/icons';
 
-// Pengantar halaman ini dikelola dari /admin/halaman → tab "Support".
+// Pengantar halaman ini dikelola dari /admin/halaman → tab "Bantuan".
 const supportContent = pageContent('support');
+// FAQ toko sama dengan FAQ di beranda (diubah di /admin/halaman › Beranda).
+const home = pageContent('home');
+const faqToko = home.faqs as Pair[];
 
-// Panduan sekarang terpusat di FAQ. Halaman ini menawarkan seluruh kategori
-// yang berisi, lalu menampilkan FAQ dari kategori umum (yang tidak terikat ke
-// satu produk) sebagai jawaban cepat.
-const kategoriProdukSupport = new Set(bots.map((b) => b.faqCategory).filter(Boolean));
-const kategoriUmumSupport = populatedFaqCategories.filter((k) => !kategoriProdukSupport.has(k.slug));
-const faqCepat = faqItemsFrom(kategoriUmumSupport.map((k) => k.slug), 8);
-
-// Apa yang bisa kamu lakukan di server support.
-const channels = [
-  {
-    title: 'Tanya jawab',
-    desc: 'Bingung soal fitur, command, atau cara main? Tanyakan langsung dan dapatkan jawaban dari pengurus maupun sesama pemain.',
-    icon: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/>',
-  },
-  {
-    title: 'Laporan bug',
-    desc: 'Menemukan sesuatu yang aneh? Laporkan dengan detail. Bug yang jelas dilaporkan biasanya diperbaiki dalam hitungan hari.',
-    icon: '<path d="m8 2 1.88 1.88M14.12 3.88 16 2M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6zM12 20v-9M6.53 9C4.6 8.8 3 7.1 3 5M6 13H2M3 21c0-2.1 1.7-3.9 3.8-4M20.97 5c0 2.1-1.6 3.8-3.5 4M22 13h-4M17.2 17c2.1.1 3.8 1.9 3.8 4"/>',
-  },
-  {
-    title: 'Usul fitur',
-    desc: 'Punya ide yang bikin Vanillate lebih seru? Banyak fitur lahir dari usulan anggota. Suaramu benar-benar dipertimbangkan.',
-    icon: '<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.5.4.8 1 .8 1.6V17h6.4v-.7c0-.6.3-1.2.8-1.6A7 7 0 0 0 12 2z"/>',
-  },
-  {
-    title: 'Pengumuman & update',
-    desc: 'Jadi yang pertama tahu soal fitur baru, event, promo code, dan jadwal maintenance lewat channel pengumuman resmi.',
-    icon: '<path d="m3 11 18-5v12L3 14v-3zM11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
-  },
+const statusInfo = [
+  { label: 'Menunggu pembayaran', desc: 'Pembayaran belum kami terima. Selesaikan sebelum batas waktunya.' },
+  { label: 'Pembayaran diterima, Sedang diproses', desc: 'Pesanan sedang dikirim ke akun game. Laporkan bila tidak berubah 10 menit setelah membayar.' },
+  { label: 'Berhasil', desc: 'Item sudah terkirim. Cek ulang di akun game, lalu laporkan bila belum ada.' },
+  { label: 'Gagal', desc: 'Dana dikembalikan. Pilih jadi saldo atau transfer di halaman invoice.' },
 ];
 
-// Cara melaporkan bug yang baik.
-const bugSteps = [
-  { title: 'Jelaskan apa yang terjadi', desc: 'Ceritakan langkah yang kamu lakukan dan hasil yang muncul. Semakin spesifik, semakin cepat kami menemukan penyebabnya.' },
-  { title: 'Sebutkan game atau bot & fiturnya', desc: 'Game atau bot mana dan bagian apa yang dipakai saat masalah muncul, misalnya `/game` › Sambung Kata › Dungeon Mode, atau 📊 Dashboard › Shop.' },
-  { title: 'Lampirkan bukti', desc: 'Screenshot atau rekaman layar sangat membantu. Kalau ada pesan error, salin teksnya apa adanya.' },
-  { title: 'Sertakan Player ID bila perlu', desc: 'Untuk masalah terkait progres atau akun, cek 📊 Dashboard › Stats (`/game` › Sambung Kata) untuk Player ID-mu supaya kami bisa mengecek datanya.' },
+const tipsBot = [
+  'Sebutkan bot dan fiturnya, misalnya `/game` › Sambung Kata.',
+  'Ceritakan langkah yang kamu lakukan dan hasil yang muncul.',
+  'Lampirkan tangkapan layar atau salin pesan error apa adanya.',
+  'Untuk progres atau akun, sertakan Player ID dari 📊 Dashboard › Stats.',
 ];
+
+const h2 = 'font-display text-xl md:text-2xl font-semibold tracking-tight';
+const sub = 'mt-1 text-sm text-ink-600 dark:text-cream-200/80';
 ---
 
-<BaseLayout title="Bantuan" description="Butuh bantuan, mau melaporkan bug, atau punya ide fitur? Kirim lewat WhatsApp atau email, atau gabung ke Discord Vanillate dan tanya langsung ke pengurus.">
-  <!-- HERO -->
-  <section class="relative overflow-hidden pt-20 pb-12 md:pt-28">
-    <div class="aurora bg-teal-500/20 h-[400px] w-[400px] top-[-100px] right-[5%]" aria-hidden="true"></div>
-    <div class="container-page relative">
-      <div class="grid items-center gap-10 lg:grid-cols-[1.15fr_auto]">
-        <div class="min-w-0">
-          <p class="eyebrow mb-6 animate-fade-up">Support</p>
-          <h1 class="font-display font-semibold tracking-tightest text-[clamp(2.25rem,6vw,4.5rem)] leading-[1.02] max-w-4xl animate-fade-up">
-            Kami di sini<br />untuk <span class="italic text-amber-600 dark:text-amber-500">membantu</span>.
-          </h1>
-          <p class="mt-6 max-w-2xl text-lg text-ink-600 dark:text-cream-200/80 leading-relaxed animate-fade-up" style="animation-delay: 0.1s">
-            {supportContent.heroLead}
-          </p>
-          <div class="mt-8 flex flex-wrap gap-3 animate-fade-up" style="animation-delay: 0.2s">
-            <a href="#hubungi-support" class="inline-flex items-center justify-center gap-2 rounded-full bg-ink-900 text-cream-50 px-7 py-3.5 text-base font-medium transition-all duration-200 hover:bg-ink-800 hover:-translate-y-0.5 dark:bg-amber-500 dark:text-ink-950 dark:hover:bg-amber-400">
-              <Icon name="life-buoy" class="h-4 w-4" />
-              Hubungi Support
-            </a>
-            <Button href={site.links.discordSupport} variant="secondary" size="lg" external>Gabung Discord</Button>
-          </div>
-        </div>
-        <div class="justify-self-center lg:justify-self-end">
-          <Vani variant="support" size="lg" animation="subtle" alt="Vani, maskot Vanillate Studio" />
-        </div>
-      </div>
+<BaseLayout title="Bantuan" description="Lapor pesanan top up Vanillate Store lewat WhatsApp, baca jawaban pertanyaan umum, atau hubungi kami soal bot Discord Vanillate.ID.">
+  <section class="container-page max-w-5xl pt-8 pb-8 md:pt-14">
+    <h1 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">Bantuan</h1>
+    <p class="mt-3 max-w-2xl text-ink-600 dark:text-cream-200/80 leading-relaxed">{supportContent.heroLead}</p>
+    <nav aria-label="Bagian halaman" class="mt-5 flex flex-wrap gap-2 text-sm">
+      <a href="#lapor-pesanan" class="rounded-full border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 hover:border-amber-500">Lapor pesanan</a>
+      <a href="#faq" class="rounded-full border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 hover:border-amber-500">Pertanyaan umum</a>
+      <a href="#lainnya" class="rounded-full border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 hover:border-amber-500">Bot Discord dan lainnya</a>
+    </nav>
+  </section>
+
+  <!-- LAPOR PESANAN TOP UP → WHATSAPP -->
+  <section id="lapor-pesanan" class="container-page max-w-5xl scroll-mt-20 pb-14">
+    <h2 class={h2}>Lapor pesanan top up</h2>
+    <p class={sub}>Pilih pesanannya, pilih masalahnya, lalu kirim lewat WhatsApp. Admin langsung mencari nomor invoice yang kamu kirim.</p>
+    <div class="mt-5 grid gap-6 lg:grid-cols-[1fr_20rem] lg:items-start">
+      <StoreOrderReport />
+      <aside class="rounded-2xl bg-ink-900/5 dark:bg-cream-100/5 p-5">
+        <h3 class="font-semibold">Cek status dulu</h3>
+        <p class="mt-1 text-sm text-ink-600 dark:text-cream-200/80">Status terbaru ada di halaman <a href={url('/topup/riwayat')} class="font-medium underline">Transaksi</a> atau di invoice pesananmu.</p>
+        <dl class="mt-4 space-y-3 text-sm">
+          {statusInfo.map((s) => (
+            <div>
+              <dt class="font-medium">{s.label}</dt>
+              <dd class="text-ink-600 dark:text-cream-200/80">{s.desc}</dd>
+            </div>
+          ))}
+        </dl>
+      </aside>
     </div>
   </section>
 
-  <!-- SUPPORT CENTER → WHATSAPP -->
-  <section id="hubungi-support" class="container-page scroll-mt-24 pb-16">
-    <div class="reveal">
-      <SupportWizard />
-    </div>
-  </section>
-
-  <!-- KARTU DISCORD -->
-  <section class="container-page pb-16">
-    <div class="rounded-3xl bg-ink-900 dark:bg-ink-800 p-10 md:p-14 relative overflow-hidden reveal">
-      <div class="aurora bg-amber-500/25 h-[350px] w-[350px] top-[-80px] right-[-50px]" aria-hidden="true"></div>
-      <div class="relative grid gap-8 md:grid-cols-[1.4fr_1fr] md:items-center">
-        <div class="max-w-2xl">
-          <p class="font-mono text-xs uppercase tracking-[0.2em] text-amber-400 mb-4">Discord Support</p>
-          <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest text-cream-50 mb-4">
-            Gabung Server Vanillate Studio
-          </h2>
-          <p class="text-cream-100/80 text-lg leading-relaxed mb-8">
-            Channel bantuan, pengumuman pembaruan produk, dan komunitas pengguna aktif, semuanya ada di satu tempat.
-          </p>
-          <a
-            href={site.links.discordSupport}
-            target="_blank"
-            rel="noopener noreferrer"
-            class="inline-flex items-center gap-2 rounded-full bg-amber-500 text-ink-950 px-7 py-3.5 text-base font-medium hover:bg-amber-400 transition-colors"
-          >
-            Gabung Discord Support
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M17 7H8M17 7v9" /></svg>
-          </a>
-        </div>
-        <!-- Ekspektasi respons -->
-        <div class="grid grid-cols-2 gap-3">
-          <div class="rounded-2xl bg-cream-100/5 border border-cream-100/10 p-5">
-            <p class="font-display text-2xl font-semibold text-cream-50 mb-1">&lt; 24 jam</p>
-            <p class="text-xs text-cream-100/70 leading-snug">Rata-rata waktu respons pertanyaan</p>
-          </div>
-          <div class="rounded-2xl bg-cream-100/5 border border-cream-100/10 p-5">
-            <p class="font-display text-2xl font-semibold text-cream-50 mb-1">Manusia</p>
-            <p class="text-xs text-cream-100/70 leading-snug">Dijawab tim, bukan auto-reply</p>
-          </div>
-          <div class="rounded-2xl bg-cream-100/5 border border-cream-100/10 p-5">
-            <p class="font-display text-2xl font-semibold text-cream-50 mb-1">Gratis</p>
-            <p class="text-xs text-cream-100/70 leading-snug">Tidak ada tiket berbayar</p>
-          </div>
-          <div class="rounded-2xl bg-cream-100/5 border border-cream-100/10 p-5">
-            <p class="font-display text-2xl font-semibold text-cream-50 mb-1">Aktif</p>
-            <p class="text-xs text-cream-100/70 leading-snug">Komunitas & tim setiap hari</p>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- APA YANG BISA DILAKUKAN -->
-  <section class="container-page py-16 border-t border-ink-900/10 dark:border-cream-100/10">
-    <div class="max-w-3xl mb-12 reveal">
-      <p class="eyebrow mb-3">Di dalam komunitas</p>
-      <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">
-        Lebih dari sekadar tempat bertanya.
-      </h2>
-      <p class="mt-4 text-lg text-ink-600 dark:text-cream-200/80 leading-relaxed">
-        Kanal komunitas adalah pusat pertemuan pengguna Vanillate. Ini yang bisa kamu lakukan di sana.
-      </p>
-    </div>
-    <div class="grid gap-4 sm:grid-cols-2">
-      {channels.map((c, i) => (
-        <div class="reveal flex gap-4 rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/40 dark:bg-ink-900/40 p-6" style={`--reveal-delay: ${i * 90}ms`}>
-          <span class="flex h-11 w-11 flex-none items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={c.icon} />
-          </span>
-          <div>
-            <h3 class="font-display text-lg font-semibold mb-1.5">{c.title}</h3>
-            <p class="text-sm text-ink-600 dark:text-cream-200/80 leading-relaxed">{c.desc}</p>
-          </div>
-        </div>
+  <!-- FAQ TOKO -->
+  {faqToko.length > 0 && (
+  <section id="faq" class="container-page max-w-5xl scroll-mt-20 py-14 border-t border-ink-900/10 dark:border-cream-100/10">
+    <h2 class={h2}>{home.faqTitle}</h2>
+    <div class="mt-5 divide-y divide-ink-900/10 dark:divide-cream-100/10 overflow-hidden rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-50 dark:bg-ink-950">
+      {faqToko.map((f) => (
+        <details class="group px-5 py-4">
+          <summary class="cursor-pointer list-none font-medium flex items-center justify-between gap-4">
+            {f.title}
+            <Icon name="chevron-down" class="h-5 w-5 flex-none text-ink-400 transition-transform group-open:rotate-180" />
+          </summary>
+          <p class="mt-3 text-sm text-ink-600 dark:text-cream-200/80 leading-relaxed">{f.desc}</p>
+        </details>
       ))}
     </div>
   </section>
+  )}
 
-  <!-- CARA MELAPORKAN BUG -->
-  <section class="container-page py-16 border-t border-ink-900/10 dark:border-cream-100/10">
-    <div class="grid gap-12 md:grid-cols-3">
-      <div class="md:col-span-1 reveal">
-        <p class="eyebrow mb-3">Panduan</p>
-        <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">Cara melapor bug yang baik.</h2>
-        <p class="mt-4 text-ink-600 dark:text-cream-200/80 leading-relaxed">
-          Laporan yang jelas membuat perbaikan jauh lebih cepat. Khusus Vanillate.ID, kamu juga bisa langsung memakai command <code class="font-mono text-[0.85em] text-amber-600 dark:text-amber-400 bg-cream-100 dark:bg-ink-900 px-1.5 py-0.5 rounded">/masukan</code> di dalam botnya.
-        </p>
+  <!-- BOT DISCORD, WEBSITE, LAINNYA -->
+  <section id="lainnya" class="container-page max-w-5xl scroll-mt-20 py-14 border-t border-ink-900/10 dark:border-cream-100/10">
+    <h2 class={h2}>Bot Discord Vanillate.ID, website, dan lainnya</h2>
+    <p class={sub}>
+      Isi formulir di bawah lalu kirim lewat WhatsApp atau email. Bisa juga bertanya di
+      <a href={site.links.discordSupport} target="_blank" rel="noopener noreferrer" class="font-medium underline">server Discord Vanillate</a>
+      atau memakai command <code class="font-mono text-[0.9em]">/masukan</code> di dalam bot.
+    </p>
+    <div id="hubungi-support" class="mt-5 scroll-mt-20">
+      <SupportWizard />
+    </div>
+
+    <div class="mt-10 grid gap-8 md:grid-cols-2">
+      <div>
+        <h3 class="font-semibold">Supaya laporan bot cepat ditangani</h3>
+        <ul class="mt-3 space-y-2 text-sm text-ink-600 dark:text-cream-200/80">
+          {tipsBot.map((t) => (
+            <li class="flex gap-2"><Icon name="check" class="mt-0.5 h-4 w-4 flex-none text-teal-600" /><span set:html={inlineMarkdown(t)} /></li>
+          ))}
+        </ul>
       </div>
-      <div class="md:col-span-2">
-        <ol class="space-y-4">
-          {bugSteps.map((step, i) => (
-            <li class="reveal flex gap-4 rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5" style={`--reveal-delay: ${i * 80}ms`}>
-              <span class="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-amber-500/10 font-mono text-sm font-bold text-amber-600 dark:text-amber-400">{i + 1}</span>
-              <div>
-                <h3 class="font-display font-semibold mb-1" set:html={inlineMarkdown(step.title)} />
-                <p class="text-sm text-ink-600 dark:text-cream-200/80 leading-relaxed" set:html={inlineMarkdown(step.desc)} />
-              </div>
+      {populatedFaqCategories.length > 0 && (
+      <div>
+        <h3 class="font-semibold">Panduan bot di FAQ</h3>
+        <ul class="mt-3 grid gap-1 sm:grid-cols-2">
+          {populatedFaqCategories.map((k) => (
+            <li>
+              <a href={faqCategoryUrl(k.slug)} class="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-ink-900/5 dark:hover:bg-cream-100/5">
+                <Icon name={k.icon as IconName} class="h-4 w-4 flex-none text-amber-600 dark:text-amber-400" />
+                <span class="truncate">{k.name}</span>
+                <span class="ml-auto text-xs text-ink-500 dark:text-cream-300/60">{faqsByCategory(k.slug).length}</span>
+              </a>
             </li>
           ))}
-        </ol>
+        </ul>
+        <a href={faqIndexUrl()} class="mt-2 inline-block px-2 text-sm font-medium text-amber-700 dark:text-amber-400 underline">Cari di seluruh FAQ</a>
       </div>
+      )}
     </div>
   </section>
 
-  <!-- CEK FAQ DULU -->
-  {populatedFaqCategories.length > 0 && (
-  <section class="container-page py-16 border-t border-ink-900/10 dark:border-cream-100/10">
-    <div class="grid gap-12 md:grid-cols-3">
-      <div class="md:col-span-1 reveal">
-        <p class="eyebrow mb-3">Sebelum bertanya</p>
-        <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">Cek FAQ dulu.</h2>
-      </div>
-      <div class="md:col-span-2">
-        <p class="text-ink-600 dark:text-cream-200/80 leading-relaxed mb-6">
-          Seluruh panduan kami terkumpul di FAQ, dikelompokkan per kategori dan lengkap dengan langkah serta strategi.
-        </p>
-        <div class="grid gap-3 sm:grid-cols-2">
-          {populatedFaqCategories.map((kategori, i) => (
-            <a
-              href={faqCategoryUrl(kategori.slug)}
-              class="reveal group flex items-center gap-3 p-4 rounded-xl border border-ink-900/10 dark:border-cream-100/10 hover:border-amber-500/50 transition-colors"
-              style={`--reveal-delay: ${i * 70}ms`}
-            >
-              <span class="flex h-10 w-10 items-center justify-center rounded-lg flex-none bg-amber-500/10 text-amber-600 dark:text-amber-400" aria-hidden="true">
-                <Icon name={kategori.icon as IconName} class="h-5 w-5" />
-              </span>
-              <div class="flex-1 min-w-0">
-                <p class="font-medium text-sm">{kategori.name}</p>
-                <p class="text-xs text-ink-500 dark:text-cream-300/60">{faqsByCategory(kategori.slug).length} pertanyaan</p>
-              </div>
-              <svg class="text-ink-400 dark:text-cream-300/40 group-hover:text-amber-500 transition-colors" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
-            </a>
-          ))}
-        </div>
-        <a href={faqIndexUrl()} class="mt-6 inline-flex items-center gap-1.5 text-sm text-amber-600 dark:text-amber-400 hover:text-amber-500 transition-colors">
-          Cari di seluruh FAQ
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
-        </a>
-      </div>
-    </div>
-  </section>
-  )}
-
-  <!-- FAQ -->
-  {faqCepat.length > 0 && (
-  <section class="container-page py-16 border-t border-ink-900/10 dark:border-cream-100/10">
-    <div class="grid gap-12 md:grid-cols-3">
-      <div class="md:col-span-1 reveal">
-        <p class="eyebrow mb-3">FAQ</p>
-        <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">Bantuan cepat.</h2>
-        <p class="mt-4 text-ink-600 dark:text-cream-200/80 leading-relaxed">
-          Jawaban singkat untuk pertanyaan paling umum, sebelum kamu perlu bertanya ke server.
-        </p>
-      </div>
-      <div class="md:col-span-2 reveal" style="--reveal-delay: 80ms">
-        <FAQAccordion items={faqCepat} />
-      </div>
-    </div>
-  </section>
-  )}
-
-  <!-- LEGAL -->
-  <section class="container-page py-16 border-t border-ink-900/10 dark:border-cream-100/10">
-    <div class="grid gap-12 md:grid-cols-3">
-      <div class="md:col-span-1 reveal">
-        <p class="eyebrow mb-3">Legal</p>
-        <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">Ketentuan Layanan</h2>
-      </div>
-      <div class="md:col-span-2 reveal" style="--reveal-delay: 80ms">
-        <p class="text-ink-600 dark:text-cream-200/80 leading-relaxed mb-6">
-          Baca ketentuan penggunaan dan kebijakan privasi kami sebelum menggunakan bot Vanillate.
-        </p>
-        <div class="flex flex-wrap gap-3">
-          <Button href="/terms" variant="secondary">Syarat Layanan</Button>
-          <Button href="/privacy" variant="secondary">Kebijakan Privasi</Button>
-        </div>
-      </div>
-    </div>
+  <!-- KETENTUAN -->
+  <section class="container-page max-w-5xl py-10 border-t border-ink-900/10 dark:border-cream-100/10">
+    <h2 class="font-semibold">Ketentuan</h2>
+    <ul class="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+      <li><a href={url('/topup/ketentuan')} class="underline">Ketentuan dan refund Vanillate Store</a></li>
+      <li><a href={url('/terms')} class="underline">Syarat layanan bot Vanillate.ID</a></li>
+      <li><a href={url('/privacy')} class="underline">Kebijakan privasi</a></li>
+    </ul>
   </section>
 </BaseLayout>

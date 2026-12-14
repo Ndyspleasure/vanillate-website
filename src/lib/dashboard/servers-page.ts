@@ -56,7 +56,7 @@ export function mountServersPage(cfg: PageConfig): void {
     <a href="${esc(cfg.productUrl)}" class="inline-flex min-h-[44px] items-center gap-1.5 text-sm text-ink-600 hover:text-ink-900 dark:text-cream-300 dark:hover:text-cream-50">
       ${icon('arrow-left')} ${esc(cfg.productName)}
     </a>`;
-  const supportLink = `<a href="/support#hubungi-support" class="font-medium text-amber-700 underline dark:text-amber-300">hubungi support kami</a>`;
+  const supportLink = `<a href="/support#lainnya" class="font-medium text-amber-700 underline dark:text-amber-300">hubungi support kami</a>`;
   const serverUrl = (id: string) => `/dashboard/server/?id=${encodeURIComponent(id)}`;
 
   // ─── Render ──────────────────────────────────────────────────────────────

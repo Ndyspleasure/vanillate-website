@@ -53,6 +53,9 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     el('b-saldo').addEventListener('click', () => void saldo());
     el('tabel').addEventListener('click', klik);
     el('detail').addEventListener('click', klik);
+    // Tautan "Cek admin" dari laporan WhatsApp pembeli: /admin/topup/?q=<invoice>.
+    const q = new URLSearchParams(location.search).get('q')?.trim();
+    if (q) el<HTMLInputElement>('f-cari').value = q.slice(0, 40);
     void ringkas();
     void muat();
   });

@@ -1,0 +1,203 @@
+---
+// Lapor pesanan Vanillate Store lewat WhatsApp (keputusan pemilik 2026-12-14:
+// masalah top up langsung ke WhatsApp, tanpa email, dan pembeli memilih
+// pesanan yang dilaporkan supaya admin tinggal mencari invoice-nya).
+//
+// Biaya: nol query saat halaman dibuka tanpa login (daftar pesanan dari
+// localStorage perangkat ini). Login Google: satu RPC topup_my_orders.
+// Detail pesanan lokal dimuat hanya saat dipilih (satu panggilan status).
+// Kunci akses pesanan tidak pernah masuk ke pesan WhatsApp.
+import Icon from '@components/Icon.astro';
+import { REPORT_PROBLEMS, NOTE_MAX } from '@/lib/topup/report';
+import { formatWhatsappNumber } from '@data/support';
+
+const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-50 dark:bg-ink-950 px-4 py-3 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/30 transition-colors';
+const LABEL = 'block text-sm font-semibold';
+---
+
+<form id="lapor" class="rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-50 dark:bg-ink-900 p-5 md:p-6" novalidate>
+  <fieldset>
+    <legend class={LABEL}>1. Pesanan yang mau dilaporkan</legend>
+    <div id="lp-daftar" class="mt-3 space-y-2" role="radiogroup" aria-label="Pilih pesanan">
+      <p class="text-sm text-ink-500 dark:text-cream-300/70">Memuat pesanan…</p>
+    </div>
+    <label class="mt-2 flex cursor-pointer items-start gap-3 rounded-xl border border-ink-900/10 dark:border-cream-100/10 p-3 has-[:checked]:border-amber-500 has-[:checked]:bg-amber-500/10">
+      <input type="radio" name="lp-order" value="__lain" class="mt-1 accent-amber-600" />
+      <span class="min-w-0 flex-1">
+        <span class="block text-sm font-medium">Tulis nomor invoice</span>
+        <input id="lp-inv" maxlength="20" autocomplete="off" class={`${INPUT} mt-2 uppercase font-mono`} placeholder="VT261214XXXXXXXX" aria-label="Nomor invoice" />
+        <span class="mt-1 block text-xs text-ink-500 dark:text-cream-300/70">Ada di email pesanan dan di halaman invoice.</span>
+      </span>
+    </label>
+    <p id="lp-masuk" class="hidden mt-3 text-sm text-ink-600 dark:text-cream-200/80">
+      Pesanan dari perangkat lain belum terlihat? <button type="button" id="lp-login" class="font-semibold text-amber-700 dark:text-amber-400 underline">Masuk dengan Google</button> untuk melihat semua pesananmu.
+    </p>
+    <div id="lp-detail" class="hidden mt-3 rounded-xl bg-ink-900/5 dark:bg-cream-100/5 px-4 py-3 text-sm" aria-live="polite"></div>
+  </fieldset>
+
+  <fieldset class="mt-6">
+    <legend class={LABEL}>2. Masalahnya</legend>
+    <div class="mt-3 flex flex-wrap gap-2">
+      {REPORT_PROBLEMS.map((p) => (
+        <label class="cursor-pointer">
+          <input type="radio" name="lp-masalah" value={p.id} data-hint={p.hint} data-wajib={p.needsNote ? '1' : ''} class="peer sr-only" />
+          <span class="inline-block rounded-full border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm transition-colors peer-checked:border-ink-900 peer-checked:bg-ink-900 peer-checked:text-cream-50 dark:peer-checked:border-amber-500 dark:peer-checked:bg-amber-500 dark:peer-checked:text-ink-950 peer-focus-visible:ring-2 peer-focus-visible:ring-amber-500">{p.label}</span>
+        </label>
+      ))}
+    </div>
+    <p id="lp-hint" class="mt-2 text-sm text-ink-600 dark:text-cream-200/80"></p>
+  </fieldset>
+
+  <div class="mt-6">
+    <label class={LABEL} for="lp-catatan">3. Catatan <span id="lp-opsional" class="font-normal text-ink-500 dark:text-cream-300/70">(boleh kosong)</span></label>
+    <textarea id="lp-catatan" rows="3" maxlength={NOTE_MAX} class={`${INPUT} mt-2`} placeholder="Ceritakan singkat apa yang terjadi."></textarea>
+  </div>
+
+  <p id="lp-msg" class="mt-3 text-sm text-rose-600 dark:text-rose-400" role="alert"></p>
+  <button type="submit" class="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-5 py-3.5 font-semibold text-white hover:bg-teal-700 sm:w-auto">
+    <Icon name="whatsapp" class="h-5 w-5" />
+    Kirim lewat WhatsApp
+  </button>
+  <p class="mt-2 text-xs text-ink-500 dark:text-cream-300/70">
+    WhatsApp terbuka dengan pesan yang sudah terisi ke {formatWhatsappNumber()}. Kamu tetap yang menekan Kirim. Bukti bayar atau tangkapan layar bisa dilampirkan di sana.
+  </p>
+</form>
+
+<script>
+  import { esc } from '@/lib/admin-ui';
+  import { getChatSupabase, signInWithGoogle } from '@/lib/customer-auth';
+  import { myOrders, rupiah, status, STATUS_LABEL, STATUS_STYLE } from '@/lib/topup/client';
+  import { buildReportMessage, invoiceDate, localInvoices, normalizeInvoice, validateReport, type ReportOrder } from '@/lib/topup/report';
+  import { buildWhatsappUrl } from '@data/support';
+
+  type Entry = ReportOrder & { key?: string; loaded: boolean };
+  const $ = (id: string) => document.getElementById(id)!;
+  const form = $('lapor') as HTMLFormElement;
+  const daftar = $('lp-daftar');
+  const invInput = $('lp-inv') as HTMLInputElement;
+  const orders = new Map<string, Entry>();
+
+  const waktu = (s?: string | null) => {
+    const d = s ? new Date(s) : null;
+    return d && !Number.isNaN(d.getTime()) ? d.toLocaleString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  };
+  const total = (o: Entry) => (o.total == null ? '' : rupiah((Number(o.total) || 0) + (Number(o.credit_used) || 0)));
+  const terpilih = () => (form.querySelector('input[name="lp-order"]:checked') as HTMLInputElement | null)?.value ?? '';
+
+  function baris(o: Entry): string {
+    const judul = o.loaded && o.product_name ? `${esc(o.game_name ?? '')} · ${esc(o.product_name)}` : 'Pesanan di perangkat ini';
+    const lencana = o.status ? `<span class="rounded-md px-2 py-0.5 text-xs font-semibold ${STATUS_STYLE[o.status] ?? ''}">${esc(STATUS_LABEL[o.status] ?? o.status)}</span>` : '';
+    return `
+      <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-ink-900/10 dark:border-cream-100/10 p-3 has-[:checked]:border-amber-500 has-[:checked]:bg-amber-500/10">
+        <input type="radio" name="lp-order" value="${esc(o.invoice)}" class="mt-1 accent-amber-600" />
+        <span class="min-w-0 flex-1">
+          <span class="flex flex-wrap items-center gap-2"><span class="font-mono text-sm font-semibold">${esc(o.invoice)}</span>${lencana}</span>
+          <span class="mt-0.5 block text-sm text-ink-600 dark:text-cream-200/80">${judul}</span>
+          <span class="block text-xs text-ink-500 dark:text-cream-300/70">${esc(waktu(o.created_at) || invoiceDate(o.invoice))}</span>
+        </span>
+      </label>`;
+  }
+
+  function render() {
+    const list = [...orders.values()].sort((a, b) => b.invoice.localeCompare(a.invoice)).slice(0, 8);
+    const pilih = terpilih();
+    daftar.innerHTML = list.length
+      ? list.map(baris).join('')
+      : '<p class="text-sm text-ink-500 dark:text-cream-300/70">Belum ada pesanan tersimpan di perangkat ini. Tulis nomor invoicenya di bawah.</p>';
+    if (pilih) pilihOrder(pilih, false);
+  }
+
+  function pilihOrder(inv: string, muat = true) {
+    const r = form.querySelector<HTMLInputElement>(`input[name="lp-order"][value="${CSS.escape(inv)}"]`);
+    if (r) r.checked = true;
+    tampilDetail(muat);
+  }
+
+  // Detail pesanan yang dipilih. Pesanan lokal dimuat sekali saat dipilih.
+  async function tampilDetail(muat = true) {
+    const box = $('lp-detail');
+    const inv = terpilih();
+    const o = orders.get(inv);
+    if (!o) { box.classList.add('hidden'); return; }
+    if (!o.loaded && o.key && muat) {
+      box.classList.remove('hidden');
+      box.textContent = 'Memuat detail pesanan…';
+      const { data } = await status(o.invoice, o.key);
+      if (data?.order) Object.assign(o, data.order, { loaded: true });
+      else o.loaded = true;
+      render();
+      return;
+    }
+    if (!o.product_name) { box.classList.add('hidden'); return; }
+    const tujuan = o.target ? ` · ID ${esc(o.target)}${o.zone ? ` (${esc(o.zone)})` : ''}` : '';
+    const link = o.key ? `/topup/invoice/?id=${encodeURIComponent(o.invoice)}&k=${encodeURIComponent(o.key)}` : '';
+    box.innerHTML = `<p><b>${esc(o.product_name)}</b> · ${esc(o.game_name ?? '')}${tujuan}</p>
+      <p class="mt-1 text-ink-600 dark:text-cream-200/80">Total ${esc(total(o))}${link ? ` · <a class="underline" href="${link}">Lihat invoice</a>` : ''}</p>`;
+    box.classList.remove('hidden');
+  }
+
+  form.addEventListener('change', (e) => {
+    if ((e.target as HTMLInputElement).name === 'lp-order') tampilDetail();
+  });
+  invInput.addEventListener('focus', () => {
+    const r = form.querySelector<HTMLInputElement>('input[value="__lain"]');
+    if (r) { r.checked = true; tampilDetail(); }
+  });
+
+  form.querySelectorAll<HTMLInputElement>('input[name="lp-masalah"]').forEach((r) => r.addEventListener('change', () => {
+    $('lp-hint').textContent = r.dataset.hint ?? '';
+    $('lp-opsional').textContent = r.dataset.wajib ? '(wajib)' : '(boleh kosong)';
+  }));
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const pilih = terpilih();
+    const invoice = pilih === '__lain' ? normalizeInvoice(invInput.value) : pilih;
+    const problemId = (form.querySelector('input[name="lp-masalah"]:checked') as HTMLInputElement | null)?.value ?? '';
+    const note = ($('lp-catatan') as HTMLTextAreaElement).value;
+    const salah = validateReport({ invoice, problemId, note });
+    $('lp-msg').textContent = salah ?? '';
+    if (salah) return;
+    const o: Entry = orders.get(invoice) ?? { invoice, loaded: false };
+    const pesan = buildReportMessage({
+      order: { ...o, status_label: o.status ? (STATUS_LABEL[o.status] ?? o.status) : null },
+      problemId, note,
+      createdText: waktu(o.created_at),
+      totalText: total(o),
+      siteUrl: location.origin,
+    });
+    window.open(buildWhatsappUrl(pesan), '_blank', 'noopener');
+  });
+
+  async function mulai() {
+    let lokal: string[] = [];
+    try {
+      const keys = Object.keys(localStorage);
+      lokal = localInvoices(keys, 5);
+      for (const inv of lokal) orders.set(inv, { invoice: inv, key: localStorage.getItem(`topup:${inv}`) ?? '', loaded: false });
+    } catch { /* tanpa localStorage: hanya isian manual */ }
+
+    const sb = getChatSupabase();
+    const session = sb ? (await sb.auth.getSession()).data.session : null;
+    if (session) {
+      const { data } = await myOrders();
+      for (const o of (data ?? []).slice(0, 8)) orders.set(o.invoice, { ...o, loaded: true });
+    } else if (sb) {
+      $('lp-masuk').classList.remove('hidden');
+      $('lp-login').addEventListener('click', () => signInWithGoogle(location.href));
+    }
+    render();
+
+    // Tautan "Butuh bantuan" dari halaman invoice membawa ?invoice=.
+    const dariUrl = normalizeInvoice(new URLSearchParams(location.search).get('invoice') ?? '');
+    if (/^VT[0-9]{6}[A-Z0-9]{8}$/.test(dariUrl)) {
+      if (orders.has(dariUrl)) pilihOrder(dariUrl);
+      else { invInput.value = dariUrl; pilihOrder('__lain'); }
+    } else {
+      // Pilih otomatis hanya pesanan yang detailnya sudah ada (tanpa panggilan).
+      const pertama = [...orders.values()].sort((a, b) => b.invoice.localeCompare(a.invoice))[0];
+      if (pertama?.loaded) pilihOrder(pertama.invoice);
+    }
+  }
+  mulai();
+</script>

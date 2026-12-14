@@ -31,12 +31,12 @@ const steps = ['Produk', 'Kategori', 'Kendala', 'Detail', 'Review'];
 // Gaya tombol & field disamakan dengan design system situs (lihat Button.astro).
 const btnBase =
   'inline-flex items-center justify-center gap-2 rounded-full font-medium transition-all duration-200 select-none px-6 py-3 text-sm';
-const btnPrimary = `${btnBase} bg-ink-900 text-cream-50 hover:bg-ink-800 hover:-translate-y-0.5 dark:bg-amber-500 dark:text-ink-950 dark:hover:bg-amber-400`;
+const btnPrimary = `${btnBase} bg-ink-900 text-cream-50 hover:bg-ink-800 dark:bg-amber-500 dark:text-ink-950 dark:hover:bg-amber-400`;
 const btnSecondary = `${btnBase} bg-cream-100 text-ink-900 border border-ink-900/10 hover:bg-cream-200 dark:bg-ink-800 dark:text-cream-50 dark:border-cream-100/10 dark:hover:bg-ink-700`;
 const field =
   'w-full rounded-xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-50 dark:bg-ink-900 px-4 py-3 text-sm text-ink-900 dark:text-cream-50 placeholder:text-ink-400 dark:placeholder:text-cream-300/40 transition-colors focus:border-amber-500';
 const fieldLabel = 'mb-2 flex items-center gap-2 text-sm font-medium text-ink-800 dark:text-cream-100';
-const optionalTag = 'font-mono text-[0.65rem] uppercase tracking-widest text-ink-400 dark:text-cream-300/50';
+const optionalTag = 'text-xs font-normal text-ink-400 dark:text-cream-300/50';
 const errorBox = 'hidden mt-3 items-start gap-2 text-sm text-red-600 dark:text-red-400';
 const panelTitle = 'font-display text-xl md:text-2xl font-semibold tracking-tightest outline-none';
 const panelDesc = 'mt-2 text-sm text-ink-600 dark:text-cream-200/80 leading-relaxed';
@@ -54,7 +54,7 @@ const cardIcon =
 <div
   data-support-wizard
   data-web-version={webVersion}
-  class="overflow-hidden rounded-3xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/40 dark:bg-ink-900/40"
+  class="overflow-hidden rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/40 dark:bg-ink-900/40"
 >
   <!-- KEPALA + PROGRESS -->
   <div class="border-b border-ink-900/10 dark:border-cream-100/10 p-6 md:p-8">
@@ -64,8 +64,7 @@ const cardIcon =
           <Icon name="life-buoy" class="h-5 w-5" />
         </span>
         <div>
-          <p class="eyebrow">Support Center</p>
-          <h2 class="font-display text-xl font-semibold tracking-tightest">Hubungi Support</h2>
+          <h3 class="font-display text-lg font-semibold tracking-tight">Formulir bantuan</h3>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-2">
@@ -81,7 +80,7 @@ const cardIcon =
     </div>
 
     <div data-progress class="mt-6">
-      <div class="flex items-center justify-between gap-3 font-mono text-xs text-ink-500 dark:text-cream-300/60">
+      <div class="flex items-center justify-between gap-3 text-xs text-ink-500 dark:text-cream-300/60">
         <span data-step-label>Langkah 1 dari 5 &middot; Produk</span>
         <span data-step-percent>20%</span>
       </div>
@@ -93,7 +92,7 @@ const cardIcon =
           <li data-step-dot={i + 1} class="flex items-center gap-2 text-xs">
             <span
               data-dot-circle
-              class="flex h-6 w-6 flex-none items-center justify-center rounded-full border border-ink-900/15 dark:border-cream-100/15 font-mono text-[0.65rem] text-ink-500 dark:text-cream-300/60 transition-colors"
+              class="flex h-6 w-6 flex-none items-center justify-center rounded-full border border-ink-900/15 dark:border-cream-100/15 text-[0.7rem] tabular-nums text-ink-500 dark:text-cream-300/60 transition-colors"
             >{i + 1}</span>
             <span data-dot-label class="truncate text-ink-500 dark:text-cream-300/60 transition-colors">{label}</span>
           </li>
@@ -183,7 +182,7 @@ const cardIcon =
               <Icon name="triangle-alert" class="mt-0.5 h-4 w-4 flex-none" />
               <span data-error-text></span>
             </p>
-            <p data-counter class="ml-auto flex-none font-mono text-xs text-ink-400 dark:text-cream-300/50">
+            <p data-counter class="ml-auto flex-none tabular-nums text-xs text-ink-400 dark:text-cream-300/50">
               0 / {supportConfig.maxMessage}
             </p>
           </div>
@@ -284,7 +283,7 @@ const cardIcon =
         <div class="mt-6 overflow-hidden rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-50 dark:bg-ink-900">
           <div class="flex flex-wrap items-center justify-between gap-3 border-b border-ink-900/10 dark:border-cream-100/10 px-5 py-4">
             <div>
-              <p class="eyebrow">Support ID</p>
+              <p class="text-xs text-ink-500 dark:text-cream-300/60">Support ID</p>
               <p data-review-id class="mt-1 font-mono text-base font-medium text-ink-900 dark:text-cream-50"></p>
             </div>
             <button
@@ -305,9 +304,9 @@ const cardIcon =
             <Icon name="chevron-down" class="h-4 w-4 flex-none text-amber-600 transition-transform duration-200 group-open:rotate-180 dark:text-amber-500" />
           </summary>
           <div class="border-t border-ink-900/10 dark:border-cream-100/10 p-5">
-            <p class="eyebrow mb-2">Subjek email</p>
+            <p class="mb-2 text-xs font-medium text-ink-500 dark:text-cream-300/60">Subjek email</p>
             <p data-review-subject class="mb-5 break-words font-mono text-xs leading-relaxed text-ink-700 dark:text-cream-200/85"></p>
-            <p class="eyebrow mb-2">Isi pesan</p>
+            <p class="mb-2 text-xs font-medium text-ink-500 dark:text-cream-300/60">Isi pesan</p>
             <pre data-review-message class="max-h-72 overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-ink-700 dark:text-cream-200/85"></pre>
             <button
               type="button"
@@ -688,7 +687,7 @@ const cardIcon =
 
       const dt = document.createElement('dt');
       dt.className =
-        'flex-none font-mono text-[0.65rem] uppercase tracking-widest text-ink-500 dark:text-cream-300/60 sm:w-28 sm:pt-0.5';
+        'flex-none text-xs font-medium text-ink-500 dark:text-cream-300/60 sm:w-28 sm:pt-0.5';
       dt.textContent = label;
 
       const dd = document.createElement('dd');
