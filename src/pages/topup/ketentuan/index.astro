@@ -3,6 +3,8 @@
 // Terpisah dari /terms karena /terms adalah ketentuan bot Discord yang
 // ditautkan dari Discord Developer Portal. Isi mengikuti cara kerja toko di
 // docs/TOPUP.md; perubahan alur pesanan wajib ikut memperbarui halaman ini.
+// Nama payment gateway dan distributor sengaja TIDAK ditulis di halaman publik
+// (keputusan pemilik 2026-12-14).
 import BaseLayout from '@layouts/BaseLayout.astro';
 import { site } from '@data/site';
 import { buildDirectMailtoUrl, buildDirectWhatsappUrl, formatWhatsappNumber, supportEmail } from '@data/support';
@@ -42,7 +44,7 @@ const UL = 'mt-3 space-y-2 list-disc pl-5 text-ink-700 dark:text-cream-200/90 le
 
     <h2 id="pembayaran" class={H2}>3. Pembayaran</h2>
     <ul class={UL}>
-      <li>Pembayaran diproses oleh Duitku (QRIS, virtual account, e-wallet, dan metode lain yang tampil saat checkout). Biaya metode bayar, bila ada, ditampilkan sebelum kamu membayar.</li>
+      <li>Pembayaran diproses oleh penyedia layanan pembayaran berizin (QRIS, virtual account, e-wallet, dan metode lain yang tampil saat checkout). Biaya metode bayar, bila ada, ditampilkan sebelum kamu membayar.</li>
       <li>Setiap pesanan punya batas waktu bayar yang tertera di invoice. Pesanan yang belum dibayar sampai batas itu otomatis kedaluwarsa dan tidak diproses.</li>
       <li>Kami tidak pernah meminta data kartu, PIN, atau kata sandi akun game.</li>
     </ul>
@@ -64,7 +66,7 @@ const UL = 'mt-3 space-y-2 list-disc pl-5 text-ink-700 dark:text-cream-200/90 le
     <h2 id="data" class={H2}>6. Data pembeli</h2>
     <p class={P}>
       Untuk memproses pesanan kami menyimpan ID akun game, produk yang dibeli, email atau nomor WhatsApp, dan status pembayaran. Data ini dipakai hanya untuk menjalankan pesanan,
-      mengirim invoice, dan membantu bila ada kendala. Data dibagikan sebatas yang diperlukan kepada Duitku (pembayaran) dan distributor (pengiriman top up), serta tidak dijual kepada pihak lain.
+      mengirim invoice, dan membantu bila ada kendala. Data dibagikan sebatas yang diperlukan kepada penyedia layanan pembayaran dan distributor (pengiriman top up), serta tidak dijual kepada pihak lain.
       Bila kamu masuk dengan Google, pesananmu terhubung ke akun itu supaya muncul di riwayat pembelian. Kebijakan privasi umum ada di halaman <a href={url('/privacy')} class="text-amber-600 dark:text-amber-400 underline">Privacy Policy</a>.
     </p>
 

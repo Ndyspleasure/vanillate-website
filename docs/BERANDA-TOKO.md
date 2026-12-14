@@ -11,7 +11,9 @@ Cara kerja toko (Duitku, Sancay, relay, Edge Function) tetap di `docs/TOPUP.md`.
 
 | Bagian | Isi |
 |---|---|
-| Beranda `/` | Hero toko, katalog game (`StoreCatalog`), cara beli, metode bayar, banner kecil bot Vanillate.ID, FAQ (dengan data terstruktur `FAQPage`) |
+| Beranda `/` | Tata letak ala aplikasi toko: pita atas gelap dengan kolom cari besar, banner metode bayar, tab kategori + grid ikon game (`StoreCatalog`, 4 kolom di ponsel), cara beli, banner kecil bot Vanillate.ID, FAQ (dengan data terstruktur `FAQPage`) |
+| Menu bawah (ponsel) | `StoreBottomNav`: Beranda, Transaksi, Bantuan. Hanya di `/`, `/topup/*`, `/support`; tombol kembali ke atas dinaikkan, Vani kontak disembunyikan di ponsel |
+| Transaksi `/topup/riwayat` | Lacak pesanan (invoice + kontak) dan riwayat pembeli yang login Google, dengan saringan status di browser (tanpa query tambahan) |
 | Menu atas | Top Up, Cek Pesanan, Ketentuan, Bantuan, dan tombol "Top Up Sekarang" (sebelumnya "Gabung Discord") |
 | Footer | Kolom **Vanillate Store** (Top Up, Cek Pesanan, Ketentuan dan Refund, Bantuan) dan **Lainnya** (Bot Vanillate.ID, Dashboard Server, Blog, Kerja Sama, Ketentuan Bot, Privacy) |
 | `/topup` | Pengalihan ke `/` (RedirectStub, `noindex`) |
@@ -66,3 +68,12 @@ kontak sebelum akun produksi aktif.
 - Selama toko ditutup (`topup_settings.enabled = false`) RPC mengembalikan
   daftar kosong dan beranda menampilkan pemberitahuan bahwa toko sedang
   disiapkan.
+
+## 6. Nama penyedia tidak disebut di halaman publik
+
+Keputusan pemilik 2026-12-14: nama payment gateway dan distributor tidak ditulis
+di teks publik (beranda, ketentuan, FAQ). Pakai sebutan umum "penyedia layanan
+pembayaran berizin" dan "distributor". Pesan galat untuk pembeli juga tidak
+menyebut nama penyedia (Edge Function `topup` hanya mengirim pesan umum).
+Pembeli tetap akan melihat halaman pembayaran penyedia saat checkout; itu tidak
+bisa disembunyikan.
