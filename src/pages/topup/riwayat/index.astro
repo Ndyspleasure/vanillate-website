@@ -7,14 +7,13 @@ import BaseLayout from '@layouts/BaseLayout.astro';
 import Vani from '@components/mascot/Vani.astro';
 import Icon from '@components/Icon.astro';
 const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-50 dark:bg-ink-950 px-4 py-3 text-sm outline-none focus:border-amber-500 transition-colors';
+// Empat saringan supaya muat satu baris di ponsel tanpa digeser. Status detail
+// (Gagal, Kedaluwarsa, Dikembalikan) tetap tampil di lencana tiap kartu.
 const FILTERS = [
   { id: 'semua', label: 'Semua' },
-  { id: 'unpaid', label: 'Belum Dibayar' },
+  { id: 'unpaid', label: 'Belum Bayar' },
   { id: 'proses', label: 'Diproses' },
-  { id: 'success', label: 'Selesai' },
-  { id: 'failed', label: 'Gagal' },
-  { id: 'expired', label: 'Kedaluwarsa' },
-  { id: 'refunded', label: 'Dikembalikan' },
+  { id: 'selesai', label: 'Selesai' },
 ];
 ---
 
@@ -54,9 +53,12 @@ const FILTERS = [
 
       <!-- Sudah login -->
       <div id="daftar" class="hidden mt-4">
-        <div id="filter" role="tablist" aria-label="Saring status" class="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
+        <div id="filter" role="tablist" aria-label="Saring status" class="grid grid-cols-4 gap-1 sm:max-w-lg sm:gap-2">
           {FILTERS.map((f, i) => (
-            <button type="button" role="tab" data-f={f.id} aria-selected={i === 0 ? 'true' : 'false'} class="flex-none rounded-full border px-4 py-2 text-sm font-medium transition-colors">{f.label}</button>
+            <button type="button" role="tab" data-f={f.id} aria-selected={i === 0 ? 'true' : 'false'} class="flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border px-0.5 py-2 text-[11.5px] font-medium leading-tight tracking-tight transition-colors sm:flex-row sm:gap-1.5 sm:px-2 sm:text-sm sm:tracking-normal">
+              <span class="max-w-full text-center">{f.label}</span>
+              <span data-n class="min-w-[1.25rem] rounded-full px-1.5 text-[11px] font-semibold tabular-nums">0</span>
+            </button>
           ))}
         </div>
         <p class="mt-4 flex items-start gap-2 rounded-2xl bg-amber-500/10 border border-amber-500/30 px-4 py-3 text-sm">
@@ -74,12 +76,14 @@ const FILTERS = [
 </BaseLayout>
 
 <style>
-  .no-scrollbar { scrollbar-width: none; }
-  .no-scrollbar::-webkit-scrollbar { display: none; }
   #filter button[aria-selected='true'] { background: #111015; border-color: #111015; color: #FBF8F1; }
   #filter button[aria-selected='false'] { border-color: rgba(17, 16, 21, 0.15); }
   :global(.dark) #filter button[aria-selected='true'] { background: #E8B84A; border-color: #E8B84A; color: #0B0A0E; }
   :global(.dark) #filter button[aria-selected='false'] { border-color: rgba(245, 239, 224, 0.15); color: #E8DFC7; }
+  #filter button[aria-selected='true'] [data-n] { background: rgba(251, 248, 241, 0.2); }
+  #filter button[aria-selected='false'] [data-n] { background: rgba(17, 16, 21, 0.08); }
+  :global(.dark) #filter button[aria-selected='true'] [data-n] { background: rgba(11, 10, 14, 0.15); }
+  :global(.dark) #filter button[aria-selected='false'] [data-n] { background: rgba(245, 239, 224, 0.1); }
 </style>
 
 <script>
@@ -89,8 +93,8 @@ const FILTERS = [
 
   const $ = (id: string) => document.getElementById(id)!;
   const GROUP: Record<string, string[]> = {
-    unpaid: ['unpaid'], proses: ['paid', 'processing'], success: ['success'],
-    failed: ['failed'], expired: ['expired'], refunded: ['refunded'],
+    unpaid: ['unpaid'], proses: ['paid', 'processing'],
+    selesai: ['success', 'failed', 'expired', 'refunded'],
   };
   let orders: any[] = [];
   let filter = 'semua';
@@ -111,6 +115,13 @@ const FILTERS = [
   };
   const inisial = (n: string) => String(n ?? '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
 
+  // Produk tidak dijual lagi: game masih buka berarti pilih nominal lain di
+  // game yang sama; game tutup berarti katalog pada kategori yang sama.
+  function serupa(o: any): string {
+    if (o.game_active && o.game_slug) return `/topup/beli/?g=${encodeURIComponent(o.game_slug)}`;
+    return o.game_category ? `/?kat=${encodeURIComponent(o.game_category)}#katalog` : '/#katalog';
+  }
+
   function kartu(o: any): string {
     const link = `/topup/invoice/?id=${encodeURIComponent(o.invoice)}&k=${encodeURIComponent(o.key)}`;
     const tujuan = o.target ? `ID ${esc(o.target)}${o.zone ? ` (${esc(o.zone)})` : ''}` : '';
@@ -121,7 +132,9 @@ const FILTERS = [
           <span class="text-xs text-ink-500 dark:text-cream-300/70">${esc(tanggal(o.created_at))}</span>
         </div>
         <div class="mt-3 flex gap-3">
-          <span class="flex h-14 w-14 flex-none items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-teal-500 font-display font-semibold text-ink-950">${esc(inisial(o.game_name))}</span>
+          ${o.game_image
+            ? `<img src="${esc(o.game_image)}" alt="" loading="lazy" class="h-14 w-14 flex-none rounded-xl object-cover" />`
+            : `<span class="flex h-14 w-14 flex-none items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-teal-500 font-display font-semibold text-ink-950">${esc(inisial(o.game_name))}</span>`}
           <div class="min-w-0 flex-1">
             <p class="font-semibold leading-snug">${esc(o.product_name)}</p>
             <p class="text-sm text-ink-500 dark:text-cream-300/70">${esc(o.game_name)}${tujuan ? ` · ${tujuan}` : ''}</p>
@@ -132,10 +145,37 @@ const FILTERS = [
             <p class="font-semibold text-amber-700 dark:text-amber-400">${rupiah(o.total)}</p>
           </div>
         </div>
-        <div class="mt-3 flex justify-end">
+        <div class="mt-3 flex justify-end gap-2">
           <a href="${link}" class="rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:border-amber-500">Lihat detail</a>
+          ${o.buy_again && o.game_slug
+            ? `<button type="button" data-beli="${esc(o.invoice)}" class="rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-ink-950 hover:bg-amber-400">Beli lagi</button>`
+            : `<a href="${serupa(o)}" class="rounded-xl border border-amber-500 px-4 py-2 text-sm font-semibold text-amber-700 dark:text-amber-400 hover:bg-amber-500/10">Cari produk serupa</a>`}
         </div>
       </article>`;
+  }
+
+  // Beli lagi: bawa game, nominal, dan ID akun ke formulir beli. Tanpa query
+  // tambahan; formulir memuat game seperti biasa (satu panggilan).
+  $('riwayat').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest('button[data-beli]') as HTMLButtonElement | null;
+    if (!b) return;
+    const o = orders.find((x) => x.invoice === b.dataset.beli);
+    if (!o?.game_slug) return;
+    try {
+      sessionStorage.setItem('vanillate-beli-lagi', JSON.stringify({ g: o.game_slug, p: o.product_id, t: o.target ?? '', z: o.zone ?? '' }));
+    } catch { /* tanpa sessionStorage: formulir tetap terbuka kosong */ }
+    location.href = `/topup/beli/?g=${encodeURIComponent(o.game_slug)}`;
+  });
+
+  // Angka di tiap saringan dihitung dari data yang sudah dimuat (tanpa query).
+  function hitung() {
+    $('filter').querySelectorAll<HTMLButtonElement>('button[data-f]').forEach((b) => {
+      const f = b.dataset.f ?? 'semua';
+      const n = f === 'semua' ? orders.length : orders.filter((o) => (GROUP[f] ?? []).includes(o.status)).length;
+      const el = b.querySelector('[data-n]');
+      if (el) el.textContent = n > 99 ? '99+' : String(n);
+      b.setAttribute('aria-label', `${b.querySelector('span')?.textContent ?? ''}, ${n} pesanan`);
+    });
   }
 
   function render() {
@@ -171,6 +211,7 @@ const FILTERS = [
     const { data, error } = await myOrders();
     if (error) { $('riwayat').innerHTML = `<p class="text-sm text-rose-600">${esc(error)}</p>`; return; }
     orders = data ?? [];
+    hitung();
     render();
   }
   riwayat();

@@ -125,7 +125,11 @@ import Vani from '@components/mascot/Vani.astro';
       notice.classList.remove('hidden');
     }
     games = data.games ?? [];
-    renderTabs([...new Set(games.map((g) => g.category).filter(Boolean))] as string[]);
+    const cats = [...new Set(games.map((g) => g.category).filter(Boolean))] as string[];
+    // ?kat= dari tombol "Cari produk serupa" di halaman Transaksi.
+    const kat = new URLSearchParams(location.search).get('kat') ?? '';
+    if (kat && cats.includes(kat)) aktif = kat;
+    renderTabs(cats);
     render();
   }
 

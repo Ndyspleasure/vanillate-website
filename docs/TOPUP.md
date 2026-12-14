@@ -69,7 +69,7 @@ admin diberi tahu di Discord. Admin bisa menekan **Coba kirim lagi** atau
 | `/topup/ketentuan` | Ketentuan dan Kebijakan Refund toko (terpisah dari `/terms` bot) |
 | `/topup/beli/?g=<slug>` | Form beli (RPC `topup_game`) |
 | `/topup/invoice/?id=<invoice>&k=<kunci>` | Status pesanan. Memeriksa ulang tiap 10 detik hanya saat belum final dan tab terlihat, maks. 30 menit |
-| `/topup/riwayat` | Cari pesanan (invoice + email/WA) atau riwayat akun Google (`topup_my_orders`) |
+| `/topup/riwayat` | Cari pesanan (invoice + email/WA) atau riwayat akun Google (`topup_my_orders`). Tombol **Beli lagi** muncul bila toko buka, game aktif, dan nominal yang sama masih dijual (`buy_again`); game, nominal, dan ID akun dibawa ke `/topup/beli` lewat `sessionStorage` (bukan URL). Bila tidak, tombol **Cari produk serupa**: game masih aktif ke `/topup/beli/?g=` (nominal lain), game tutup ke katalog kategori yang sama (`/?kat=`). Tanpa query tambahan |
 | `/admin/topup` | Pesanan, ringkasan hari ini, saldo Sancay, cek, kirim ulang, refund |
 | `/admin/topup/katalog` | Pengaturan toko, sinkron katalog, tambah game dari Sancay, harga per game/produk |
 | `/admin/topup/voucher` | Voucher (langsung lewat RLS, editor) |
