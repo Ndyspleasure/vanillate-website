@@ -86,6 +86,8 @@ test('detail voucher: manfaat, syarat, deskripsi dipangkas, tanpa tanda pisah', 
   assert.ok(a.terms.some((t) => t.startsWith('Berlaku sampai') && t.includes('2026') && t.endsWith('WIB.')));
   const b = voucherInfo(V({ kind: 'flat', value: 2000, description: '' }));
   assert.equal(b.benefit, 'Potongan Rp2.000');
+  // Voucher nominal dengan batas: yang tampil sama dengan yang dipotong checkout.
+  assert.equal(voucherInfo(V({ kind: 'flat', value: 10000, max_discount: 2000 })).benefit, 'Potongan Rp2.000');
   assert.equal(b.description, null);
   assert.ok(b.terms.includes('Berlaku untuk semua game.'));
   assert.equal(voucherInfo(V({ description: 'x'.repeat(400) })).description!.length, 300);

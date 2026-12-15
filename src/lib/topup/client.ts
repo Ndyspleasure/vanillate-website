@@ -77,7 +77,7 @@ export const methods = (amount: number) => call<{ methods: PayMethod[] }>({ acti
 export const nickname = (game: string, target: string, zone: string) =>
   call<{ supported: boolean; found?: boolean; nickname?: string | null; message?: string | null }>({ action: 'nickname', game, target, zone });
 export interface VoucherInfo { code: string; description: string | null; benefit: string; terms: string[] }
-export const voucher = (code: string, product_id: number) => call<{ ok: boolean; discount?: number; error?: string; info?: VoucherInfo | null }>({ action: 'voucher', code, product_id });
+export const voucher = (code: string, product_id: number) => call<{ ok: boolean; discount?: number; reason?: string; error?: string; info?: VoucherInfo | null }>({ action: 'voucher', code, product_id });
 export const checkout = (b: Record<string, unknown>) => call<{ invoice: string; key: string; total: number; pay_url: string | null }>({ action: 'checkout', ...b });
 export const status = (invoice: string, key: string) => call<{ order: any }>({ action: 'status', invoice, key });
 export const find = (invoice: string, contact: string) => call<{ invoice: string; key: string }>({ action: 'find', invoice, contact });

@@ -200,7 +200,7 @@ export interface VoucherInfo { code: string; description: string | null; benefit
 export function voucherInfo(v: Voucher, gameName: string | null = null): VoucherInfo {
   const benefit = v.kind === 'percent'
     ? `Potongan ${v.value}%${v.max_discount ? `, maksimal Rp${rupiah(v.max_discount)}` : ''}`
-    : `Potongan Rp${rupiah(v.value)}`;
+    : `Potongan Rp${rupiah(v.max_discount ? Math.min(v.value, v.max_discount) : v.value)}`;
   const terms: string[] = [];
   terms.push(v.min_amount > 0 ? `Minimal pembelian Rp${rupiah(v.min_amount)}.` : 'Tanpa minimal pembelian.');
   terms.push(v.game_slug ? `Hanya untuk ${gameName || 'game tertentu'}.` : 'Berlaku untuk semua game.');

@@ -339,7 +339,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     if (!code) { diskon = 0; kodeVoucher = ''; $('v-msg').textContent = ''; detailVoucher(null); ringkas(); return; }
     const { data, error } = await voucher(code, produk.id);
     detailVoucher(data?.info ?? null);
-    if (error || !data?.ok) { diskon = 0; kodeVoucher = ''; $('v-msg').textContent = error ?? data?.error ?? 'Voucher tidak berlaku.'; }
+    if (error || !data?.ok) { diskon = 0; kodeVoucher = ''; $('v-msg').textContent = error ?? data?.reason ?? data?.error ?? 'Voucher tidak berlaku.'; }
     else { diskon = data.discount ?? 0; kodeVoucher = code; $('v-msg').textContent = `Hemat ${rupiah(diskon)}.`; }
     await muatMetode();
   });

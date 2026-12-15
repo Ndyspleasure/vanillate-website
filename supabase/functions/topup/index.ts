@@ -90,7 +90,9 @@ Deno.serve(async (req) => {
         const [g] = v.game_slug ? await io.select(`topup_games?slug=eq.${encodeURIComponent(v.game_slug)}&select=name`) : [];
         info = voucherInfo(v, g?.name ?? null);
       }
-      return reply(200, r.ok ? { ok: true, discount: r.discount, info } : { ok: false, error: r.reason, info });
+      // Penolakan memakai `reason`, bukan `error`: klien browser membuang badan
+      // respons yang berisi `error`, padahal `info` justru dibutuhkan di sini.
+      return reply(200, r.ok ? { ok: true, discount: r.discount, info } : { ok: false, reason: r.reason, info });
     }
 
     if (action === 'checkout') {
