@@ -157,6 +157,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
       notice: el<HTMLInputElement>('s-notice').value.trim() || null,
       updated_at: new Date().toISOString(),
     }).eq('id', 1);
+    if (!error) pratinjau.clear(); // perkiraan harga jual memakai markup terbaru
     el('set-msg').textContent = error ? pesanError(error) : 'Tersimpan. Klik Sinkron bila markup berubah.';
   }
 
@@ -332,14 +333,29 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
   }
 
   async function tambahDariPratinjau() {
-    if (!dnSlug) return;
+    // Slug dan pack disalin sebelum menunggu: admin bisa menutup jendela dan
+    // membuka game lain selama permintaan berjalan.
+    const slug = dnSlug;
+    const pack = dnPack;
+    if (!slug) return;
+    const sudahAda = diToko.has(slug);
     const b = el<HTMLButtonElement>('dn-tambah');
     b.disabled = true; b.textContent = 'Menyimpan…';
-    const { data, error } = await adminAction('add_game', { slug: dnSlug, pack: dnPack || undefined });
-    if (error) { b.disabled = false; b.textContent = 'Coba lagi'; el('dn-msg').textContent = error; return; }
-    b.textContent = 'Tersimpan';
-    el('dn-msg').textContent = `Tersimpan di toko (${data.products} nominal). Game masih disembunyikan sampai Dijual dicentang.`;
-    pesanTambah = `${dnSlug} tersimpan di toko (${data.products} nominal).`;
+    const { data, error } = await adminAction('add_game', { slug, pack: pack || undefined });
+    const masihSama = dnSlug === slug && el<HTMLDialogElement>('dlg-nominal').open;
+    if (error) {
+      if (masihSama) { b.disabled = false; b.textContent = 'Coba lagi'; el('dn-msg').textContent = error; }
+      else alert(`${slug}: ${error}`);
+      return;
+    }
+    pratinjau.delete(slug);
+    pesanTambah = `${slug} ${sudahAda ? 'tersinkron' : 'tersimpan di toko'} (${data.products} nominal).`;
+    if (masihSama) {
+      b.textContent = sudahAda ? 'Tersinkron' : 'Tersimpan';
+      el('dn-msg').textContent = sudahAda
+        ? `Tersinkron (${data.products} nominal). Status Dijual tidak berubah.`
+        : `Tersimpan di toko (${data.products} nominal). Game masih disembunyikan sampai Dijual dicentang.`;
+    }
     void muatGame();
   }
 
@@ -406,7 +422,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
       const { error } = await sb.from('topup_games').update({ [f]: v }).eq('slug', slug);
       if (error) alert(pesanError(error));
       else if (f === 'group_name' || f === 'variant_label') segarkanGrup(t.closest('[data-game]') as HTMLElement);
-      else if (f === 'markup_pct' || f === 'markup_flat') alert('Markup tersimpan. Klik "Sinkron game ini" supaya harga jual dihitung ulang.');
+      else if (f === 'markup_pct' || f === 'markup_flat') { pratinjau.delete(slug); alert('Markup tersimpan. Klik "Sinkron game ini" supaya harga jual dihitung ulang.'); }
     } else if (t.dataset.pf) {
       const id = Number((t.closest('[data-prod]') as HTMLElement).dataset.prod);
       const v = t.type === 'checkbox' ? t.checked : num(t.value);
