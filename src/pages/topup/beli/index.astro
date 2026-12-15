@@ -405,7 +405,10 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     const t = val('f-target');
     if (!t) { $('nick').textContent = 'Isi ID akun dulu.'; return; }
     $('nick').textContent = 'Memeriksa…';
+    const kunci = `${slug}|${t}|${val('f-zone')}`;
     const { data, error } = await nickname(slug, t, val('f-zone'));
+    // Region atau ID berubah selama menunggu: hasil lama dibuang.
+    if (kunci !== `${slug}|${val('f-target')}|${val('f-zone')}`) return;
     if (error || !data) { $('nick').textContent = error ?? 'Gagal memeriksa.'; return; }
     nickOk = data.found ? data.nickname ?? null : null;
     $('nick').innerHTML = data.found ? `Nama akun: <b>${esc(data.nickname ?? '')}</b>` : esc(data.message ?? 'Akun tidak ditemukan.');
