@@ -34,7 +34,13 @@ const pause = (ms: number) => timing.pause(ms);
 export function busyWait(status: number | null, message: unknown): number | null {
   const m = String(message ?? '');
   const sibuk = status === 429 || /temporarily busy|retry after|too many requests|rate limit/i.test(m);
-  if (!sibuk) return null;
+  // Sancay lambat: relay atau tunnel kehabisan waktu (504 upstream_unreachable,
+  // 500 internal saat membaca respons, 504 relay_unreachable dari Edge). Sama-sama
+  // sementara, jadi ditunggu dan dicoba lagi, dengan batas langkah macet (MAX_STALLS).
+  const lambat = (status !== null && [500, 502, 503, 504].includes(status))
+    || /^(internal|upstream_unreachable|relay_unreachable|(Relay|HTTP) 50[0234])$/.test(m.trim());
+  if (!sibuk && !lambat) return null;
+  if (!sibuk) return 10;
   const s = Number(/retry after\s+(\d+)/i.exec(m)?.[1]);
   return Math.min(20, Math.max(3, Number.isFinite(s) && s > 0 ? s + 1 : 10));
 }
@@ -49,6 +55,10 @@ export const SCAN_PACKS: string[] = Array.from({ length: 20 }, (_, i) => String(
 
 /** Berapa kali satu permintaan yang sibuk dicoba lagi dalam satu langkah. */
 const BUSY_TRIES = 3;
+/** Langkah berturut-turut tanpa kemajuan karena Sancay sibuk atau lambat sebelum menyerah. */
+export const MAX_STALLS = 8;
+const stallOf = (p: Record<string, any>) => Math.max(0, Number(p.stall) || 0);
+const noStall = (p: Record<string, any>) => { const { stall: _s, ...rest } = p; return rest; };
 /** Satu langkah berhenti menunggu Sancay setelah sekitar 60 detik, lalu lanjut di langkah berikut. */
 export const STEP_BUDGET_MS = 60_000;
 
@@ -136,7 +146,11 @@ async function runScan(io: IO, job: Job): Promise<JobOutcome> {
       r = await io.relay('GET', `/products?pack=${pack}&page=${page}`);
     }
     if (r.status !== 200 && busyWait(r.status, r.data?.message ?? r.data?.error) !== null) {
-      return { ok: true, result: { done: false, busy: true, pack, next_page: page, games: seen }, next: chain('catalog_scan', p, { pack, ...(queue.length ? { packs: queue } : {}), page, seen }) };
+      const stall = (i === 0 ? stallOf(p) : 0) + 1;
+      if (stall > MAX_STALLS) {
+        return { ok: false, error: `Halaman ${page} pack ${pack}: Sancay tidak menjawab setelah ${MAX_STALLS} langkah (${r.data?.message ?? r.data?.error ?? `Relay ${r.status}`}). Jalankan ulang nanti.` };
+      }
+      return { ok: true, result: { done: false, busy: true, pack, next_page: page, games: seen, stall }, next: chain('catalog_scan', noStall(p), { pack, ...(queue.length ? { packs: queue } : {}), page, seen, stall }) };
     }
     if (r.status !== 200) return { ok: false, error: `Halaman ${page}: ${r.data?.message ?? r.data?.error ?? `Relay ${r.status}`}` };
     const all = (Array.isArray(r.data?.games) ? r.data.games : []).map(scanRow).filter((g: any) => SLUG.test(g.slug));
@@ -149,7 +163,7 @@ async function runScan(io: IO, job: Job): Promise<JobOutcome> {
     if (!all.length || page >= last) {
       if (rest.length) {
         return { ok: true, result: { done: false, pack, pack_done: true, games: seen, next_pack: rest[0] },
-                 next: chain('catalog_scan', p, { pack: rest[0], packs: rest, page: 1, seen }) };
+                 next: chain('catalog_scan', noStall(p), { pack: rest[0], packs: rest, page: 1, seen }) };
       }
       const next = p.then_import ? { type: 'import' as const, params: { popular_only: Boolean(p.popular_only), merge: p.merge !== false } } : null;
       return { ok: true, result: { done: true, pages: page, games: seen, pack }, next };
@@ -158,7 +172,7 @@ async function runScan(io: IO, job: Job): Promise<JobOutcome> {
     await pause(300);
   }
   return { ok: true, result: { done: false, pack, next_page: page, last_page: last, games: seen },
-           next: chain('catalog_scan', p, { pack, ...(queue.length ? { packs: queue } : {}), page, seen }) };
+           next: chain('catalog_scan', noStall(p), { pack, ...(queue.length ? { packs: queue } : {}), page, seen }) };
 }
 
 async function runImport(io: IO, job: Job): Promise<JobOutcome> {
@@ -180,6 +194,7 @@ async function runImport(io: IO, job: Job): Promise<JobOutcome> {
   const failed: unknown[] = [];
   const meta: unknown[] = [];
   let busy = false;
+  let stalledOut = false;
   const start = Date.now();
   for (const it of items) {
     if (done.length + failed.length > 0 && Date.now() - start > STEP_BUDGET_MS) { busy = true; break; }
@@ -191,7 +206,14 @@ async function runImport(io: IO, job: Job): Promise<JobOutcome> {
       r = await syncGame(io, it.slug, packOf(it.pack));
     }
     if (!r.ok && busyWait(null, r.error) !== null) {
-      // Sancay masih sibuk: game ini tidak ditandai, jadi diambil lagi di langkah berikut.
+      // Sancay masih sibuk atau lambat: game ini tidak ditandai, jadi diambil lagi
+      // di langkah berikut. Bila macet MAX_STALLS langkah di game yang sama, game
+      // itu dicatat gagal supaya tidak menahan seluruh impor.
+      if (done.length + failed.length === 0 && stallOf(p) + 1 >= MAX_STALLS) {
+        failed.push({ slug: it.slug, error: r.error });
+        if (!explicit.length) await io.rpc('topup_import_mark', { p_slug: it.slug, p_root: job.root_id, p_error: r.error ?? 'gagal' });
+        stalledOut = true;
+      }
       busy = true;
       break;
     }
@@ -209,10 +231,12 @@ async function runImport(io: IO, job: Job): Promise<JobOutcome> {
   if (busy) {
     // Daftar eksplisit: lanjut dari game yang belum selesai.
     const resume = explicit.length ? { offset: offset - items.length + done.length + failed.length } : {};
-    return { ok: true, result: { imported: done.length, failed, left, busy: true }, next: chain('import', p, resume) };
+    const progressed = stalledOut || done.length + failed.length > 0;
+    const stall = progressed ? 0 : stallOf(p) + 1;
+    return { ok: true, result: { imported: done.length, failed, left, busy: true, stall }, next: chain('import', noStall(p), { ...resume, ...(stall ? { stall } : {}) }) };
   }
   const result = { imported: done.length, failed, left };
-  if (left > 0 && items.length) return { ok: true, result, next: chain('import', p, { offset }) };
+  if (left > 0 && items.length) return { ok: true, result, next: chain('import', noStall(p), { offset }) };
   return { ok: true, result: { ...result, done: true }, next: p.merge === false ? null : chain('auto_merge', {}, {}) };
 }
 
