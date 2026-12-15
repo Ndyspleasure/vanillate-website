@@ -36,16 +36,28 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
 
     <section class={CARD}>
       <h2 class="font-display text-lg font-semibold">Tambah game dari Sancay</h2>
-      <div class="flex flex-col gap-3 sm:flex-row">
+      <form id="f-cari" class="flex flex-col gap-3 sm:flex-row" novalidate>
         <input id="q" class={`${INPUT} sm:flex-1`} placeholder="Cari game di katalog Sancay" />
-        <select id="pack" class={`${INPUT} sm:w-44`} aria-label="Pack Sancay">
+        <select id="pack" class={`${INPUT} sm:w-40`} aria-label="Pack Sancay">
           <option value="">Semua pack</option>
           {Array.from({ length: 30 }, (_, i) => <option value={String(i + 1)}>Pack {i + 1}</option>)}
         </select>
-        <button type="button" id="b-cari" class={BTN}>Cari</button>
+        <select id="kat" class={`${INPUT} sm:w-48`} aria-label="Kategori Sancay">
+          <option value="">Semua kategori</option>
+        </select>
+        <button id="b-cari" class={BTN}>Cari</button>
+      </form>
+      <p class="text-xs text-ink-500 dark:text-cream-300/60">Game yang sama bisa muncul beberapa kali karena berasal dari pack (penyedia) berbeda di Sancay. Pack hanya terlihat di CMS, pembeli tidak melihatnya. Pilihan kategori diambil dari game di toko dan hasil pencarian sebelumnya.</p>
+      <div id="saring" class="hidden flex-wrap items-end gap-3 rounded-xl bg-ink-900/[0.03] dark:bg-cream-100/[0.03] p-3 text-sm">
+        <label class="flex items-center gap-2 self-center"><input type="checkbox" id="f-ada" /> Sembunyikan yang sudah di toko</label>
+        <div><label class="block text-xs mb-1" for="f-urut">Urutkan</label><select id="f-urut" class={INPUT}></select></div>
+        <div><label class="block text-xs mb-1" for="f-min">Harga mulai dari (Rp)</label><input id="f-min" type="number" min="0" step="1" class={`${INPUT} w-36`} placeholder="tanpa batas" /></div>
+        <div><label class="block text-xs mb-1" for="f-max">Sampai (Rp)</label><input id="f-max" type="number" min="0" step="1" class={`${INPUT} w-36`} placeholder="tanpa batas" /></div>
+        <p class="text-xs text-ink-500 dark:text-cream-300/60 self-center">Saringan ini hanya untuk hasil yang sudah dimuat.</p>
       </div>
-      <p class="text-xs text-ink-500 dark:text-cream-300/60">Game yang sama bisa muncul beberapa kali karena berasal dari pack (penyedia) berbeda di Sancay. Pack hanya terlihat di CMS, pembeli tidak melihatnya.</p>
+      <p id="hasil-info" class="text-xs text-ink-500 dark:text-cream-300/60" role="status"></p>
       <div id="hasil" class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3"></div>
+      <div class="flex justify-center"><button type="button" id="b-lagi" class={`${BTN} hidden`}>Muat lagi</button></div>
     </section>
 
     <section class={CARD}>
@@ -59,12 +71,24 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
   import { getSupabase } from '@/lib/supabase';
   import { esc, stateBlock, pesanError } from '@/lib/admin-ui';
   import { adminAction, rp, tgl } from '@/lib/topup/admin';
+  import { URUTAN, angkaHarga, daftarKategori, gabungHasil, saringHasil, type HasilGame, type Urutan } from '@/lib/topup/katalog-search';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const BTN = 'rounded-lg border border-ink-900/15 dark:border-cream-100/15 px-3 py-1.5 text-xs hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
   const INP = 'rounded-lg border border-ink-900/15 dark:border-cream-100/15 bg-transparent px-2 py-1 text-xs w-24';
   let edit = false;
   let nickCodes: { code: string; label: string }[] = [];
+  // Pencarian Sancay: hasil semua halaman yang sudah dimuat + saringan di browser.
+  let hasil: HasilGame[] = [];
+  let cariOpsi: { q: string; pack?: string; category?: string } = { q: '' };
+  let halaman = 1;
+  let halamanAkhir = 1;
+  let kategoriLokal = false;
+  let mencari = false;
+  let diToko = new Map<string, string | null>();
+  let kategoriToko: string[] = [];
+  let kategoriHasil: string[] = [];
+  let pesanTambah = '';
 
   document.addEventListener('admin:ready', (e) => {
     const r = (e as CustomEvent).detail?.role;
@@ -72,7 +96,10 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
     if (!edit) el('gate').classList.remove('hidden');
     el('f-set').addEventListener('submit', simpan);
     el('b-sync').addEventListener('click', () => void syncSemua());
-    el('b-cari').addEventListener('click', () => void cari());
+    el('f-cari').addEventListener('submit', (ev) => { ev.preventDefault(); void cari(); });
+    el('b-lagi').addEventListener('click', () => void cari(true));
+    el<HTMLSelectElement>('f-urut').innerHTML = URUTAN.map((u) => `<option value="${u.value}">${esc(u.label)}</option>`).join('');
+    for (const id of ['f-ada', 'f-urut', 'f-min', 'f-max']) el(id).addEventListener(id === 'f-ada' || id === 'f-urut' ? 'change' : 'input', tampilHasil);
     el('hasil').addEventListener('click', tambah);
     el('games').addEventListener('click', aksiGame);
     el('games').addEventListener('change', ubahGame);
@@ -125,19 +152,82 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
     ? `<span class="rounded-full bg-violet-500/15 px-2 py-0.5 text-xs font-medium text-violet-700 dark:text-violet-300">Pack ${esc(pack)}</span>`
     : '';
 
-  async function cari() {
-    el('hasil').innerHTML = stateBlock('loading', 'Mencari di Sancay…');
+  function isiKategori() {
+    const sel = el<HTMLSelectElement>('kat');
+    const pilih = sel.value;
+    const list = daftarKategori(kategoriToko, kategoriHasil, pilih ? [pilih] : []);
+    sel.innerHTML = '<option value="">Semua kategori</option>' + list.map((k) => `<option value="${esc(k)}">${esc(k)}</option>`).join('');
+    sel.value = pilih;
+  }
+
+  async function cari(lagi = false) {
+    if (mencari) return;
+    mencari = true;
+    const tombol = el<HTMLButtonElement>(lagi ? 'b-lagi' : 'b-cari');
+    tombol.disabled = true;
+    if (!lagi) {
+      cariOpsi = {
+        q: el<HTMLInputElement>('q').value,
+        pack: el<HTMLSelectElement>('pack').value || undefined,
+        category: el<HTMLSelectElement>('kat').value || undefined,
+      };
+      hasil = []; halaman = 0; halamanAkhir = 1; kategoriLokal = false; pesanTambah = '';
+      el('hasil').innerHTML = stateBlock('loading', 'Mencari di Sancay…');
+      el('hasil-info').textContent = '';
+      el('b-lagi').classList.add('hidden');
+    } else {
+      tombol.textContent = 'Memuat…';
+    }
     const { data, error } = await adminAction('sancay_search', {
-      q: el<HTMLInputElement>('q').value,
-      pack: el<HTMLSelectElement>('pack').value || undefined,
+      ...cariOpsi,
+      page: halaman + 1,
+      category_mode: kategoriLokal ? 'local' : undefined,
     });
-    if (error) { el('hasil').innerHTML = stateBlock('error', error); return; }
-    el('hasil').innerHTML = (data.games ?? []).map((g: any) => `
+    mencari = false;
+    tombol.disabled = false;
+    tombol.textContent = lagi ? 'Muat lagi' : 'Cari';
+    if (error) {
+      if (lagi) alert(error); else el('hasil').innerHTML = stateBlock('error', error);
+      return;
+    }
+    halaman = Number(data.page) || halaman + 1;
+    halamanAkhir = Math.max(halaman, Number(data.last_page) || 1);
+    kategoriLokal = Boolean(data.category_local);
+    hasil = gabungHasil(hasil, data.games ?? []);
+    kategoriHasil = daftarKategori(kategoriHasil, hasil.map((g) => g.category));
+    isiKategori();
+    el('saring').classList.replace('hidden', 'flex');
+    tampilHasil();
+  }
+
+  function tampilHasil() {
+    const tampil = saringHasil(hasil, {
+      diToko,
+      sembunyikanAda: el<HTMLInputElement>('f-ada').checked,
+      urut: el<HTMLSelectElement>('f-urut').value as Urutan,
+      hargaMin: angkaHarga(el<HTMLInputElement>('f-min').value),
+      hargaMax: angkaHarga(el<HTMLInputElement>('f-max').value),
+    });
+    if (!el('saring').classList.contains('flex')) return;
+    el('hasil').innerHTML = tampil.map((g) => {
+      const ada = diToko.has(g.slug);
+      const packToko = diToko.get(g.slug);
+      const tanda = ada
+        ? `<span class="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">Sudah di toko${packToko ? ` (Pack ${esc(packToko)})` : ''}</span>`
+        : '';
+      return `
       <div class="flex items-center gap-3 rounded-xl border border-ink-900/10 dark:border-cream-100/10 p-2">
         ${g.image ? `<img src="${esc(g.image)}" alt="" class="h-10 w-10 rounded-lg object-cover" loading="lazy" />` : ''}
-        <div class="flex-1 text-sm"><p class="flex flex-wrap items-center gap-2 font-medium">${esc(g.name)} ${packBadge(g.pack)}</p><p class="text-xs">${esc(g.category ?? '')} · ${g.denom_count ?? 0} nominal · mulai ${rp(g.from_price)}</p></div>
-        ${edit ? `<button type="button" class="${BTN}" data-tambah="${esc(g.slug)}" data-pack="${esc(g.pack ?? '')}">Tambah</button>` : ''}
-      </div>`).join('') || stateBlock('empty', 'Tidak ada hasil.');
+        <div class="flex-1 text-sm"><p class="flex flex-wrap items-center gap-2 font-medium">${esc(g.name)} ${packBadge(g.pack)} ${tanda}</p><p class="text-xs">${esc(g.category ?? '')} · ${g.denom_count ?? 0} nominal · mulai ${rp(g.from_price)}</p></div>
+        ${edit ? `<button type="button" class="${BTN}" data-tambah="${esc(g.slug)}" data-pack="${esc(g.pack ?? '')}">${ada ? 'Sinkron ulang' : 'Tambah'}</button>` : ''}
+      </div>`;
+    }).join('') || stateBlock('empty', hasil.length ? 'Tidak ada hasil yang cocok dengan saringan.' : 'Tidak ada hasil.');
+    const sisa = halaman < halamanAkhir;
+    el('hasil-info').textContent = hasil.length
+      ? `Menampilkan ${tampil.length} dari ${hasil.length} hasil yang dimuat. Halaman ${halaman} dari ${halamanAkhir}.${kategoriLokal ? ' Kategori disaring dari hasil Sancay karena Sancay tidak mengenali kategori itu.' : ''}`
+      : '';
+    if (pesanTambah) el('hasil-info').textContent += ` ${pesanTambah}`;
+    el('b-lagi').classList.toggle('hidden', !sisa);
   }
 
   async function tambah(e: Event) {
@@ -145,8 +235,8 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
     if (!b) return;
     b.disabled = true; b.textContent = 'Menambah…';
     const { data, error } = await adminAction('add_game', { slug: b.dataset.tambah, pack: b.dataset.pack || undefined });
-    b.textContent = error ? 'Gagal' : `Ditambah (${data.products} nominal)`;
-    if (error) alert(error);
+    if (error) { b.disabled = false; b.textContent = 'Gagal'; alert(error); return; }
+    pesanTambah = `${b.dataset.tambah} tersimpan di toko (${data.products} nominal).`;
     void muatGame();
   }
 
@@ -158,6 +248,10 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
       sb.from('topup_products').select('id,game_slug,name,denom_label,cost,price,price_override,in_stock,active,gone').order('cost'),
     ]);
     if (error) { box.innerHTML = stateBlock('error', pesanError(error)); return; }
+    diToko = new Map((games ?? []).map((g: any) => [g.slug, g.sancay_pack ?? null]));
+    kategoriToko = daftarKategori((games ?? []).map((g: any) => g.category));
+    isiKategori();
+    tampilHasil();
     if (!games?.length) { box.innerHTML = stateBlock('empty', 'Belum ada game. Tambahkan dari katalog Sancay di atas.'); return; }
     const opsi = (cur: string | null) => `<option value="">Tanpa cek nama</option>` + nickCodes.map((n) => `<option value="${esc(n.code)}" ${n.code === cur ? 'selected' : ''}>${esc(n.label)}</option>`).join('')
       + (cur && !nickCodes.some((n) => n.code === cur) ? `<option value="${esc(cur)}" selected>${esc(cur)}</option>` : '');
