@@ -264,6 +264,15 @@ alter table public.topup_vouchers add column if not exists description text
   check (description is null or char_length(description) <= 300);
 create index if not exists topup_orders_voucher_idx on public.topup_orders (voucher_code, created_at desc)
   where voucher_code is not null;
+-- Grup game (docs/TOPUP.md §3b): beberapa game Sancay (Free Fire Indonesia,
+-- Free Fire Brazil, ...) tampil sebagai SATU kartu di katalog dan pembeli memilih
+-- variannya di halaman beli. Diatur admin di /admin/topup/katalog. Game dengan
+-- group_name sama (tanpa membedakan huruf besar kecil) masuk satu grup;
+-- variant_label = nama pendek di tombol pilihan (contoh "Indonesia").
+alter table public.topup_games add column if not exists group_name text
+  check (group_name is null or char_length(group_name) between 1 and 60);
+alter table public.topup_games add column if not exists variant_label text
+  check (variant_label is null or char_length(variant_label) between 1 and 40);
 
 -- ─── RLS & hak akses ────────────────────────────────────────────────────────
 
@@ -286,7 +295,7 @@ grant select on public.topup_settings, public.topup_games, public.topup_products
   to authenticated;
 grant update (enabled, markup_pct, markup_flat, round_to, fee_by_buyer, pay_expiry_min, notice, updated_at)
   on public.topup_settings to authenticated;
-grant update (nickname_code, active, popular, sort, markup_pct, markup_flat, note, name, image)
+grant update (nickname_code, active, popular, sort, markup_pct, markup_flat, note, name, image, group_name, variant_label)
   on public.topup_games to authenticated;
 grant delete on public.topup_games to authenticated;
 grant update (price_override, active, sort) on public.topup_products to authenticated;
@@ -395,6 +404,7 @@ as $$
       select jsonb_agg(jsonb_build_object(
                'slug', g.slug, 'name', g.name, 'category', g.category, 'publisher', g.publisher,
                'image', g.image, 'popular', g.popular,
+               'group', nullif(btrim(g.group_name), ''), 'variant', nullif(btrim(g.variant_label), ''),
                'from_price', (select min(public.topup_price_now(p.id)) from public.topup_products p
                                where p.game_slug = g.slug and p.active and not p.gone and p.in_stock))
              order by g.popular desc, g.sort, g.name)
@@ -448,6 +458,14 @@ as $$
     'slug', g.slug, 'name', g.name, 'category', g.category, 'publisher', g.publisher, 'image', g.image,
     'fields', g.fields, 'nickname', g.nickname_code is not null, 'note', g.note,
     'notice', s.notice, 'fee_by_buyer', s.fee_by_buyer,
+    -- Grup game: varian lain yang aktif (termasuk game ini) untuk tombol pilihan.
+    'group', nullif(btrim(g.group_name), ''),
+    'variants', case when nullif(btrim(g.group_name), '') is null then '[]'::jsonb else coalesce((
+      select jsonb_agg(jsonb_build_object('slug', v.slug, 'name', v.name,
+               'label', coalesce(nullif(btrim(v.variant_label), ''), v.name))
+             order by v.sort, v.name)
+        from public.topup_games v
+       where v.active and lower(btrim(v.group_name)) = lower(btrim(g.group_name))), '[]'::jsonb) end,
     'products', coalesce((
       select jsonb_agg(jsonb_build_object(
                'id', x.id, 'name', x.name, 'denom_label', x.denom_label, 'description', x.description,
