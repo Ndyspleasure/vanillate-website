@@ -134,6 +134,15 @@ insert into public.topup_admin_jobs (type, params) values ('catalog_scan', '{"pa
 Kuota API Sancay: batas resmi tidak diumumkan. Jeda 300 md dan batas langkah
 di atas menjaga laju di bawah ±3 permintaan per detik.
 
+Sancay juga membatasi laju katalog dengan pesan "Catalogue processing is
+temporarily busy. Retry after N seconds" (terlihat saat pemindaian pertama
+di produksi, 2026-12-15). Pemindai dan importer mengenali pesan itu
+(`busyWait` di `jobs.ts`): menunggu sesuai yang diminta (maks. 20 detik,
+sampai 3 kali per permintaan), lalu bila masih sibuk melanjutkan di langkah
+berikut dari halaman atau game yang sama, bukan gagal. Satu langkah berhenti
+menunggu setelah sekitar 60 detik supaya jauh di bawah batas waktu Edge
+Function. Game yang tertunda karena sibuk tidak ditandai gagal.
+
 ## 7. Kode dan tes
 
 | Berkas | Isi |

@@ -3,7 +3,7 @@
 // berantai, dan Gabung Pack otomatis.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LIMITS, runJob, scanRow, type Job } from '../supabase/functions/_shared/topup/jobs.ts';
+import { LIMITS, busyWait, runJob, scanRow, timing, type Job } from '../supabase/functions/_shared/topup/jobs.ts';
 import type { IO } from '../supabase/functions/_shared/topup/service.ts';
 
 type Call = { kind: string; name: string; args?: any };
@@ -177,4 +177,61 @@ test('rantai berhenti di batas langkah', async () => {
   const { io } = fakeIO({ relay: () => ({ status: 200, data: { games: gamePage(1), last_page: 99 } }) });
   const r = await runJob(io, job('catalog_scan', { step: LIMITS.maxSteps }));
   assert.equal(r.next, null);
+});
+
+// Sancay membatasi laju katalog. Jeda diganti supaya tes tidak menunggu sungguhan.
+const waits: number[] = [];
+timing.pause = async (ms: number) => { waits.push(ms); };
+const BUSY = { status: 429, data: { message: 'Catalogue processing is temporarily busy. Retry after 10 seconds.' } };
+
+test('busyWait: pesan sibuk Sancay dikenali, galat biasa tidak', () => {
+  assert.equal(busyWait(429, BUSY.data.message), 11);
+  assert.equal(busyWait(503, 'Catalogue processing is temporarily busy. Retry after 90 seconds.'), 20);
+  assert.equal(busyWait(null, 'Too Many Requests'), 10);
+  assert.equal(busyWait(404, 'Game not found'), null);
+  assert.equal(busyWait(null, 'HTTP 500'), null);
+});
+
+test('catalog_scan: Sancay sibuk ditunggu lalu dicoba lagi, bukan gagal', async () => {
+  waits.length = 0;
+  let n = 0;
+  const { io } = fakeIO({ relay: (_m, path) => {
+    const page = Number(new URLSearchParams(path.split('?')[1]).get('page'));
+    if (page === 2 && n++ < 2) return BUSY;
+    return { status: 200, data: { games: gamePage(page), page, last_page: 3 } };
+  } });
+  const r = await runJob(io, job('catalog_scan', { pack: 'all' }));
+  assert.equal(r.ok, true);
+  assert.equal((r.result as any).done, true);
+  assert.equal((r.result as any).games, 6);
+  assert.equal(waits.filter((w) => w === 11_000).length, 2);
+});
+
+test('catalog_scan: tetap sibuk = lanjut di langkah berikut dari halaman yang sama', async () => {
+  const { io } = fakeIO({ relay: (_m, path) => {
+    const page = Number(new URLSearchParams(path.split('?')[1]).get('page'));
+    return page === 1 ? { status: 200, data: { games: gamePage(1), page: 1, last_page: 4 } } : BUSY;
+  } });
+  const r = await runJob(io, job('catalog_scan', { pack: 'all' }));
+  assert.equal(r.ok, true);
+  assert.equal((r.result as any).busy, true);
+  assert.deepEqual(r.next, { type: 'catalog_scan', params: { pack: 'all', page: 2, seen: 2, step: 1 } });
+});
+
+test('import: game yang terkena batas laju tidak ditandai gagal dan diambil lagi', async () => {
+  const marks: any[] = [];
+  const { io } = fakeIO({
+    rpc: {
+      topup_import_next: () => ({ items: [{ slug: 'aaa', pack: '1' }, { slug: 'bbb', pack: '1' }], left: 5 }),
+      topup_import_mark: (a: any) => { marks.push(a); return null; },
+      topup_sync_apply: () => ({ products: 2 }),
+    },
+    relay: (_m, path) => (path === '/products/aaa' ? sancayGame('aaa', 'Aaa') : BUSY),
+  });
+  const r = await runJob(io, job('import', {}));
+  assert.equal(r.ok, true);
+  assert.equal((r.result as any).busy, true);
+  assert.equal((r.result as any).imported, 1);
+  assert.deepEqual(marks.map((m) => m.p_slug), ['aaa']);
+  assert.equal(r.next?.type, 'import');
 });

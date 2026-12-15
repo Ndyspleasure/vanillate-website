@@ -22,7 +22,26 @@ export interface JobOutcome { ok: boolean; result?: unknown; error?: string; nex
 export const LIMITS = { scanPages: 5, importGames: 8, syncGames: 10, maxSteps: 1000 } as const;
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,99}$/;
-const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Jeda antar panggilan. Bisa diganti di tes supaya tidak menunggu sungguhan. */
+export const timing = { pause: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)) };
+const pause = (ms: number) => timing.pause(ms);
+
+/**
+ * Sancay membatasi laju katalog ("Catalogue processing is temporarily busy.
+ * Retry after 10 seconds."). Kembalikan lama tunggu dalam detik (maks. 20)
+ * bila pesan atau status menandakan sibuk, atau null bila galat biasa.
+ */
+export function busyWait(status: number | null, message: unknown): number | null {
+  const m = String(message ?? '');
+  const sibuk = status === 429 || /temporarily busy|retry after|too many requests|rate limit/i.test(m);
+  if (!sibuk) return null;
+  const s = Number(/retry after\s+(\d+)/i.exec(m)?.[1]);
+  return Math.min(20, Math.max(3, Number.isFinite(s) && s > 0 ? s + 1 : 10));
+}
+/** Berapa kali satu permintaan yang sibuk dicoba lagi dalam satu langkah. */
+const BUSY_TRIES = 3;
+/** Satu langkah berhenti menunggu Sancay setelah sekitar 60 detik, lalu lanjut di langkah berikut. */
+export const STEP_BUDGET_MS = 60_000;
 
 /** Langkah ke berapa dalam rantai (dibawa di params.step). */
 function stepOf(p: Record<string, any>): number {
@@ -85,8 +104,20 @@ async function runScan(io: IO, job: Job): Promise<JobOutcome> {
   const pack = p.pack === undefined || p.pack === 'all' ? 'all' : packOf(p.pack) ?? 'all';
   let seen = Number(p.seen) || 0;
   let last = 1;
-  for (let i = 0; i < LIMITS.scanPages; i++) {
-    const r = await io.relay('GET', `/products?pack=${pack}&page=${page}`);
+  const start = Date.now();
+  for (let i = 0; i < LIMITS.scanPages && (i === 0 || Date.now() - start < STEP_BUDGET_MS); i++) {
+    let r = await io.relay('GET', `/products?pack=${pack}&page=${page}`);
+    // Sancay sibuk: tunggu sesuai yang diminta lalu coba lagi. Masih sibuk =
+    // lanjut di langkah berikutnya dari halaman yang sama (bukan gagal).
+    for (let t = 0; r.status !== 200 && t < BUSY_TRIES; t++) {
+      const wait = busyWait(r.status, r.data?.message ?? r.data?.error);
+      if (wait === null) break;
+      await pause(wait * 1000);
+      r = await io.relay('GET', `/products?pack=${pack}&page=${page}`);
+    }
+    if (r.status !== 200 && busyWait(r.status, r.data?.message ?? r.data?.error) !== null) {
+      return { ok: true, result: { done: false, busy: true, next_page: page, games: seen }, next: chain('catalog_scan', p, { page, seen }) };
+    }
     if (r.status !== 200) return { ok: false, error: `Halaman ${page}: ${r.data?.message ?? r.data?.error ?? `Relay ${r.status}`}` };
     const rows = (Array.isArray(r.data?.games) ? r.data.games : []).map(scanRow).filter((g: any) => SLUG.test(g.slug));
     if (rows.length) await io.rpc('topup_sancay_catalog_upsert', { p_rows: rows, p_scan: job.root_id });
@@ -122,8 +153,22 @@ async function runImport(io: IO, job: Job): Promise<JobOutcome> {
   const done: unknown[] = [];
   const failed: unknown[] = [];
   const meta: unknown[] = [];
+  let busy = false;
+  const start = Date.now();
   for (const it of items) {
-    const r = await syncGame(io, it.slug, packOf(it.pack));
+    if (done.length + failed.length > 0 && Date.now() - start > STEP_BUDGET_MS) { busy = true; break; }
+    let r = await syncGame(io, it.slug, packOf(it.pack));
+    for (let t = 0; !r.ok && t < BUSY_TRIES; t++) {
+      const wait = busyWait(null, r.error);
+      if (wait === null) break;
+      await pause(wait * 1000);
+      r = await syncGame(io, it.slug, packOf(it.pack));
+    }
+    if (!r.ok && busyWait(null, r.error) !== null) {
+      // Sancay masih sibuk: game ini tidak ditandai, jadi diambil lagi di langkah berikut.
+      busy = true;
+      break;
+    }
     if (r.ok) {
       done.push({ slug: it.slug, products: r.products });
       meta.push(metaOf(it.slug, r.name ?? it.slug, r.category, r.products ?? 0));
@@ -135,6 +180,11 @@ async function runImport(io: IO, job: Job): Promise<JobOutcome> {
     await pause(250);
   }
   if (meta.length) await io.rpc('topup_games_meta_apply', { p_items: meta });
+  if (busy) {
+    // Daftar eksplisit: lanjut dari game yang belum selesai.
+    const resume = explicit.length ? { offset: offset - items.length + done.length + failed.length } : {};
+    return { ok: true, result: { imported: done.length, failed, left, busy: true }, next: chain('import', p, resume) };
+  }
   const result = { imported: done.length, failed, left };
   if (left > 0 && items.length) return { ok: true, result, next: chain('import', p, { offset }) };
   return { ok: true, result: { ...result, done: true }, next: p.merge === false ? null : chain('auto_merge', {}, {}) };
