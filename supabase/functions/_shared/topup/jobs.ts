@@ -129,7 +129,9 @@ async function runScan(io: IO, job: Job): Promise<JobOutcome> {
     // lanjut di langkah berikutnya dari halaman yang sama (bukan gagal).
     for (let t = 0; r.status !== 200 && t < BUSY_TRIES; t++) {
       const wait = busyWait(r.status, r.data?.message ?? r.data?.error);
-      if (wait === null) break;
+      // Anggaran waktu langkah juga berlaku di dalam penantian: bila habis,
+      // berhenti di sini dan lanjut di langkah berikut (bukan gagal).
+      if (wait === null || Date.now() - start + wait * 1000 > STEP_BUDGET_MS) break;
       await pause(wait * 1000);
       r = await io.relay('GET', `/products?pack=${pack}&page=${page}`);
     }
@@ -184,7 +186,7 @@ async function runImport(io: IO, job: Job): Promise<JobOutcome> {
     let r = await syncGame(io, it.slug, packOf(it.pack));
     for (let t = 0; !r.ok && t < BUSY_TRIES; t++) {
       const wait = busyWait(null, r.error);
-      if (wait === null) break;
+      if (wait === null || Date.now() - start + wait * 1000 > STEP_BUDGET_MS) break;
       await pause(wait * 1000);
       r = await syncGame(io, it.slug, packOf(it.pack));
     }

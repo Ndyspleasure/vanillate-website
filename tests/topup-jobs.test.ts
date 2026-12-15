@@ -268,3 +268,22 @@ test('catalog_scan semua pack: pack satu per satu, pack 10 dilewati', async () =
   assert.equal(x.ok, false);
   assert.equal(calls.length, before);
 });
+
+test('catalog_scan: anggaran waktu langkah berlaku juga di dalam penantian sibuk', async () => {
+  const realNow = Date.now;
+  const realPause = timing.pause;
+  let t = 1_000_000;
+  Date.now = () => t;
+  // Setiap permintaan lambat 14 detik, setiap penantian memajukan jam.
+  timing.pause = async (ms: number) => { t += ms; };
+  try {
+    const { io } = fakeIO({ relay: () => { t += 14_000; return BUSY; } });
+    const r = await runJob(io, job('catalog_scan', { pack: '1' }));
+    assert.equal(r.ok, true);
+    assert.equal((r.result as any).busy, true);
+    assert.ok(t - 1_000_000 <= 60_000 + 14_000, `langkah memakan ${t - 1_000_000} md`);
+  } finally {
+    Date.now = realNow;
+    timing.pause = realPause;
+  }
+});
