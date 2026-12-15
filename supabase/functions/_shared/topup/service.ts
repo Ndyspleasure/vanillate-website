@@ -322,12 +322,14 @@ export async function priceRule(io: IO, slug: string): Promise<PriceRule> {
 }
 
 /** Tarik satu game dari Sancay dan simpan (harga jual dihitung ulang dengan markup terbaru). */
-export async function syncGame(io: IO, slug: string): Promise<{ ok: boolean; products?: number; error?: string }> {
+export async function syncGame(io: IO, slug: string, pack: string | null = null): Promise<{ ok: boolean; products?: number; error?: string }> {
   const { status, data } = await io.relay('GET', `/products/${slug}`);
   if (status !== 200 || !data?.game) return { ok: false, error: data?.message ?? data?.error ?? `HTTP ${status}` };
   const rule = await priceRule(io, slug);
   const game = gameRow(data.game);
   game.slug = slug;
+  // Pack dari filter pencarian CMS dipakai bila Sancay tidak menyebutkannya.
+  if (!game.sancay_pack && pack) game.sancay_pack = pack;
   const rows = productRows(slug, data.products, rule);
   const r = await io.rpc('topup_sync_apply', { p_game: game, p_products: rows });
   return { ok: true, products: r?.products ?? rows.length };

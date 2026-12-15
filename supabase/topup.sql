@@ -249,6 +249,10 @@ create index if not exists topup_flash_items_product_idx on public.topup_flash_i
 
 -- Item flash sale yang dipakai pesanan (tanpa FK: riwayat pesanan tetap utuh bila item dihapus).
 alter table public.topup_orders add column if not exists flash_item_id bigint;
+-- Pack Sancay (penyedia berbeda untuk game yang sama). Hanya untuk CMS: tabel
+-- ini tidak bisa dibaca publik dan RPC katalog tidak menyertakannya.
+alter table public.topup_games add column if not exists sancay_pack text
+  check (sancay_pack is null or sancay_pack ~ '^[0-9]{1,3}$');
 
 -- ─── RLS & hak akses ────────────────────────────────────────────────────────
 
@@ -946,14 +950,17 @@ set search_path = ''
 as $$
 declare v_slug text := p_game->>'slug'; n integer;
 begin
-  insert into public.topup_games (slug, sancay_id, name, category, publisher, image, fields, custom_methods, synced_at)
+  insert into public.topup_games (slug, sancay_id, name, category, publisher, image, fields, custom_methods, sancay_pack, synced_at)
   values (v_slug, nullif(p_game->>'sancay_id', '')::integer, p_game->>'name', p_game->>'category',
           p_game->>'publisher', p_game->>'image', coalesce(p_game->'fields', '[]'::jsonb),
-          coalesce((p_game->>'custom_methods')::boolean, false), now())
+          coalesce((p_game->>'custom_methods')::boolean, false),
+          case when p_game->>'sancay_pack' ~ '^[0-9]{1,3}$' then p_game->>'sancay_pack' end, now())
   on conflict (slug) do update
      set sancay_id = excluded.sancay_id, category = excluded.category, publisher = excluded.publisher,
          fields = excluded.fields, custom_methods = excluded.custom_methods, synced_at = now(),
-         image = coalesce(public.topup_games.image, excluded.image);
+         image = coalesce(public.topup_games.image, excluded.image),
+         -- Sinkron tanpa info pack tidak menghapus pack yang sudah tercatat.
+         sancay_pack = coalesce(excluded.sancay_pack, public.topup_games.sancay_pack);
 
   insert into public.topup_products (id, game_slug, code, name, denom_label, description, cost, price, in_stock, gone, synced_at)
   select (x->>'id')::integer, v_slug, x->>'code', x->>'name', x->>'denom_label', x->>'description',

@@ -36,10 +36,15 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
 
     <section class={CARD}>
       <h2 class="font-display text-lg font-semibold">Tambah game dari Sancay</h2>
-      <div class="flex flex-wrap gap-3">
-        <input id="q" class={`${INPUT} max-w-xs`} placeholder="Cari game di katalog Sancay" />
+      <div class="flex flex-col gap-3 sm:flex-row">
+        <input id="q" class={`${INPUT} sm:flex-1`} placeholder="Cari game di katalog Sancay" />
+        <select id="pack" class={`${INPUT} sm:w-44`} aria-label="Pack Sancay">
+          <option value="">Semua pack</option>
+          {Array.from({ length: 30 }, (_, i) => <option value={String(i + 1)}>Pack {i + 1}</option>)}
+        </select>
         <button type="button" id="b-cari" class={BTN}>Cari</button>
       </div>
+      <p class="text-xs text-ink-500 dark:text-cream-300/60">Game yang sama bisa muncul beberapa kali karena berasal dari pack (penyedia) berbeda di Sancay. Pack hanya terlihat di CMS, pembeli tidak melihatnya.</p>
       <div id="hasil" class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3"></div>
     </section>
 
@@ -116,15 +121,22 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
     void muatGame();
   }
 
+  const packBadge = (pack: string | null | undefined) => pack
+    ? `<span class="rounded-full bg-violet-500/15 px-2 py-0.5 text-xs font-medium text-violet-700 dark:text-violet-300">Pack ${esc(pack)}</span>`
+    : '';
+
   async function cari() {
     el('hasil').innerHTML = stateBlock('loading', 'Mencari di Sancay…');
-    const { data, error } = await adminAction('sancay_search', { q: el<HTMLInputElement>('q').value });
+    const { data, error } = await adminAction('sancay_search', {
+      q: el<HTMLInputElement>('q').value,
+      pack: el<HTMLSelectElement>('pack').value || undefined,
+    });
     if (error) { el('hasil').innerHTML = stateBlock('error', error); return; }
     el('hasil').innerHTML = (data.games ?? []).map((g: any) => `
       <div class="flex items-center gap-3 rounded-xl border border-ink-900/10 dark:border-cream-100/10 p-2">
         ${g.image ? `<img src="${esc(g.image)}" alt="" class="h-10 w-10 rounded-lg object-cover" loading="lazy" />` : ''}
-        <div class="flex-1 text-sm"><p class="font-medium">${esc(g.name)}</p><p class="text-xs">${esc(g.category ?? '')} · ${g.denom_count ?? 0} nominal · mulai ${rp(g.from_price)}</p></div>
-        ${edit ? `<button type="button" class="${BTN}" data-tambah="${esc(g.slug)}">Tambah</button>` : ''}
+        <div class="flex-1 text-sm"><p class="flex flex-wrap items-center gap-2 font-medium">${esc(g.name)} ${packBadge(g.pack)}</p><p class="text-xs">${esc(g.category ?? '')} · ${g.denom_count ?? 0} nominal · mulai ${rp(g.from_price)}</p></div>
+        ${edit ? `<button type="button" class="${BTN}" data-tambah="${esc(g.slug)}" data-pack="${esc(g.pack ?? '')}">Tambah</button>` : ''}
       </div>`).join('') || stateBlock('empty', 'Tidak ada hasil.');
   }
 
@@ -132,7 +144,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
     const b = (e.target as HTMLElement).closest('button[data-tambah]') as HTMLButtonElement | null;
     if (!b) return;
     b.disabled = true; b.textContent = 'Menambah…';
-    const { data, error } = await adminAction('add_game', { slug: b.dataset.tambah });
+    const { data, error } = await adminAction('add_game', { slug: b.dataset.tambah, pack: b.dataset.pack || undefined });
     b.textContent = error ? 'Gagal' : `Ditambah (${data.products} nominal)`;
     if (error) alert(error);
     void muatGame();
@@ -155,6 +167,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
       return `<details class="rounded-xl border border-ink-900/10 dark:border-cream-100/10 p-3">
         <summary class="flex flex-wrap items-center gap-3 cursor-pointer">
           <span class="font-medium">${esc(g.name)}</span>
+          ${packBadge(g.sancay_pack)}
           <span class="text-xs">${p.length} nominal · sinkron ${esc(tgl(g.synced_at))}</span>
           <span class="rounded-full px-2 py-0.5 text-xs ${g.active ? 'bg-teal-500/15 text-teal-700 dark:text-teal-400' : 'bg-ink-500/10'}">${g.active ? 'Dijual' : 'Disembunyikan'}</span>
         </summary>

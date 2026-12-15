@@ -329,6 +329,19 @@ export function publicOrder(o: Record<string, any>) {
 
 // ─── Katalog Sancay → baris tabel ────────────────────────────────────────────
 
+/**
+ * Nomor Pack Sancay (penyedia berbeda untuk game yang sama), hanya untuk CMS.
+ * Nama kolom di respons Sancay belum terdokumentasi, jadi beberapa nama umum
+ * dicoba; nilai yang bukan angka 1 sampai 3 digit diabaikan.
+ */
+export function packOf(...vals: unknown[]): string | null {
+  for (const v of vals) {
+    const m = /^(?:pack\s*)?([0-9]{1,3})$/i.exec(String(v ?? '').trim());
+    if (m) return String(Number(m[1]));
+  }
+  return null;
+}
+
 export function gameRow(g: Record<string, any>) {
   const fields = Array.isArray(g.fields)
     ? g.fields
@@ -344,6 +357,7 @@ export function gameRow(g: Record<string, any>) {
     image: typeof g.image === 'string' && /^https:\/\//.test(g.image) ? g.image : null,
     fields,
     custom_methods: g.account_mode === 'custom_methods',
+    sancay_pack: packOf(g.pack, g.pack_id, g.pack_name, g.pack_no),
   };
 }
 
