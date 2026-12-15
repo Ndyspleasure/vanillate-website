@@ -3,7 +3,7 @@
 //  butuh Sancay (lewat relay VPS) atau mengubah status pesanan.
 //  verify_jwt aktif; peran dicek ulang dari admin_users. Acuan: docs/TOPUP.md §5.
 //
-//  viewer : balance, usage, events, check
+//  viewer : balance, usage, events, check, pay_preview (biaya Duitku vs Midtrans per metode)
 //  editor : sancay_search, nickname_games, add_game, sync, retry
 //  owner  : refund (tandai sudah ditransfer), refund_credit (jadikan saldo pembeli)
 //  Pengaturan, katalog (aktif, markup, override harga), dan voucher diubah
@@ -11,15 +11,15 @@
 // ════════════════════════════════════════════════════════════════════════════
 
 import { CORS, json, readEnv } from '../_shared/topup/env.ts';
-import { INVOICE_RE, packOf, sameCategory, sancaySearchPath, searchGames, searchOptions } from '../_shared/topup/logic.ts';
-import { advance, createIO, dispatch, refresh, syncGame } from '../_shared/topup/service.ts';
+import { INVOICE_RE, midtransReady, packOf, pickCandidate, routeCandidates, sameCategory, sancaySearchPath, searchGames, searchOptions } from '../_shared/topup/logic.ts';
+import { advance, createIO, dispatch, duitkuEnabled, loadRoutes, midtransEnabled, paymentMethods, refresh, syncGame } from '../_shared/topup/service.ts';
 
 const env = readEnv();
 const io = createIO(env);
 const reply = (status: number, body: unknown) => json(status, body, CORS);
 const RANK: Record<string, number> = { viewer: 1, admin: 2, owner: 3 };
 const NEED: Record<string, number> = {
-  balance: 1, usage: 1, events: 1, check: 1,
+  balance: 1, usage: 1, events: 1, check: 1, pay_preview: 1,
   sancay_search: 2, nickname_games: 2, add_game: 2, sync: 2, retry: 2,
   refund: 3, refund_credit: 3,
 };
@@ -63,6 +63,43 @@ Deno.serve(async (req) => {
       case 'usage': {
         const r = await io.relay('GET', `/${action}`);
         return reply(r.status === 200 ? 200 : 502, r.status === 200 ? r.data : { error: r.data?.message ?? r.data?.error ?? `Relay ${r.status}` });
+      }
+      case 'pay_preview': {
+        // Perbandingan biaya per metode untuk satu nominal (halaman Pembayaran CMS).
+        // Satu panggilan getpaymentmethod per klik, tanpa polling. Biaya Duitku langsung
+        // dari Duitku; Midtrans dari tarif yang diisi admin.
+        const amount = Math.round(Number(body.amount));
+        if (!Number.isInteger(amount) || amount < 1000 || amount > 10_000_000) return reply(400, { error: 'Nominal tidak valid (Rp1.000 sampai Rp10.000.000).' });
+        const enabled = { duitku: duitkuEnabled(env), midtrans: midtransEnabled(env) };
+        const [routes, [s]] = await Promise.all([loadRoutes(io), io.select('topup_settings?id=eq.1&select=fee_by_buyer')]);
+        const feeByBuyer = s?.fee_by_buyer !== false;
+        let dk: Awaited<ReturnType<typeof paymentMethods>> = [];
+        let duitkuError: string | null = null;
+        if (enabled.duitku) {
+          try {
+            dk = await paymentMethods(io, amount);
+          } catch (err) {
+            duitkuError = String(err).slice(0, 200);
+          }
+        }
+        const mapped = new Set(routes.flatMap((r) => r.duitku_codes ?? []));
+        const rows = routes.map((r) => {
+          const cands = routeCandidates(r, dk, amount, { duitku: enabled.duitku && !duitkuError, midtrans: enabled.midtrans });
+          const pick = pickCandidate(r, cands, amount, feeByBuyer);
+          const auto = pickCandidate({ ...r, mode: 'auto' }, cands, amount, feeByBuyer);
+          const d = cands.find((c) => c.gateway === 'duitku');
+          const m = cands.find((c) => c.gateway === 'midtrans');
+          return {
+            code: r.code,
+            duitku: d ? { code: d.gatewayCode, fee: d.fee, min: d.min } : null,
+            midtrans: m ? { code: m.gatewayCode, fee: m.fee, min: m.min } : null,
+            midtrans_ready: midtransReady(r),
+            chosen: pick?.gateway ?? null,
+            cheapest: auto?.gateway ?? null,
+          };
+        });
+        const unmapped = dk.filter((x) => !mapped.has(x.code)).map((x) => ({ code: x.code, name: x.name, fee: x.fee }));
+        return reply(200, { amount, fee_by_buyer: feeByBuyer, enabled, duitku_error: duitkuError, rows, unmapped });
       }
       case 'nickname_games': {
         const r = await io.relay('GET', '/nickname/games');

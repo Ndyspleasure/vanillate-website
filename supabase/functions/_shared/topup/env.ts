@@ -14,6 +14,9 @@ export function readEnv(): TopupEnv {
     duitkuMerchant: clean(Deno.env.get('DUITKU_MERCHANT_CODE')),
     duitkuKey: clean(Deno.env.get('DUITKU_API_KEY')),
     duitkuSandbox: clean(Deno.env.get('DUITKU_SANDBOX')) !== '0',
+    // Midtrans (gateway kedua, docs/TOPUP-PEMBAYARAN.md). Server Key hanya di sini.
+    midtransServerKey: clean(Deno.env.get('MIDTRANS_SERVER_KEY')),
+    midtransSandbox: clean(Deno.env.get('MIDTRANS_SANDBOX')) !== '0',
     siteUrl: (clean(Deno.env.get('TOPUP_SITE_URL')) || 'https://vanillate.id').replace(/\/+$/, ''),
     callbackUrl: clean(Deno.env.get('TOPUP_CALLBACK_URL')) || `${supabaseUrl}/functions/v1/topup-webhook`,
     discordWebhook: clean(Deno.env.get('TOPUP_DISCORD_WEBHOOK_URL')),

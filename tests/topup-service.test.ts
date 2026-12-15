@@ -1,34 +1,52 @@
 // Tes alur layanan Top Up (supabase/functions/_shared/topup/service.ts) dengan io palsu.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkout, dispatch, inquiryErrorMessage, handlePaid, refresh, syncGame, type IO } from '../supabase/functions/_shared/topup/service.ts';
+import { checkout, dispatch, inquiryErrorMessage, handlePaid, refresh, resolvePayment, syncGame, type IO } from '../supabase/functions/_shared/topup/service.ts';
+import type { PayRoute } from '../supabase/functions/_shared/topup/logic.ts';
 
 type Call = { kind: string; name: string; args?: any };
+
+const route = (code: string, name: string, duitku_codes: string[], extra: Partial<PayRoute> = {}): PayRoute => ({
+  code, name, kind: 'other', sort: 10, mode: 'auto', duitku_codes, midtrans_code: null,
+  mt_fee_pct: 0, mt_fee_flat: 0, mt_min: 0, mt_fee_checked_at: null, ...extra,
+});
+const ROUTES: PayRoute[] = [route('QRIS', 'QRIS', ['SP']), route('BCA_VA', 'BCA Virtual Account', ['BC'])];
 
 function fakeIO(o: {
   rpc?: Record<string, (args: any) => any>;
   relay?: (method: string, path: string, body?: any) => { status: number; data: any };
   duitku?: (path: string, body: any) => any;
+  midtrans?: (method: string, path: string, body?: any) => { status: number; data: any };
   select?: (q: string) => any[];
+  routes?: PayRoute[];
+  gateway?: string;
+  midtransKey?: string;
 }) {
   const calls: Call[] = [];
   const io: IO = {
     env: {
       supabaseUrl: 'https://x.supabase.co', serviceKey: 'svc', relayUrl: 'https://relay', relaySecret: 's'.repeat(40),
-      duitkuMerchant: 'D0001', duitkuKey: 'KEY', duitkuSandbox: true, siteUrl: 'https://vanillate.id',
+      duitkuMerchant: 'D0001', duitkuKey: 'KEY', duitkuSandbox: true, midtransServerKey: o.midtransKey ?? '', midtransSandbox: true,
+      siteUrl: 'https://vanillate.id',
       callbackUrl: 'https://cb', discordWebhook: 'https://discord', resendKey: '', mailFrom: '',
     },
     async rpc(name, args) { calls.push({ kind: 'rpc', name, args }); return o.rpc?.[name]?.(args) ?? null; },
-    async select(q) { calls.push({ kind: 'select', name: q }); return o.select?.(q) ?? []; },
+    async select(q) {
+      calls.push({ kind: 'select', name: q });
+      if (q.startsWith('topup_pay_methods')) return o.routes ?? ROUTES;
+      if (q.startsWith('topup_orders') && q.includes('select=pay_gateway')) return [{ pay_gateway: o.gateway ?? 'duitku' }];
+      return o.select?.(q) ?? [];
+    },
     async relay(method, path, body) { calls.push({ kind: 'relay', name: `${method} ${path}`, args: body }); return o.relay?.(method, path, body) ?? { status: 504, data: {} }; },
     async duitku(path, body) { calls.push({ kind: 'duitku', name: path, args: body }); return o.duitku?.(path, body) ?? {}; },
+    async midtrans(method, path, body) { calls.push({ kind: 'midtrans', name: `${method} ${path}`, args: body }); return o.midtrans?.(method, path, body) ?? { status: 500, data: {} }; },
     async discord(p) { calls.push({ kind: 'discord', name: 'post', args: p }); },
     async email(to) { calls.push({ kind: 'email', name: to }); },
   };
   return { io, calls };
 }
 
-const INPUT = { product_id: 3312, target: '123', zone: '22', email: 'a@b.id', wa: null, method: 'SP', voucher: null, nickname: null };
+const INPUT = { product_id: 3312, target: '123', zone: '22', email: 'a@b.id', wa: null, method: 'QRIS', voucher: null, nickname: null };
 const ORDER = { invoice: 'VT261213AAAAAAAA', product_id: 3312, target: '123', zone: '22', cost: 21500, status: 'paid', dispatch_attempts: 1, total: 23200, game_name: 'ML', product_name: '86', contact_email: 'a@b.id', lookup_key: 'k' };
 
 test('checkout: biaya ditanggung pembeli, tagihan Duitku dengan tanda tangan, tagihan disimpan', async () => {
@@ -244,8 +262,117 @@ test('checkout: metode VA di bawah Rp10.000 ditolak sebelum tagihan Duitku dibua
     rpc: { topup_order_create: () => ({ ok: true, subtotal: 1800, fee_by_buyer: false, expiry_min: 60, game_name: 'ML', product_name: '5' }) },
     duitku: () => ({ paymentFee: [{ paymentMethod: 'BC', paymentName: 'BCA VA', totalFee: '4000' }] }),
   });
-  const r = await checkout(io, { invoice: 'VT261213AAAAAAAA', lookupKey: 'k', userId: null, input: { ...INPUT, method: 'BC' } });
+  const r = await checkout(io, { invoice: 'VT261213AAAAAAAA', lookupKey: 'k', userId: null, input: { ...INPUT, method: 'BCA_VA' } });
   assert.equal(r.ok, false);
   assert.match((r as any).error, /minimal Rp10\.000/);
   assert.ok(!calls.some((c) => c.name === '/v2/inquiry'));
+});
+
+// ─── Dua gateway (docs/TOPUP-PEMBAYARAN.md) ─────────────────────────────────
+
+const CREATED = { ok: true, subtotal: 50000, fee_by_buyer: true, expiry_min: 60, game_name: 'Mobile Legends', product_name: '257 Diamonds' };
+const QRIS_BOTH = [route('QRIS', 'QRIS', ['SP', 'NQ'], { midtrans_code: 'other_qris', mt_fee_pct: 0.7, mt_fee_checked_at: '2026-12-01T00:00:00Z' })];
+
+test('checkout: metode tampil sekali, gateway termurah dipakai (Midtrans lebih murah → Snap)', async () => {
+  const { io, calls } = fakeIO({
+    midtransKey: 'SB-Mid-server-x',
+    routes: QRIS_BOTH,
+    rpc: { topup_order_create: () => CREATED },
+    // Duitku 0,7% + Rp310 (dua kode QRIS, yang termurah dipakai untuk pembanding).
+    duitku: () => ({ paymentFee: [{ paymentMethod: 'SP', totalFee: '660' }, { paymentMethod: 'NQ', totalFee: '700' }] }),
+    midtrans: () => ({ status: 201, data: { token: 'tok-1', redirect_url: 'https://app.sandbox.midtrans.com/snap/v3/redirection/tok-1' } }),
+  });
+  const r = await checkout(io, { invoice: 'VT261215MT000001', lookupKey: 'k', userId: null, input: INPUT });
+  assert.equal(r.ok, true);
+  assert.equal((r as any).total, 50350, 'Midtrans 0,7% dari 50.000 = 350, lebih murah dari Duitku 660');
+  const gw = calls.find((c) => c.name === 'topup_order_set_gateway')!;
+  assert.equal(gw.args.p_gateway, 'midtrans');
+  const iGw = calls.indexOf(gw);
+  const snap = calls.find((c) => c.name === 'POST /snap')!;
+  assert.ok(iGw < calls.indexOf(snap), 'gateway dicatat SEBELUM tagihan dibuat');
+  assert.deepEqual(snap.args.enabled_payments, ['other_qris'], 'Snap langsung ke satu metode');
+  assert.equal(snap.args.transaction_details.gross_amount, 50350);
+  assert.equal(snap.args.item_details[0].price, 50350, 'jumlah item sama dengan gross_amount');
+  assert.ok(snap.args.item_details[0].name.length <= 50);
+  assert.equal(calls.some((c) => c.name === '/v2/inquiry'), false, 'tidak ada tagihan Duitku');
+  const set = calls.find((c) => c.name === 'topup_order_set_payment')!.args;
+  assert.equal(set.p_fee, 350);
+  assert.equal(set.p_ref, 'tok-1');
+  assert.equal(set.p_pay_name, 'QRIS');
+});
+
+test('checkout: Duitku lebih murah → tagihan Duitku dengan kode Duitku termurah', async () => {
+  const { io, calls } = fakeIO({
+    midtransKey: 'SB-Mid-server-x',
+    routes: QRIS_BOTH,
+    rpc: { topup_order_create: () => ({ ...CREATED, subtotal: 200000 }) },
+    duitku: (path) => path.includes('getpaymentmethod')
+      ? { paymentFee: [{ paymentMethod: 'SP', totalFee: '1500' }, { paymentMethod: 'NQ', totalFee: '1200' }] }
+      : { statusCode: '00', reference: 'DS9', paymentUrl: 'https://pay' },
+  });
+  const r = await checkout(io, { invoice: 'VT261215MT000002', lookupKey: 'k', userId: null, input: INPUT });
+  assert.equal((r as any).total, 201200, 'Midtrans 0,7% = 1.400 kalah dari Duitku NQ 1.200');
+  assert.equal(calls.find((c) => c.name === 'topup_order_set_gateway')!.args.p_gateway, 'duitku');
+  assert.equal(calls.find((c) => c.name === '/v2/inquiry')!.args.paymentMethod, 'NQ');
+  assert.equal(calls.some((c) => c.kind === 'midtrans'), false);
+});
+
+test('checkout: Midtrans tidak dipakai sebelum tarifnya diisi admin (tanpa menebak)', async () => {
+  const { io, calls } = fakeIO({
+    midtransKey: 'SB-Mid-server-x',
+    routes: [route('QRIS', 'QRIS', ['SP'], { midtrans_code: 'other_qris' })],
+    rpc: { topup_order_create: () => CREATED },
+    duitku: (path) => path.includes('getpaymentmethod') ? { paymentFee: [{ paymentMethod: 'SP', totalFee: '5000' }] } : { statusCode: '00', reference: 'DS2' },
+  });
+  await checkout(io, { invoice: 'VT261215MT000003', lookupKey: 'k', userId: null, input: INPUT });
+  assert.equal(calls.find((c) => c.name === 'topup_order_set_gateway')!.args.p_gateway, 'duitku');
+});
+
+test('checkout: Midtrans menolak membuat tagihan → pesanan dibatalkan dengan pesan jelas', async () => {
+  const { io, calls } = fakeIO({
+    midtransKey: 'SB-Mid-server-x',
+    routes: [route('QRIS', 'QRIS', [], { midtrans_code: 'other_qris', mt_fee_pct: 0.7, mt_fee_checked_at: '2026-12-01T00:00:00Z' })],
+    rpc: { topup_order_create: () => CREATED },
+    midtrans: () => ({ status: 400, data: { error_messages: ['enabled_payments tidak aktif'] } }),
+  });
+  const r = await checkout(io, { invoice: 'VT261215MT000004', lookupKey: 'k', userId: null, input: INPUT });
+  assert.equal(r.ok, false);
+  const cancel = calls.find((c) => c.name === 'topup_order_cancel')!.args;
+  assert.match(cancel.p_note, /midtrans: enabled_payments tidak aktif/);
+  assert.equal(calls.some((c) => c.name === 'topup_order_set_payment'), false);
+});
+
+test('resolvePayment: Duitku tidak menjawab → toko tetap jalan lewat Midtrans', async () => {
+  const { io } = fakeIO({
+    midtransKey: 'SB-Mid-server-x',
+    routes: [...QRIS_BOTH, route('BCA_VA', 'BCA VA', ['BC'])],
+    duitku: () => { throw new Error('duitku → 503'); },
+  });
+  const list = await resolvePayment(io, 50000, true);
+  assert.deepEqual(list.map((x) => [x.option.code, x.pick.gateway]), [['QRIS', 'midtrans']], 'BCA VA (hanya Duitku) tidak tampil');
+});
+
+test('handlePaid: kabar lunas dari gateway lain diabaikan (tidak ada pesanan lunas dua kali)', async () => {
+  const { io, calls } = fakeIO({ gateway: 'duitku', midtransKey: 'x' });
+  assert.equal(await handlePaid(io, ORDER.invoice, 'midtrans'), 'wrong_gateway');
+  assert.equal(calls.some((c) => c.kind === 'midtrans' || c.name === 'topup_order_mark_paid'), false);
+});
+
+test('handlePaid Midtrans: notifikasi tidak dipercaya; status dicek ke Midtrans dulu', async () => {
+  const pending = fakeIO({ gateway: 'midtrans', midtransKey: 'x', midtrans: () => ({ status: 200, data: { order_id: ORDER.invoice, transaction_status: 'pending', gross_amount: '23200.00' } }) });
+  assert.equal(await handlePaid(pending.io, ORDER.invoice, 'midtrans'), 'not_paid');
+  assert.equal(pending.calls.find((c) => c.kind === 'midtrans')!.name, `GET /v2/${ORDER.invoice}/status`);
+
+  const lunas = fakeIO({
+    gateway: 'midtrans', midtransKey: 'x',
+    midtrans: () => ({ status: 200, data: { order_id: ORDER.invoice, transaction_status: 'settlement', gross_amount: '23200.00', transaction_id: 'mt-1' } }),
+    rpc: { topup_order_mark_paid: () => ORDER, topup_order_claim_dispatch: () => null },
+  });
+  assert.equal(await handlePaid(lunas.io, ORDER.invoice, 'midtrans'), 'paid');
+  const mark = lunas.calls.find((c) => c.name === 'topup_order_mark_paid')!.args;
+  assert.equal(mark.p_amount, 23200);
+  assert.equal(mark.p_ref, 'mt-1');
+
+  const lain = fakeIO({ gateway: 'midtrans', midtransKey: 'x', midtrans: () => ({ status: 200, data: { order_id: 'VT000000XXXXXXXX', transaction_status: 'settlement', gross_amount: '23200.00' } }) });
+  assert.equal(await handlePaid(lain.io, ORDER.invoice, 'midtrans'), 'not_paid', 'jawaban untuk order lain tidak dipakai');
 });

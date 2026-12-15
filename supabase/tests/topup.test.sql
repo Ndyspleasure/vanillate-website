@@ -514,6 +514,85 @@ end $$;
 reset role;
 reset request.jwt.claims;
 
+-- Dua gateway: rute per metode (isi awal satu kali, pilihan admin tetap), gateway
+-- pesanan dicatat sekali sebelum tagihan, hanya service_role.
+do $$
+declare ok boolean; r jsonb;
+begin
+  select count(*) >= 18 into ok from public.topup_pay_methods;
+  if not ok then raise exception 'GAGAL: isi awal metode pembayaran'; end if;
+  select duitku_codes @> '{SP}' and midtrans_code = 'other_qris' and mode = 'auto' into ok from public.topup_pay_methods where code = 'QRIS';
+  if not ok then raise exception 'GAGAL: rute QRIS bawaan'; end if;
+  begin
+    insert into public.topup_pay_methods (code, name, duitku_codes) values ('X_BAD', 'Bad', '{"a;b"}');
+    raise exception 'GAGAL: kode Duitku aneh diterima';
+  exception when check_violation then null;
+  end;
+  begin
+    update public.topup_pay_methods set mode = 'paypal' where code = 'QRIS';
+    raise exception 'GAGAL: mode aneh diterima';
+  exception when check_violation then null;
+  end;
+  r := public.topup_order_create('{"invoice":"VT261215GW000001","lookup_key":"gw1","product_id":3312,"target":"42","zone":"1","email":"gw@contoh.id","method":"QRIS"}');
+  if not (r->>'ok')::boolean then raise exception 'GAGAL: pesanan dengan kode metode baru: %', r; end if;
+  select pay_gateway = 'duitku' into ok from public.topup_orders where invoice = 'VT261215GW000001';
+  if not ok then raise exception 'GAGAL: gateway bawaan bukan duitku'; end if;
+  if not public.topup_order_set_gateway('VT261215GW000001', 'midtrans') then raise exception 'GAGAL: gateway tidak tercatat'; end if;
+  perform public.topup_order_set_payment('VT261215GW000001', 150, 20000, 'QRIS', 'snap-token', 'https://app.sandbox.midtrans.com/x', null, null);
+  if public.topup_order_set_gateway('VT261215GW000001', 'duitku') then raise exception 'GAGAL: gateway berubah setelah tagihan dibuat'; end if;
+  select pay_gateway = 'midtrans' into ok from public.topup_orders where invoice = 'VT261215GW000001';
+  if not ok then raise exception 'GAGAL: gateway tertimpa'; end if;
+  begin
+    perform public.topup_order_set_gateway('VT261215GW000001', 'paypal');
+    raise exception 'GAGAL: gateway aneh diterima';
+  exception when raise_exception then
+    if sqlerrm like 'GAGAL%' then raise; end if;
+  end;
+  raise notice 'LULUS: rute metode & gateway pesanan';
+end $$;
+-- Pilihan admin tidak ditimpa saat skema dijalankan ulang.
+update public.topup_pay_methods set mode = 'midtrans', mt_fee_pct = 0.7 where code = 'QRIS';
+set client_min_messages = warning;
+\i supabase/topup.sql
+set client_min_messages = notice;
+do $$ begin
+  if not exists (select 1 from public.topup_pay_methods where code = 'QRIS' and mode = 'midtrans' and mt_fee_pct = 0.7) then
+    raise exception 'GAGAL: isi awal menimpa pilihan admin';
+  end if;
+  raise notice 'LULUS: isi awal metode idempoten';
+end $$;
+set role anon;
+do $$ begin
+  begin
+    perform 1 from public.topup_pay_methods;
+    raise exception 'GAGAL: anon membaca rute pembayaran';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.topup_order_set_gateway('VT261215GW000001', 'duitku');
+    raise exception 'GAGAL: anon memanggil set_gateway';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000a0ad"}';
+do $$ begin
+  if (select count(*) from public.topup_pay_methods) < 18 then raise exception 'GAGAL: viewer tidak membaca rute'; end if;
+  update public.topup_pay_methods set mode = 'off' where code = 'QRIS';
+  if exists (select 1 from public.topup_pay_methods where code = 'QRIS' and mode = 'off') then raise exception 'GAGAL: viewer mengubah rute'; end if;
+end $$;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000a0ed"}';
+do $$ begin
+  update public.topup_pay_methods set mode = 'auto', mt_fee_checked_at = now() where code = 'QRIS';
+  if not exists (select 1 from public.topup_pay_methods where code = 'QRIS' and mode = 'auto') then raise exception 'GAGAL: editor tidak bisa mengubah rute'; end if;
+  insert into public.topup_pay_methods (code, name, kind, duitku_codes) values ('JENIUS', 'Jenius Pay', 'ewallet', '{JP}');
+  delete from public.topup_pay_methods where code = 'JENIUS';
+  raise notice 'LULUS: akses rute pembayaran (viewer baca, editor kelola)';
+end $$;
+reset role;
+reset request.jwt.claims;
+
 set client_min_messages = warning;
 \i supabase/topup-rollback.sql
 \i supabase/topup.sql

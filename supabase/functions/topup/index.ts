@@ -3,7 +3,8 @@
 //  verify_jwt aktif (anon key atau JWT pembeli). Acuan: docs/TOPUP.md §4.
 //
 //  Aksi (body JSON { action, ... }):
-//    methods   { amount }                       → metode bayar Duitku + biaya
+//    methods   { amount }                       → metode bayar (satu per metode, gateway termurah) + biaya
+//              Duitku dan Midtrans: docs/TOPUP-PEMBAYARAN.md
 //    nickname  { game, target, zone? }          → cek nama akun lewat relay VPS
 //    voucher   { code, product_id }             → pratinjau potongan + detail voucher (info)
 //    checkout  { product_id, target, zone, email, wa, method, voucher, nickname, use_credit }
@@ -18,13 +19,24 @@
 
 import { CORS, json, rateLimited, readEnv, userFromRequest } from '../_shared/topup/env.ts';
 import { INVOICE_RE, newInvoice, newLookupKey, normalizeWa, parseCheckout, publicOrder, safeEqual, voucherDiscount, voucherInfo } from '../_shared/topup/logic.ts';
-import { advance, checkout, createIO, paymentMethods } from '../_shared/topup/service.ts';
+import { advance, checkout, createIO, duitkuEnabled, loadRoutes, midtransEnabled, paymentMethods, resolvePayment, type PayMethod } from '../_shared/topup/service.ts';
+import type { PayRoute } from '../_shared/topup/logic.ts';
 
 const env = readEnv();
 const io = createIO(env);
 const reply = (status: number, body: unknown) => json(status, body, CORS);
 
-let methodCache: { at: number; amount: number; data: unknown } | null = null;
+// Biaya per metode jarang berubah: daftar Duitku di-cache 5 menit per nominal,
+// rute CMS dan setelan biaya 60 detik. Tanpa polling; hanya saat pembeli membuka.
+let duitkuCache: { at: number; amount: number; data: PayMethod[] } | null = null;
+let routeCache: { at: number; routes: PayRoute[]; feeByBuyer: boolean } | null = null;
+
+async function routesNow() {
+  if (routeCache && Date.now() - routeCache.at < 60_000) return routeCache;
+  const [routes, [s]] = await Promise.all([loadRoutes(io), io.select('topup_settings?id=eq.1&select=fee_by_buyer')]);
+  routeCache = { at: Date.now(), routes, feeByBuyer: s?.fee_by_buyer !== false };
+  return routeCache;
+}
 
 async function loadOrder(invoice: string) {
   const rows = await io.select(`topup_orders?invoice=eq.${invoice}&select=*`);
@@ -34,7 +46,7 @@ async function loadOrder(invoice: string) {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return reply(405, { error: 'METHOD_NOT_ALLOWED' });
-  if (!env.serviceKey || !env.duitkuMerchant || !env.duitkuKey) return reply(503, { error: 'Toko top up belum dikonfigurasi.' });
+  if (!env.serviceKey || (!duitkuEnabled(env) && !midtransEnabled(env))) return reply(503, { error: 'Toko top up belum dikonfigurasi.' });
 
   let body: Record<string, unknown>;
   try {
@@ -48,11 +60,22 @@ Deno.serve(async (req) => {
     if (action === 'methods') {
       const amount = Math.round(Number(body.amount));
       if (!Number.isInteger(amount) || amount < 1000 || amount > 10_000_000) return reply(400, { error: 'Nominal tidak valid.' });
-      // Biaya per metode jarang berubah: cache 5 menit untuk nominal yang sama.
-      if (methodCache && methodCache.amount === amount && Date.now() - methodCache.at < 300_000) return reply(200, { methods: methodCache.data });
-      const methods = await paymentMethods(io, amount);
-      methodCache = { at: Date.now(), amount, data: methods };
-      return reply(200, { methods });
+      const { routes, feeByBuyer } = await routesNow();
+      let dk: PayMethod[] | undefined;
+      if (duitkuEnabled(env)) {
+        if (duitkuCache && duitkuCache.amount === amount && Date.now() - duitkuCache.at < 300_000) dk = duitkuCache.data;
+        else {
+          try {
+            dk = await paymentMethods(io, amount);
+            duitkuCache = { at: Date.now(), amount, data: dk };
+          } catch (err) {
+            console.error('[topup] getpaymentmethod:', String(err).slice(0, 200));
+            dk = undefined; // resolvePayment mencoba sekali lagi, lalu jalan dengan Midtrans saja
+          }
+        }
+      }
+      const resolved = await resolvePayment(io, amount, feeByBuyer, routes, dk);
+      return reply(200, { methods: resolved.map((r) => r.option) });
     }
 
     if (action === 'nickname') {

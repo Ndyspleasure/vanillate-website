@@ -5,6 +5,10 @@
 //
 //  1. Callback Duitku (x-www-form-urlencoded): tanda tangan HMAC-SHA256 (atau MD5 lama) diverifikasi,
 //     lalu status DICEK ULANG langsung ke Duitku sebelum pesanan ditandai lunas.
+//  1b. Notifikasi Midtrans (JSON, berisi signature_key): SHA512 diverifikasi dengan
+//     Server Key, lalu status DICEK ULANG langsung ke Midtrans. Pesanan yang ditagih
+//     di Duitku tidak pernah ditandai lunas oleh Midtrans (dan sebaliknya).
+//     URL ini diisi sebagai Payment Notification URL di dashboard Midtrans.
 //  2. Webhook Sancay (header X-Vault-Event): tanda tangannya memakai API key
 //     Sancay, yang sengaja TIDAK ada di sini (hanya di VPS). Isinya diperlakukan
 //     sebagai PETUNJUK saja: status order diambil ulang lewat relay, harga
@@ -13,7 +17,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 
 import { json, readEnv } from '../_shared/topup/env.ts';
-import { INVOICE_RE, parseDuitkuCallback, verifyDuitkuCallback } from '../_shared/topup/logic.ts';
+import { INVOICE_RE, parseDuitkuCallback, parseMidtransNotification, verifyDuitkuCallback, verifyMidtransNotification } from '../_shared/topup/logic.ts';
 import { createIO, handlePaid, refresh, syncGame } from '../_shared/topup/service.ts';
 
 const env = readEnv();
@@ -54,12 +58,22 @@ Deno.serve(async (req) => {
     const event = req.headers.get('x-vault-event');
     if (event) return await sancayHint(event.slice(0, 40), raw);
 
+    const mt = raw.trimStart().startsWith('{') ? parseMidtransNotification(raw) : null;
+    if (mt) {
+      if (!await verifyMidtransNotification(mt, env.midtransServerKey)) return json(401, { error: 'INVALID_SIGNATURE' });
+      if (!INVOICE_RE.test(mt.order_id)) return json(200, { ok: true, ignored: 'unknown_order' });
+      // Notifikasi hanya pemicu; status lunas diambil ulang dari Midtrans di handlePaid.
+      if (!['settlement', 'capture'].includes(mt.transaction_status)) return json(200, { ok: true, ignored: mt.transaction_status || 'not_success' });
+      const r = await handlePaid(io, mt.order_id, 'midtrans');
+      return json(200, { ok: true, result: r });
+    }
+
     const cb = parseDuitkuCallback(raw);
     if (!cb) return json(400, { error: 'BAD_CALLBACK' });
     if (!await verifyDuitkuCallback(cb, env.duitkuMerchant, env.duitkuKey)) return json(401, { error: 'INVALID_SIGNATURE' });
     if (!INVOICE_RE.test(cb.merchantOrderId)) return json(200, { ok: true, ignored: 'unknown_order' });
     if (cb.resultCode !== '00') return json(200, { ok: true, ignored: 'not_success' });
-    const r = await handlePaid(io, cb.merchantOrderId);
+    const r = await handlePaid(io, cb.merchantOrderId, 'duitku');
     return json(200, { ok: true, result: r });
   } catch (err) {
     console.error('[topup-webhook]', String(err).slice(0, 300));

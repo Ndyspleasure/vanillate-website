@@ -1,7 +1,7 @@
 # Top Up Game (vanillate.id/topup)
 
 Toko top up game yang terhubung ke distributor **SANCAY VAULT** (tier Secret,
-`https://sancayprotocol.com/api/vsecret`) dengan pembayaran **Duitku**
+`https://sancayprotocol.com/api/vsecret`) dengan pembayaran **Duitku** dan **Midtrans** (gateway termurah per metode, `docs/TOPUP-PEMBAYARAN.md`)
 (QRIS, VA, e-wallet). Bawaan **mati** (`topup_settings.enabled = false`) sampai
 pemilik menyalakannya di `/admin/topup/katalog`.
 
@@ -195,6 +195,10 @@ bawah modal.
    PM2 `vanillate topup`, tambah hostname tunnel
    `topup-relay.vanillate.id → http://127.0.0.1:8790` di Cloudflare Tunnel
    yang sudah ada, dan masukkan IP VPS (IPv4 dan IPv6) ke whitelist Sancay.
+3b. **Midtrans** (opsional, gateway kedua): Payment Notification URL di
+   dashboard Midtrans (Settings › Configuration) diisi URL `topup-webhook` yang
+   sama. Tarif per metode diisi di `/admin/topup/pembayaran`. Rincian:
+   `docs/TOPUP-PEMBAYARAN.md`.
 4. **Sancay**: URL webhook =
    `https://lvfwopnvvqncopvathop.supabase.co/functions/v1/topup-webhook`.
 5. **Database**: terapkan `supabase/topup.sql` (aditif, idempoten). Rollback
@@ -209,6 +213,8 @@ bawah modal.
 | `TOPUP_RELAY_SECRET` | sama dengan di `.env` VPS |
 | `DUITKU_MERCHANT_CODE`, `DUITKU_API_KEY` | dari dashboard Duitku |
 | `DUITKU_SANDBOX` | `1` (bawaan sandbox), `0` untuk produksi |
+| `MIDTRANS_SERVER_KEY` | opsional, gateway kedua (`docs/TOPUP-PEMBAYARAN.md`). Server Key sandbox (`SB-Mid-server-…`) atau produksi |
+| `MIDTRANS_SANDBOX` | `1` (bawaan sandbox), `0` untuk produksi |
 | `TOPUP_SITE_URL` | `https://vanillate.id` |
 | `TOPUP_CALLBACK_URL` | opsional, bawaan URL `topup-webhook` |
 | `TOPUP_DISCORD_WEBHOOK_URL` | opsional, notifikasi staff |
@@ -219,6 +225,8 @@ bawah modal.
    (`TOPUP_SANCAY_SANDBOX=1`) sampai uji coba selesai.
 
 ## 7. Kode
+
+Dua gateway (Duitku dan Midtrans, rute per metode, halaman `/admin/topup/pembayaran`): `docs/TOPUP-PEMBAYARAN.md`.
 
 | Berkas | Isi |
 |---|---|

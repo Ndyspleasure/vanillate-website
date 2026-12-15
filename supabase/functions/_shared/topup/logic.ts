@@ -159,6 +159,143 @@ export async function verifyDuitkuCallback(cb: DuitkuCallback, merchantCode: str
   return [v1, v2, legacy].some((s) => safeEqual(cb.signature, s));
 }
 
+// ─── Midtrans (Snap) ─────────────────────────────────────────────────────────
+
+export function midtransSnapUrl(sandbox: boolean): string {
+  return sandbox ? 'https://app.sandbox.midtrans.com/snap/v1/transactions' : 'https://app.midtrans.com/snap/v1/transactions';
+}
+
+export function midtransApiBase(sandbox: boolean): string {
+  return sandbox ? 'https://api.sandbox.midtrans.com' : 'https://api.midtrans.com';
+}
+
+/** Header Basic: base64(serverKey + ':'). */
+export function midtransAuth(serverKey: string): string {
+  return `Basic ${btoa(`${serverKey}:`)}`;
+}
+
+export async function sha512Hex(input: string): Promise<string> {
+  return toHex(await crypto.subtle.digest('SHA-512', new TextEncoder().encode(input)));
+}
+
+export interface MidtransNotification {
+  order_id: string; status_code: string; gross_amount: string; signature_key: string;
+  transaction_status: string; fraud_status: string; transaction_id: string;
+}
+
+/** Notifikasi Midtrans berbentuk JSON. null bila bukan notifikasi Midtrans. */
+export function parseMidtransNotification(raw: string): MidtransNotification | null {
+  let b: any;
+  try {
+    b = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!b || typeof b !== 'object' || typeof b.signature_key !== 'string' || typeof b.order_id !== 'string') return null;
+  const n = {
+    order_id: b.order_id,
+    status_code: String(b.status_code ?? ''),
+    gross_amount: String(b.gross_amount ?? ''),
+    signature_key: b.signature_key.toLowerCase(),
+    transaction_status: String(b.transaction_status ?? ''),
+    fraud_status: String(b.fraud_status ?? ''),
+    transaction_id: String(b.transaction_id ?? ''),
+  };
+  if (!n.status_code || !/^[0-9]+(\.[0-9]+)?$/.test(n.gross_amount)) return null;
+  return n;
+}
+
+/** signature_key = SHA512(order_id + status_code + gross_amount + ServerKey). */
+export async function verifyMidtransNotification(n: MidtransNotification, serverKey: string): Promise<boolean> {
+  if (!serverKey) return false;
+  return safeEqual(n.signature_key, await sha512Hex(`${n.order_id}${n.status_code}${n.gross_amount}${serverKey}`));
+}
+
+/** Lunas: settlement, atau capture (kartu) yang tidak ditolak FDS. */
+export function midtransPaid(transactionStatus: unknown, fraudStatus: unknown): boolean {
+  if (transactionStatus === 'settlement') return true;
+  return transactionStatus === 'capture' && (fraudStatus === 'accept' || !fraudStatus);
+}
+
+// ─── Rute metode pembayaran: satu metode, gateway termurah ──────────────────
+// docs/TOPUP-PEMBAYARAN.md. Pembeli melihat setiap metode SATU kali. Gateway
+// dipilih per pesanan dari biaya nyata: Duitku dari API getpaymentmethod untuk
+// nominal itu, Midtrans dari tarif yang diisi admin (Midtrans tidak punya API biaya).
+
+export type Gateway = 'duitku' | 'midtrans';
+export type RouteMode = 'auto' | Gateway | 'off';
+
+export interface PayRoute {
+  code: string; name: string; kind: string; sort: number; mode: RouteMode;
+  duitku_codes: string[]; midtrans_code: string | null;
+  mt_fee_pct: number; mt_fee_flat: number; mt_min: number; mt_fee_checked_at: string | null;
+}
+
+/** Metode Duitku dari getpaymentmethod (biaya untuk nominal yang ditanyakan). */
+export interface GatewayMethod { code: string; name: string; image: string | null; fee: number; min: number }
+
+export interface PayCandidate { gateway: Gateway; gatewayCode: string; fee: number; min: number; image: string | null }
+
+/** Yang dikirim ke pembeli: satu baris per metode, tanpa nama gateway. */
+export interface PayOption { code: string; name: string; kind: string; image: string | null; fee: number; min: number }
+
+/** Biaya Midtrans untuk nominal: persen dibulatkan ke atas + biaya tetap. */
+export function midtransFee(amount: number, pct: number, flat: number): number {
+  return Math.ceil((Math.max(0, amount) * Math.max(0, pct)) / 100 - 1e-9) + Math.max(0, Math.round(flat));
+}
+
+/** Tarif Midtrans dianggap siap hanya bila admin sudah memeriksanya (bukan nol bawaan). */
+export function midtransReady(r: PayRoute): boolean {
+  return Boolean(r.midtrans_code && r.mt_fee_checked_at);
+}
+
+/** Calon gateway untuk satu metode. Duitku: kode termurah yang aktif di akun. */
+export function routeCandidates(r: PayRoute, duitku: GatewayMethod[], amount: number, enabled: { duitku: boolean; midtrans: boolean }): PayCandidate[] {
+  const out: PayCandidate[] = [];
+  if (enabled.duitku) {
+    const codes = new Set((r.duitku_codes ?? []).map((c) => c.toUpperCase()));
+    const found = duitku.filter((m) => codes.has(m.code)).sort((a, b) => a.fee - b.fee)[0];
+    if (found) out.push({ gateway: 'duitku', gatewayCode: found.code, fee: found.fee, min: found.min, image: found.image });
+  }
+  if (enabled.midtrans && midtransReady(r)) {
+    out.push({ gateway: 'midtrans', gatewayCode: r.midtrans_code!, fee: midtransFee(amount, Number(r.mt_fee_pct), Number(r.mt_fee_flat)), min: Math.max(0, r.mt_min || 0), image: null });
+  }
+  return out;
+}
+
+/**
+ * Pilih gateway untuk satu metode. Mode terkunci memakai gateway itu (atau tidak
+ * tampil bila tidak tersedia). Mode auto: yang memenuhi batas minimal lebih dulu,
+ * lalu biaya termurah; seri = Duitku.
+ */
+export function pickCandidate(r: PayRoute, cands: PayCandidate[], amount: number, feeByBuyer: boolean): PayCandidate | null {
+  if (r.mode === 'off') return null;
+  if (r.mode !== 'auto') return cands.find((c) => c.gateway === r.mode) ?? null;
+  if (!cands.length) return null;
+  const meetsMin = (c: PayCandidate) => !c.min || amount + (feeByBuyer ? c.fee : 0) >= c.min;
+  return [...cands].sort((a, b) =>
+    Number(meetsMin(b)) - Number(meetsMin(a)) || a.fee - b.fee || (a.gateway === 'duitku' ? -1 : 1))[0];
+}
+
+export interface ResolvedRoute { route: PayRoute; pick: PayCandidate; option: PayOption }
+
+/** Semua metode yang tampil untuk nominal ini, satu per kode, urut sesuai `sort`. */
+export function resolveRoutes(routes: PayRoute[], duitku: GatewayMethod[], amount: number, enabled: { duitku: boolean; midtrans: boolean }, feeByBuyer: boolean): ResolvedRoute[] {
+  return [...routes]
+    .sort((a, b) => a.sort - b.sort || a.code.localeCompare(b.code))
+    .map((route) => {
+      const pick = pickCandidate(route, routeCandidates(route, duitku, amount, enabled), amount, feeByBuyer);
+      if (!pick) return null;
+      return { route, pick, option: { code: route.code, name: route.name, kind: route.kind, image: pick.image, fee: pick.fee, min: pick.min } };
+    })
+    .filter((x): x is ResolvedRoute => x !== null);
+}
+
+/** Total yang dibayar pembeli untuk satu metode. */
+export function payTotal(subtotal: number, fee: number, feeByBuyer: boolean): number {
+  return subtotal + (feeByBuyer ? fee : 0);
+}
+
 // ─── Harga & voucher ─────────────────────────────────────────────────────────
 
 export interface PriceRule { pct: number; flat: number; roundTo: number }
@@ -276,7 +413,7 @@ export function parseCheckout(body: Record<string, unknown>): { ok: true; input:
   if (waRaw && !wa) return { ok: false, error: 'Nomor WhatsApp tidak valid. Contoh: 081234567890.' };
   const useCredit = body.use_credit === true;
   const method = String(body.method ?? '').trim().toUpperCase();
-  if (method ? !/^[A-Z0-9]{2,4}$/.test(method) : !useCredit) return { ok: false, error: 'Pilih metode pembayaran.' };
+  if (method ? !/^[A-Z][A-Z0-9_]{1,23}$/.test(method) : !useCredit) return { ok: false, error: 'Pilih metode pembayaran.' };
   const voucherRaw = String(body.voucher ?? '').trim().toUpperCase();
   if (voucherRaw && !/^[A-Z0-9]{3,24}$/.test(voucherRaw)) return { ok: false, error: 'Format kode voucher tidak valid.' };
   const nick = String(body.nickname ?? '').trim().slice(0, 64);
