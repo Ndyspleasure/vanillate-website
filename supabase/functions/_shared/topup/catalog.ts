@@ -150,6 +150,16 @@ export function stripGamePrefix(label: unknown, gameName: unknown): string {
         if (rest.trim()) return spaces(rest);
       }
     }
+    // Gaya 3: nama game disingkat di depan tanda pisah, contoh "Mobile Legends - 51 + 5 Diamonds"
+    // di game "Mobile Legends Global". Hanya bila SEMUA kata awalan ada di nama game dan
+    // awalan tanpa kurung atau angka: "(Philippines)" atau "(First Top-Up Bonus)" tetap ikut.
+    const sep = /^([^()\d]{2,60}?)\s+[-–—:]\s+(.+)$/.exec(s);
+    if (sep) {
+      const words = (x: string) => normText(x.replace(/\([^()]*\)/g, ' ')).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+      const own = new Set(words(g));
+      const head = words(sep[1]);
+      if (head.length && head.every((w) => own.has(w))) return spaces(sep[2]);
+    }
   }
   return s;
 }
@@ -229,6 +239,17 @@ export function matchKey(label: unknown, gameName: unknown = ''): MatchKey {
     const pre = spaces(m[1].replace(/[-–—:]+$/, ''));
     const amt = parseAmount(m[2]); const unit = unitOf(m[3]);
     if (pre && amt !== null && unit) return done(unit, amt, pre);
+  }
+  // A4. Dua satuan: "1980 Crystals + 360 Diamonds", "1.000 Goldstar + 60 Extra Goldstar".
+  //     Kedua bagian disimpan apa adanya (urutan tetap), TIDAK dijumlahkan: "2 GB + 1 GB"
+  //     kuota bisa berbeda jenis, jadi hanya cocok dengan nominal yang ditulis sama.
+  m = new RegExp(`^(${NUM})\\s*(${W})\\s*\\+\\s*(${NUM})\\s*(${W})$`).exec(t);
+  if (m) {
+    const a = parseAmount(m[1]); const b = parseAmount(m[3]); const ua = unitOf(m[2]); const ub = unitOf(m[4]);
+    if (a !== null && b !== null && ua && ub) {
+      const r = (x: number) => Math.round(x * 100) / 100;
+      return { key: `${ua}:${r(a)}+${ub}:${r(b)}${q ? `|${q}` : ''}`, confident: true, unit: null, amount: null, label: shown };
+    }
   }
   // B. Paket bernama (Weekly Diamond Pass, Starlight Member, BP card): kunci = teks rapi.
   //    Yakin hanya bila tidak ada angka lepas yang belum terurai.

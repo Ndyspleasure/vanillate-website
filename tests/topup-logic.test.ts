@@ -237,3 +237,11 @@ test('searchOptions pack all: pencarian lintas semua pack Sancay', () => {
   assert.equal(sancaySearchPath(searchOptions({ q: 'ml', pack: '7' })), '/products?q=ml&pack=7');
   assert.equal(sancaySearchPath(searchOptions({ q: 'ml', pack: 'semua' })), '/products?q=ml');
 });
+
+test('productRows memakai nama produk bila denom_label Sancay kosong', () => {
+  const [r] = productRows('dana-gede', [{ id: 9, name: 'SALDO DANA DENOM GEDE 1.500.000', denom_label: '', price: 1500000 }],
+    { pct: 0, flat: 0, roundTo: 100 }, 'DANA DENOM GEDE');
+  assert.notEqual(r.match_key, 'text:');
+  assert.equal(r.match_ok, true);
+  assert.equal(r.denom_label, null);
+});

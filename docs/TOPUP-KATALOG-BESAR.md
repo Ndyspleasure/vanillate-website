@@ -59,6 +59,34 @@ nominal yang sama punya stok cadangan. Aturan:
 - Rollback: `supabase/topup-merge-grup-rollback.sql` mengembalikan penolakan
   induk dalam grup tanpa mengubah gabungan yang sudah ada.
 
+## 2b. Bentuk label yang dikenali `matchKey`
+
+Selain bentuk dasar (`86 Diamonds`, `Weekly Pass`, `$5 Cash`), `matchKey` juga
+mengenali:
+
+- **Nama game disingkat di depan tanda pisah** (gaya 3), misalnya
+  `Mobile Legends - 51 + 5 Diamonds` di game `Mobile Legends Global`. Awalan
+  dibuang hanya bila semua katanya ada di nama game dan awalan itu tanpa
+  kurung atau angka, jadi `(Philippines)` atau `(First Top-Up Bonus)` tetap
+  ikut kunci.
+- **Dua satuan** (A4), misalnya `1980 Crystals + 360 Diamonds`. Kedua bagian
+  disimpan berurutan dan tidak dijumlahkan (`2 GB + 1 GB` tidak sama dengan
+  `3 GB`, karena kuotanya bisa berbeda jenis).
+- **`denom_label` kosong dari Sancay** (produk e-wallet "DENOM GEDE"): kunci
+  dihitung dari nama produk (`||`, bukan `??`).
+
+Kunci yang tetap tidak yakin dibiarkan "Perlu ditinjau". Admin menyatukan
+pasangan yang pasti sama lewat `match_override` (trigger menjalankan
+`topup_dedupe`). Nama generik seperti `Package 1` atau wilayah berbeda
+(CIS dan ROW) tidak disatukan.
+
+**Setelah kode ini berubah, Edge Function `topup-admin`, `topup-webhook`,
+`topup`, dan `topup-jobs` wajib dideploy ulang** dengan SHA merge terbaru.
+Fungsi yang masih menunjuk SHA lama akan menghitung kunci dengan kode lama
+pada sinkron berikutnya. Mengubah `match_key` saja tidak memicu trigger, jadi
+setelah memperbaiki kunci lewat SQL jalankan `topup_dedupe(<induk>)` untuk
+setiap induk yang terdampak.
+
 ## 3. Data
 
 Semua perubahan di `supabase/topup.sql` (aditif, idempoten). Rollback khusus

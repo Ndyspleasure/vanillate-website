@@ -591,7 +591,7 @@ export function previewGame(slug: string, data: any, rule: PriceRule) {
 export function productRows(gameSlug: string, products: any[], rule: PriceRule, gameName = '') {
   return (Array.isArray(products) ? products : [])
     .filter((p) => Number.isInteger(p?.id) && Number.isInteger(p?.price) && p.price > 0)
-    .map((p) => ({ p, m: matchKey(p.denom_label ?? p.name, gameName) }))
+    .map((p) => ({ p, m: matchKey(p.denom_label || p.name, gameName) }))
     .map(({ p, m }) => ({
       id: p.id,
       game_slug: gameSlug,
