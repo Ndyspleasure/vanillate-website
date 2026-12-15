@@ -170,6 +170,12 @@ begin
   perform public.topup_order_cancel('VT261215PU000001', 'failed', 'x');
   r := public.topup_order_create('{"invoice":"VT261215PU000005","lookup_key":"pu5","product_id":3312,"target":"777","zone":"1","email":"a@contoh.id","method":"SP","voucher":"SEKALI"}');
   if not (r->>'ok')::boolean then raise exception 'GAGAL: pesanan batal ikut dihitung: %', r; end if;
+  begin
+    update public.topup_vouchers set description = repeat('x', 301) where code = 'SEKALI';
+    raise exception 'GAGAL: deskripsi voucher lebih dari 300 karakter diterima';
+  exception when check_violation then null;
+  end;
+  update public.topup_vouchers set description = 'Promo uji.' where code = 'SEKALI';
   raise notice 'LULUS: batas voucher per pembeli';
 end $$;
 

@@ -5,7 +5,7 @@
 //  Aksi (body JSON { action, ... }):
 //    methods   { amount }                       → metode bayar Duitku + biaya
 //    nickname  { game, target, zone? }          → cek nama akun lewat relay VPS
-//    voucher   { code, product_id }             → pratinjau potongan
+//    voucher   { code, product_id }             → pratinjau potongan + detail voucher (info)
 //    checkout  { product_id, target, zone, email, wa, method, voucher, nickname, use_credit }
 //                                               → { invoice, key, pay_url }
 //              use_credit butuh login Google: saldo milik email akun (docs/TOPUP-SALDO.md)
@@ -17,7 +17,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 
 import { CORS, json, rateLimited, readEnv, userFromRequest } from '../_shared/topup/env.ts';
-import { INVOICE_RE, newInvoice, newLookupKey, normalizeWa, parseCheckout, publicOrder, safeEqual, voucherDiscount } from '../_shared/topup/logic.ts';
+import { INVOICE_RE, newInvoice, newLookupKey, normalizeWa, parseCheckout, publicOrder, safeEqual, voucherDiscount, voucherInfo } from '../_shared/topup/logic.ts';
 import { advance, checkout, createIO, paymentMethods } from '../_shared/topup/service.ts';
 
 const env = readEnv();
@@ -83,7 +83,14 @@ Deno.serve(async (req) => {
       // Harga sekarang dari database (ikut flash sale), sama dengan yang dipakai checkout.
       const price = Number(await io.rpc('topup_price_now', { p_product: pid })) || p.cost;
       const r = voucherDiscount(v ?? null, price, p.cost, p.game_slug);
-      return reply(200, r.ok ? { ok: true, discount: r.discount } : { ok: false, error: r.reason });
+      // Detail hanya untuk voucher aktif yang ada (juga saat tidak cocok, supaya
+      // pembeli tahu syaratnya). Kode yang tidak ada atau mati: tanpa detail.
+      let info = null;
+      if (v?.active) {
+        const [g] = v.game_slug ? await io.select(`topup_games?slug=eq.${encodeURIComponent(v.game_slug)}&select=name`) : [];
+        info = voucherInfo(v, g?.name ?? null);
+      }
+      return reply(200, r.ok ? { ok: true, discount: r.discount, info } : { ok: false, error: r.reason, info });
     }
 
     if (action === 'checkout') {

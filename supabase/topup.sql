@@ -258,6 +258,10 @@ alter table public.topup_games add column if not exists sancay_pack text
 alter table public.topup_vouchers add column if not exists per_user_limit integer
   check (per_user_limit is null or per_user_limit > 0);
 -- Untuk menghitung pemakaian per pembeli dan statistik voucher tanpa memindai semua pesanan.
+-- Deskripsi voucher untuk pembeli (Detail voucher di halaman beli, lewat Edge
+-- Function `topup` aksi voucher). Berbeda dari `note`, yang tidak ditampilkan.
+alter table public.topup_vouchers add column if not exists description text
+  check (description is null or char_length(description) <= 300);
 create index if not exists topup_orders_voucher_idx on public.topup_orders (voucher_code, created_at desc)
   where voucher_code is not null;
 

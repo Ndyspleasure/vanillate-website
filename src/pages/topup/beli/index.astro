@@ -71,6 +71,10 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
             <button type="button" id="b-voucher" class="rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-3 text-sm">Pakai</button>
           </div>
           <p id="v-msg" class="mt-2 text-xs" role="status" aria-live="polite"></p>
+          <details id="v-detail" class="hidden mt-2 rounded-xl border border-ink-900/10 dark:border-cream-100/10 px-3 py-2 text-xs">
+            <summary class="cursor-pointer font-medium">Detail voucher</summary>
+            <div id="v-detail-isi" class="mt-2 space-y-2"></div>
+          </details>
           <label id="saldo-wrap" class="hidden mt-4 flex items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-sm cursor-pointer">
             <input id="pakai-saldo" type="checkbox" class="mt-0.5 h-4 w-4 accent-amber-500" />
             <span>Pakai saldo <b id="saldo-nilai">Rp0</b><span class="block text-xs text-ink-500 dark:text-cream-300/70">Bila saldo kurang, sisanya dibayar dengan metode pilihanmu.</span></span>
@@ -111,7 +115,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
 
 <script>
   import { esc } from '@/lib/admin-ui';
-  import { checkout, loadGame, methods, myCredit, nickname, rupiah, voucher, type CreditInfo, type GameDetail, type PayMethod, type Product } from '@/lib/topup/client';
+  import { checkout, loadGame, methods, myCredit, nickname, rupiah, voucher, type VoucherInfo, type CreditInfo, type GameDetail, type PayMethod, type Product } from '@/lib/topup/client';
   import { getChatSupabase } from '@/lib/customer-auth';
 
   const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-4 py-2.5 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/30 transition-colors';
@@ -207,7 +211,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     const id = produk?.id;
     game = data;
     produk = null; metode = null; diskon = 0; kodeVoucher = '';
-    $('v-msg').textContent = '';
+    $('v-msg').textContent = ''; detailVoucher(null);
     $('metode').innerHTML = '';
     renderProduk();
     ringkas();
@@ -305,7 +309,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     produk = game!.products.find((p) => p.id === Number(b.dataset.id)) ?? null;
     $('produk').querySelectorAll('button').forEach((x) => x.classList.remove(...PILIH.split(' ')));
     b.classList.add(...PILIH.split(' '));
-    diskon = 0; kodeVoucher = ''; $('v-msg').textContent = '';
+    diskon = 0; kodeVoucher = ''; $('v-msg').textContent = ''; detailVoucher(null);
     muatMetode();
     // Klik pembeli (bukan pilihan otomatis dari Beli lagi atau flash sale):
     // gulir ke Metode pembayaran bila bagian itu belum terlihat di layar.
@@ -332,12 +336,30 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
   $('b-voucher').addEventListener('click', async () => {
     const code = val('voucher').toUpperCase();
     if (!produk) { $('v-msg').textContent = 'Pilih nominal dulu.'; return; }
-    if (!code) { diskon = 0; kodeVoucher = ''; $('v-msg').textContent = ''; ringkas(); return; }
+    if (!code) { diskon = 0; kodeVoucher = ''; $('v-msg').textContent = ''; detailVoucher(null); ringkas(); return; }
     const { data, error } = await voucher(code, produk.id);
+    detailVoucher(data?.info ?? null);
     if (error || !data?.ok) { diskon = 0; kodeVoucher = ''; $('v-msg').textContent = error ?? data?.error ?? 'Voucher tidak berlaku.'; }
     else { diskon = data.discount ?? 0; kodeVoucher = code; $('v-msg').textContent = `Hemat ${rupiah(diskon)}.`; }
     await muatMetode();
   });
+
+  // Detail voucher (deskripsi dari admin + syarat yang disusun server). Teks
+  // dimasukkan lewat textContent, tidak pernah sebagai HTML.
+  function detailVoucher(info: VoucherInfo | null) {
+    const box = $('v-detail') as HTMLDetailsElement;
+    const isi = $('v-detail-isi');
+    isi.replaceChildren();
+    if (!info) { box.classList.add('hidden'); box.open = false; return; }
+    const p = (teks: string, kelas = '') => { const el = document.createElement('p'); el.textContent = teks; if (kelas) el.className = kelas; return el; };
+    isi.append(p(`${info.code}: ${info.benefit}`, 'font-semibold'));
+    if (info.description) isi.append(p(info.description, 'whitespace-pre-line'));
+    const ul = document.createElement('ul');
+    ul.className = 'list-disc pl-4 space-y-1 text-ink-500 dark:text-cream-300/70';
+    for (const t of info.terms) { const li = document.createElement('li'); li.textContent = t; ul.append(li); }
+    isi.append(ul);
+    box.classList.remove('hidden');
+  }
 
   // Pesan galat tampil di ringkasan dan di bilah bayar, lalu bagian yang
   // kurang digulir ke tengah layar (kolom isian langsung difokuskan).

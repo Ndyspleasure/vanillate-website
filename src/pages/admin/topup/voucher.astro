@@ -28,6 +28,11 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
       </div>
       <div><label class="block text-sm mb-1" for="v-game">Khusus game</label><select id="v-game" class={INPUT}><option value="">Semua game</option></select></div>
       <div><label class="block text-sm mb-1" for="v-end">Berakhir</label><input id="v-end" type="datetime-local" class={INPUT} /></div>
+      <div class="sm:col-span-4">
+        <label class="block text-sm mb-1" for="v-desc">Deskripsi untuk pembeli</label>
+        <textarea id="v-desc" maxlength="300" rows="2" class={INPUT} placeholder="Contoh: Promo akhir tahun untuk semua nominal Mobile Legends."></textarea>
+        <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/60">Tampil saat pembeli membuka Detail voucher, bersama syarat yang disusun otomatis (minimal belanja, game, batas per pembeli, masa berlaku). Maks. 300 karakter.</p>
+      </div>
       <div class="sm:col-span-4 flex items-center gap-3"><button class={BTN}>Buat voucher</button><span id="v-msg" class="text-sm" role="status"></span></div>
     </form>
     <div id="tabel" class="overflow-x-auto"></div>
@@ -71,6 +76,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     const { error } = await getSupabase()!.from('topup_vouchers').insert({
       code, kind: el<HTMLSelectElement>('v-kind').value, value: nilai('v-value'), max_discount: nilai('v-max'),
       min_amount: nilai('v-min') ?? 0, quota: nilai('v-quota'), per_user_limit: perUser,
+      description: el<HTMLTextAreaElement>('v-desc').value.trim() || null,
       game_slug: el<HTMLSelectElement>('v-game').value || null,
       ends_at: end ? new Date(end).toISOString() : null,
     });
@@ -134,22 +140,23 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     if (!data?.length) { el('tabel').innerHTML = stateBlock('empty', 'Belum ada voucher.'); return; }
     el('tabel').innerHTML = `<table class="w-full text-sm"><thead><tr class="text-left ${MUTED}"><th class="py-2">Kode</th><th>Potongan</th><th>Syarat</th><th>Pemakaian dan batas</th><th>Statistik</th><th>Berakhir</th><th>Status</th><th></th></tr></thead><tbody>
       ${data.map((v: any) => `<tr class="border-t border-ink-900/5 dark:border-cream-100/5 align-top">
-        <td class="py-2 font-mono">${esc(v.code)}</td>
+        <td class="py-2"><span class="font-mono">${esc(v.code)}</span>${v.description ? `<div class="${MUTED} max-w-[16rem] line-clamp-2" title="${esc(v.description)}">${esc(v.description)}</div>` : `<div class="${MUTED}">tanpa deskripsi</div>`}</td>
         <td>${v.kind === 'percent' ? `${v.value}%` : rp(v.value)}${v.max_discount ? `, maks. ${rp(v.max_discount)}` : ''}<div class="${MUTED}">${v.kind === 'percent' ? 'Persen' : 'Nominal tetap'}</div></td>
         <td class="text-xs">${v.min_amount ? `min. ${rp(v.min_amount)}` : 'tanpa minimal'}${v.game_slug ? `, ${esc(v.game_slug)}` : ''}</td>
         <td>${batas(v)}</td>
         <td>${statistik(stats.get(v.code))}</td>
         <td class="text-xs">${v.ends_at ? esc(tgl(v.ends_at)) : 'tidak ada'}</td>
         <td>${v.active ? 'Aktif' : 'Mati'}</td>
-        <td class="space-y-1">${edit ? `<button type="button" class="${BTN}" data-batas="${esc(v.code)}">Ubah batas</button>
+        <td class="space-y-1">${edit ? `<button type="button" class="${BTN}" data-batas="${esc(v.code)}">Ubah</button>
           <button type="button" class="${BTN}" data-toggle="${esc(v.code)}" data-on="${v.active ? 0 : 1}">${v.active ? 'Matikan' : 'Aktifkan'}</button>
           ${v.used === 0 ? `<button type="button" class="${BTN}" data-hapus="${esc(v.code)}">Hapus</button>` : ''}` : ''}</td></tr>
         ${edit ? `<tr class="hidden" data-form="${esc(v.code)}"><td colspan="8" class="pb-3">
           <div class="flex flex-wrap items-end gap-3 rounded-xl border border-ink-900/10 dark:border-cream-100/10 p-3">
             <label class="text-xs">Batas total<br><input type="number" min="0" class="${INPUT}" data-f="quota" value="${v.quota ?? ''}" placeholder="tanpa batas" /></label>
             <label class="text-xs">Batas per pembeli<br><input type="number" min="1" class="${INPUT}" data-f="per" value="${v.per_user_limit ?? ''}" placeholder="tanpa batas" /></label>
+            <label class="text-xs grow min-w-[16rem]">Deskripsi untuk pembeli<br><textarea maxlength="300" rows="2" class="${INPUT.replace('w-28', 'w-full')}" data-f="desc">${esc(v.description ?? '')}</textarea></label>
             <button type="button" class="${BTN}" data-simpan="${esc(v.code)}">Simpan</button>
-            <span class="${MUTED}" role="status">Kosongkan untuk tanpa batas. Sudah dipakai ${v.used} kali.</span>
+            <span class="${MUTED}" role="status">Batas kosong berarti tanpa batas. Sudah dipakai ${v.used} kali.</span>
           </div></td></tr>` : ''}`).join('')}
       </tbody></table>`;
   }
@@ -171,7 +178,8 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
         msg.textContent = 'Batas total minimal 0 dan batas per pembeli minimal 1, atau kosongkan.';
         return;
       }
-      const { error } = await sb.from('topup_vouchers').update({ quota, per_user_limit: per }).eq('code', b.dataset.simpan);
+      const description = (row.querySelector('[data-f="desc"]') as HTMLTextAreaElement).value.trim() || null;
+      const { error } = await sb.from('topup_vouchers').update({ quota, per_user_limit: per, description }).eq('code', b.dataset.simpan);
       if (error) { msg.textContent = pesanError(error); return; }
       void muat();
       return;
