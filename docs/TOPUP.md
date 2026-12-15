@@ -197,17 +197,29 @@ Perilaku untuk pembeli:
   salah satu varian populer. Kartu membuka varian pertama yang masih ada
   stoknya. Pencarian cocok dengan nama grup, nama varian, dan label varian.
   Kategori kartu = gabungan kategori variannya.
-- Halaman beli: judul memakai nama grup, lalu tombol **Pilih region atau
-  versi** berisi varian aktif (RPC `topup_game` mengirim `group` dan
-  `variants`). Pindah varian membuka halaman varian itu; ID akun yang sudah
-  diketik ikut dibawa lewat `sessionStorage` (jalur yang sama dengan Beli lagi).
+- Halaman beli (sejak 2026-12-16, permintaan pemilik): **nominal semua region
+  tampil di satu halaman**, satu bagian per region dengan judul label varian,
+  urut seperti tombol. RPC `topup_game_all(slug)` mengirim semua varian aktif
+  sekaligus (isi tiap varian sama persis dengan `topup_game`). Tombol **Pilih
+  region atau versi** tetap ada dan menggulir ke bagian region itu. Varian
+  aktif = region nominal yang dipilih, atau region terakhir yang diklik:
+  isian akun (nilai yang sudah diketik tetap), catatan game, cek nama akun, dan
+  `?g=` di alamat mengikuti varian aktif. Klik region lain melepas nominal yang
+  sudah dipilih dari region berbeda, supaya pesanan selalu milik satu region.
+  Bila `topup_game_all` belum terpasang atau gagal, halaman kembali ke
+  `topup_game` (satu varian, tombol membuka halaman varian lain dan ID akun
+  dibawa lewat `sessionStorage`). Rollback: `supabase/topup-game-all-rollback.sql`.
 - Pesanan, invoice, riwayat, voucher, dan flash sale tetap per game (nama
   game lengkap, misalnya "Free Fire Brazil"), jadi tidak ada yang berubah di
   alur pesanan.
 
 Biaya: dua kolom teks. `topup_catalog()` ikut mengirim `group` dan `variant`
 per game (tanpa query tambahan), `topup_game()` menambah satu subquery kecil
-atas `topup_games` hanya bila game itu masuk grup. Penggabungan kartu terjadi di
+atas `topup_games` hanya bila game itu masuk grup. Halaman beli grup memanggil
+`topup_game_all()` satu kali (satu permintaan HTTP, bukan satu per region):
+kerja database setara `topup_game()` dikali jumlah varian aktif, egress
+bertambah sebesar daftar nominal region lain (biasanya puluhan KB untuk 9
+region), tanpa polling. Penggabungan kartu terjadi di
 browser. Tes: `supabase/tests/topup.test.sql` (LULUS: grup game, editor
 mengatur grup game) dan `tests/topup-groups.test.ts`.
 

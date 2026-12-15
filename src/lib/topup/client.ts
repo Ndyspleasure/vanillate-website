@@ -80,6 +80,21 @@ export async function loadGame(slug: string): Promise<{ data?: GameDetail | null
   return error ? { error: 'Data game gagal dimuat.' } : { data: (data as GameDetail) ?? null };
 }
 
+/** Semua varian aktif satu grup dalam satu panggilan (topup_game_all). Bila
+ *  RPC belum terpasang atau gagal, jatuh ke topup_game (satu varian saja). */
+export async function loadGameAll(slug: string): Promise<{ data?: { slug: string; games: GameDetail[] } | null; error?: string }> {
+  const sb = topupClient();
+  if (!sb) return { error: 'Toko top up belum dikonfigurasi.' };
+  const { data, error } = await sb.rpc('topup_game_all', { p_slug: slug });
+  if (!error) {
+    const d = data as { slug: string; games: GameDetail[] } | null;
+    return { data: d && Array.isArray(d.games) && d.games.length ? d : null };
+  }
+  const one = await loadGame(slug);
+  if (one.error || !one.data) return { error: one.error, data: null };
+  return { data: { slug: one.data.slug, games: [one.data] } };
+}
+
 export const methods = (amount: number) => call<{ methods: PayMethod[] }>({ action: 'methods', amount });
 export const nickname = (game: string, target: string, zone: string) =>
   call<{ supported: boolean; found?: boolean; nickname?: string | null; message?: string | null }>({ action: 'nickname', game, target, zone });
