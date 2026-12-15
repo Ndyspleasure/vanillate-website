@@ -184,7 +184,10 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
           <span class="block">${esc(m.name)}</span>
           ${m.min ? `<span class="block text-xs ${kurang ? 'text-rose-600 dark:text-rose-400' : 'text-ink-500 dark:text-cream-300/60'}">Pembayaran ini minimal ${rupiah(m.min)}</span>` : ''}
         </span>
-        ${game?.fee_by_buyer ? `<span class="text-xs text-ink-500 dark:text-cream-300/60">+${rupiah(m.fee)}</span>` : ''}
+        <span class="text-right">
+          <span class="block font-semibold">${rupiah(total)}</span>
+          ${game?.fee_by_buyer ? `<span class="block text-xs text-ink-500 dark:text-cream-300/60">${m.fee > 0 ? `termasuk biaya ${rupiah(m.fee)}` : 'tanpa biaya'}</span>` : ''}
+        </span>
       </button>`;
     }).join('') || '<p class="text-sm">Tidak ada metode pembayaran untuk nominal ini.</p>';
     ringkas();

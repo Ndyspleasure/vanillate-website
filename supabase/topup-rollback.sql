@@ -24,6 +24,8 @@ drop function if exists public.topup_order_claim_dispatch(text);
 drop function if exists public.topup_order_reset_dispatch(text);
 drop function if exists public.topup_order_mark_paid(text, integer, text);
 drop function if exists public.topup_order_cancel(text, text, text, text);
+drop function if exists public.topup_order_set_gateway(text, text);
+drop table if exists public.topup_pay_methods;
 drop function if exists public.topup_order_set_payment(text, integer, integer, text, text, text, text, text);
 drop function if exists public.topup_release_voucher(public.topup_orders);
 drop function if exists public.topup_order_create(jsonb);

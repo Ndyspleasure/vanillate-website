@@ -1170,6 +1170,99 @@ begin
 end;
 $$;
 
+-- ─── Dua payment gateway: rute per metode (docs/TOPUP-PEMBAYARAN.md) ─────────
+--
+-- Setiap metode yang dilihat pembeli (QRIS, BCA VA, DANA, ...) tampil SATU kali.
+-- Kolom mode memilih gateway: 'auto' = yang biayanya paling murah untuk nominal
+-- pesanan itu, 'duitku' / 'midtrans' = dikunci, 'off' = disembunyikan.
+-- Biaya Duitku diambil langsung dari API getpaymentmethod (tidak disimpan).
+-- Midtrans tidak punya API biaya, jadi tarifnya diisi admin dari dashboard atau
+-- kontrak Midtrans; selama mt_fee_checked_at kosong, Midtrans tidak dipakai.
+
+create table if not exists public.topup_pay_methods (
+  code              text primary key check (code ~ '^[A-Z][A-Z0-9_]{1,23}$'),
+  name              text not null check (char_length(name) between 1 and 60),
+  kind              text not null default 'other' check (kind in ('qris', 'va', 'ewallet', 'retail', 'other')),
+  sort              integer not null default 100,
+  mode              text not null default 'auto' check (mode in ('auto', 'duitku', 'midtrans', 'off')),
+  duitku_codes      text[] not null default '{}'
+                      check (cardinality(duitku_codes) <= 8 and array_to_string(duitku_codes, ',') ~ '^([A-Z0-9]{2,4}(,[A-Z0-9]{2,4})*)?$'),
+  midtrans_code     text check (midtrans_code is null or midtrans_code ~ '^[a-z][a-z0-9_]{1,31}$'),
+  mt_fee_pct        numeric(5,2) not null default 0 check (mt_fee_pct between 0 and 20),
+  mt_fee_flat       integer not null default 0 check (mt_fee_flat between 0 and 100000),
+  mt_min            integer not null default 0 check (mt_min between 0 and 10000000),
+  mt_fee_checked_at timestamptz,
+  updated_at        timestamptz not null default now()
+);
+
+alter table public.topup_orders add column if not exists pay_gateway text not null default 'duitku';
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'topup_orders_pay_gateway_check') then
+    alter table public.topup_orders add constraint topup_orders_pay_gateway_check check (pay_gateway in ('duitku', 'midtrans'));
+  end if;
+end $$;
+
+-- Isi awal (hanya bila belum ada; pilihan admin tidak pernah ditimpa). Kode Duitku
+-- dari dokumentasi Duitku, kode Midtrans = nilai enabled_payments Snap. Periksa di
+-- sandbox dan ubah di CMS bila ada yang berbeda.
+insert into public.topup_pay_methods (code, name, kind, sort, duitku_codes, midtrans_code) values
+  ('QRIS',        'QRIS',               'qris',    10, '{SP,NQ,DQ,GQ,SQ}', 'other_qris'),
+  ('BCA_VA',      'BCA Virtual Account', 'va',     20, '{BC}', 'bca_va'),
+  ('BRI_VA',      'BRI Virtual Account', 'va',     21, '{BR}', 'bri_va'),
+  ('BNI_VA',      'BNI Virtual Account', 'va',     22, '{I1}', 'bni_va'),
+  ('MANDIRI_VA',  'Mandiri Virtual Account', 'va', 23, '{M2}', 'echannel'),
+  ('PERMATA_VA',  'Permata Virtual Account', 'va', 24, '{BT}', 'permata_va'),
+  ('CIMB_VA',     'CIMB Niaga Virtual Account', 'va', 25, '{B1}', 'cimb_va'),
+  ('BSI_VA',      'BSI Virtual Account', 'va',     26, '{BV}', null),
+  ('DANAMON_VA',  'Danamon Virtual Account', 'va', 27, '{DM}', null),
+  ('MAYBANK_VA',  'Maybank Virtual Account', 'va', 28, '{VA}', null),
+  ('ATM_BERSAMA', 'ATM Bersama',         'va',     29, '{A1}', null),
+  ('GOPAY',       'GoPay',               'ewallet', 40, '{}',   'gopay'),
+  ('SHOPEEPAY',   'ShopeePay',           'ewallet', 41, '{SA}', 'shopeepay'),
+  ('DANA',        'DANA',                'ewallet', 42, '{DA}', 'dana'),
+  ('OVO',         'OVO',                 'ewallet', 43, '{OV}', null),
+  ('LINKAJA',     'LinkAja',             'ewallet', 44, '{LA,LF}', null),
+  ('ALFAMART',    'Alfamart',            'retail',  60, '{FT}', 'alfamart'),
+  ('INDOMARET',   'Indomaret',           'retail',  61, '{IR}', 'indomaret')
+on conflict (code) do nothing;
+
+alter table public.topup_pay_methods enable row level security;
+revoke all on public.topup_pay_methods from anon, authenticated;
+grant select, insert, delete on public.topup_pay_methods to authenticated;
+grant update (name, kind, sort, mode, duitku_codes, midtrans_code, mt_fee_pct, mt_fee_flat, mt_min, mt_fee_checked_at, updated_at)
+  on public.topup_pay_methods to authenticated;
+grant all on public.topup_pay_methods to service_role;
+drop policy if exists "admin baca topup_pay_methods" on public.topup_pay_methods;
+create policy "admin baca topup_pay_methods" on public.topup_pay_methods
+  for select to authenticated using (public.is_admin());
+drop policy if exists "editor ubah topup_pay_methods" on public.topup_pay_methods;
+create policy "editor ubah topup_pay_methods" on public.topup_pay_methods
+  for update to authenticated using (public.is_admin_editor()) with check (public.is_admin_editor());
+drop policy if exists "editor tambah topup_pay_methods" on public.topup_pay_methods;
+create policy "editor tambah topup_pay_methods" on public.topup_pay_methods
+  for insert to authenticated with check (public.is_admin_editor());
+drop policy if exists "editor hapus topup_pay_methods" on public.topup_pay_methods;
+create policy "editor hapus topup_pay_methods" on public.topup_pay_methods
+  for delete to authenticated using (public.is_admin_editor());
+
+-- Catat gateway pesanan SEBELUM tagihan dibuat di gateway itu, supaya kabar lunas
+-- yang datang sangat cepat tetap dicocokkan ke gateway yang benar. Hanya untuk
+-- pesanan unpaid yang belum punya tagihan: satu pesanan = satu tagihan di satu gateway.
+create or replace function public.topup_order_set_gateway(p_invoice text, p_gateway text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if p_gateway not in ('duitku', 'midtrans') then raise exception 'gateway tidak valid'; end if;
+  update public.topup_orders set pay_gateway = p_gateway, updated_at = now()
+   where invoice = p_invoice and status = 'unpaid' and pay_ref is null;
+  return found;
+end;
+$$;
+
 -- ─── Hak eksekusi fungsi ────────────────────────────────────────────────────
 
 do $$
@@ -1182,6 +1275,7 @@ begin
     'public.topup_flash_pick(integer)',
     'public.topup_price_now(integer)',
     'public.topup_order_set_payment(text, integer, integer, text, text, text, text, text)',
+    'public.topup_order_set_gateway(text, text)',
     'public.topup_order_cancel(text, text, text, text)',
     'public.topup_order_mark_paid(text, integer, text)',
     'public.topup_order_claim_dispatch(text)',

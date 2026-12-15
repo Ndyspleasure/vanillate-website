@@ -22,7 +22,8 @@ export interface Product {
   normal_price?: number | null; flash?: { ends_at: string; left: number | null } | null;
 }
 export interface GameDetail { slug: string; name: string; category: string | null; publisher: string | null; image: string | null; fields: Field[]; nickname: boolean; note: string | null; notice: string | null; fee_by_buyer: boolean; products: Product[] }
-export interface PayMethod { code: string; name: string; image: string | null; fee: number; min?: number }
+/** Satu metode untuk pembeli (gateway sudah dipilih server: yang termurah). */
+export interface PayMethod { code: string; name: string; kind?: string; image: string | null; fee: number; min?: number }
 
 export function rupiah(n: number | null | undefined): string {
   return `Rp${Math.round(Number(n) || 0).toLocaleString('id-ID')}`;

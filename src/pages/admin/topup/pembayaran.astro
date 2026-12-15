@@ -1,0 +1,244 @@
+---
+// Top Up: Pembayaran. Rute per metode untuk dua gateway (Duitku dan Midtrans).
+// Pembeli melihat setiap metode SATU kali; gateway dipilih dari biaya termurah.
+// Biaya Duitku langsung dari API getpaymentmethod (aksi pay_preview, satu
+// panggilan per klik Bandingkan). Midtrans tidak punya API biaya, jadi tarifnya
+// diisi di sini dari dashboard atau kontrak Midtrans. Rute dibaca dan diubah
+// lewat RLS (viewer baca, editor ubah). Tanpa polling. docs/TOPUP-PEMBAYARAN.md.
+import AdminLayout from '@layouts/AdminLayout.astro';
+import AdminPageHeader from '@components/AdminPageHeader.astro';
+const INPUT = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500';
+const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
+---
+
+<AdminLayout title="Top Up: Pembayaran" active="topup-pembayaran">
+  <AdminPageHeader eyebrow="Top Up" title="Pembayaran" description="Duitku dan Midtrans. Setiap metode tampil satu kali ke pembeli, lewat gateway yang biayanya paling murah." />
+  <div class="px-6 lg:px-10 py-8 space-y-6">
+    <section class="rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 space-y-3">
+      <div class="flex flex-wrap items-end gap-3">
+        <div>
+          <label class="block text-sm mb-1" for="nominal">Bandingkan di nominal (Rp)</label>
+          <input id="nominal" type="number" min="1000" max="10000000" step="1000" value="50000" class={`${INPUT} w-40`} />
+        </div>
+        <button type="button" id="b-banding" class={BTN}>Bandingkan biaya</button>
+        <span id="status" class="text-sm" role="status"></span>
+      </div>
+      <p class="text-xs text-ink-500 dark:text-cream-300/60">
+        Biaya Duitku diambil langsung dari Duitku untuk nominal ini. Biaya Midtrans dihitung dari tarif di tabel, karena Midtrans tidak menyediakan API biaya.
+        Mode <b>Otomatis</b> memilih gateway termurah untuk setiap pesanan sesuai nominalnya, jadi metode berbiaya tetap (VA) dan berbiaya persen (QRIS, e-wallet) tetap adil di semua harga.
+      </p>
+      <div id="bulk" class="hidden flex flex-wrap gap-3">
+        <button type="button" id="b-auto" class={BTN}>Semua otomatis (termurah per pesanan)</button>
+        <button type="button" id="b-kunci" class={BTN} disabled>Kunci ke termurah di nominal ini</button>
+      </div>
+    </section>
+    <div id="peringatan" class="space-y-2"></div>
+    <div id="tabel" class="overflow-x-auto"></div>
+    <section id="tambah" class="hidden rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 space-y-3">
+      <h2 class="font-semibold">Tambah metode</h2>
+      <form id="f-tambah" class="grid gap-3 sm:grid-cols-5" novalidate>
+        <div><label class="block text-sm mb-1" for="t-code">Kode</label><input id="t-code" maxlength="24" class={`${INPUT} w-full uppercase`} placeholder="JENIUS" /></div>
+        <div><label class="block text-sm mb-1" for="t-name">Nama untuk pembeli</label><input id="t-name" maxlength="60" class={`${INPUT} w-full`} placeholder="Jenius Pay" /></div>
+        <div>
+          <label class="block text-sm mb-1" for="t-kind">Jenis</label>
+          <select id="t-kind" class={`${INPUT} w-full`}><option value="qris">QRIS</option><option value="va">Virtual Account</option><option value="ewallet">E-wallet</option><option value="retail">Gerai</option><option value="other">Lainnya</option></select>
+        </div>
+        <div><label class="block text-sm mb-1" for="t-dk">Kode Duitku</label><input id="t-dk" class={`${INPUT} w-full uppercase`} placeholder="JP atau SP,NQ" /></div>
+        <div><label class="block text-sm mb-1" for="t-mt">Kode Midtrans</label><input id="t-mt" class={`${INPUT} w-full`} placeholder="kosong bila tidak ada" /></div>
+        <div class="sm:col-span-5 flex items-center gap-3"><button class={BTN}>Tambah</button><span id="t-msg" class="text-sm" role="status"></span></div>
+      </form>
+    </section>
+  </div>
+</AdminLayout>
+
+<script>
+  import { getSupabase } from '@/lib/supabase';
+  import { esc, stateBlock, pesanError } from '@/lib/admin-ui';
+  import { adminAction, rp, tgl } from '@/lib/topup/admin';
+  import { GATEWAY_LABEL, MODE_LABEL, parseDuitkuCodes, tarifBasi, type PreviewRow } from '@/lib/topup/payment';
+
+  type Route = {
+    code: string; name: string; kind: string; sort: number; mode: string; duitku_codes: string[]; midtrans_code: string | null;
+    mt_fee_pct: number; mt_fee_flat: number; mt_min: number; mt_fee_checked_at: string | null;
+  };
+
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const SMALL = 'rounded-lg border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-2 py-1 text-sm outline-none focus:border-amber-500';
+  const BTN = 'rounded-lg border border-ink-900/15 dark:border-cream-100/15 px-3 py-1.5 text-xs hover:bg-ink-900/5 dark:hover:bg-cream-100/5';
+  const MUTED = 'text-xs text-ink-500 dark:text-cream-300/60';
+  const sb = () => getSupabase()!;
+  let edit = false;
+  let routes: Route[] = [];
+  let preview: { amount: number; rows: PreviewRow[] } | null = null;
+
+  document.addEventListener('admin:ready', (e) => {
+    const r = (e as CustomEvent).detail?.role;
+    edit = r === 'owner' || r === 'admin';
+    if (edit) { el('bulk').classList.remove('hidden'); el('tambah').classList.remove('hidden'); }
+    el('b-banding').addEventListener('click', () => void banding());
+    el('b-auto').addEventListener('click', () => void semuaOtomatis());
+    el('b-kunci').addEventListener('click', () => void kunciTermurah());
+    el('tabel').addEventListener('click', (ev) => void aksi(ev));
+    el('peringatan').addEventListener('click', isiDariDuitku);
+    el('f-tambah').addEventListener('submit', (ev) => void tambah(ev));
+    void muat();
+  });
+
+  async function muat() {
+    el('tabel').innerHTML = stateBlock('loading', 'Memuat metode pembayaran…');
+    const { data, error } = await sb().from('topup_pay_methods').select('*').order('sort').order('code');
+    if (error) { el('tabel').innerHTML = stateBlock('error', pesanError(error)); return; }
+    routes = (data ?? []) as Route[];
+    render();
+  }
+
+  async function banding() {
+    const amount = Math.round(Number(el<HTMLInputElement>('nominal').value));
+    el('status').textContent = 'Menghitung biaya…';
+    const { data, error } = await adminAction<any>('pay_preview', { amount });
+    if (error || !data) { el('status').textContent = error ?? 'Gagal.'; return; }
+    preview = { amount: data.amount, rows: data.rows };
+    el('status').textContent = `Biaya untuk ${rp(data.amount)}${data.fee_by_buyer ? ', ditanggung pembeli' : ', ditanggung toko'}.`;
+    el<HTMLButtonElement>('b-kunci').disabled = false;
+    const warn: string[] = [];
+    if (!data.enabled.duitku) warn.push('Duitku belum dikonfigurasi (secret DUITKU_MERCHANT_CODE dan DUITKU_API_KEY).');
+    if (!data.enabled.midtrans) warn.push('Midtrans belum dikonfigurasi (secret MIDTRANS_SERVER_KEY). Metode hanya lewat Duitku.');
+    if (data.duitku_error) warn.push(`Duitku tidak menjawab: ${esc(data.duitku_error)}. Pembeli tetap bisa membayar lewat Midtrans untuk metode yang tarifnya sudah diisi.`);
+    const box = warn.map((w) => `<p class="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm">${w}</p>`);
+    if (data.unmapped?.length) {
+      box.push(`<div class="rounded-xl border border-ink-900/10 dark:border-cream-100/10 px-4 py-3 text-sm space-y-2">
+        <p>Metode aktif di Duitku yang belum dipetakan (tidak tampil ke pembeli):</p>
+        <div class="flex flex-wrap gap-2">${data.unmapped.map((u: any) => `<button type="button" class="${BTN}" data-isi="${esc(u.code)}" data-nama="${esc(u.name)}" ${edit ? '' : 'disabled'}>${esc(u.name)} (${esc(u.code)}), ${rp(u.fee)}</button>`).join('')}</div>
+        <p class="${MUTED}">Klik untuk mengisi formulir Tambah metode, atau tambahkan kodenya ke metode yang sudah ada (misalnya QRIS lain ke baris QRIS).</p></div>`);
+    }
+    el('peringatan').innerHTML = box.join('');
+    render();
+  }
+
+  function isiDariDuitku(ev: Event) {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-isi]');
+    if (!b) return;
+    el<HTMLInputElement>('t-dk').value = b.dataset.isi ?? '';
+    el<HTMLInputElement>('t-name').value = b.dataset.nama ?? '';
+    el<HTMLInputElement>('t-code').value = (b.dataset.nama ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24);
+    el('t-code').focus();
+  }
+
+  function biaya(c: { fee: number; min: number; code: string } | null, on: boolean) {
+    if (!preview) return '';
+    if (!c) return `<span class="${MUTED}">tidak tersedia</span>`;
+    return `<span class="${on ? 'font-semibold text-emerald-700 dark:text-emerald-400' : ''}">${rp(c.fee)}</span>${c.min ? `<span class="block ${MUTED}">min. ${rp(c.min)}</span>` : ''}`;
+  }
+
+  function render() {
+    if (!routes.length) { el('tabel').innerHTML = stateBlock('empty', 'Belum ada metode. Terapkan supabase/topup.sql.'); return; }
+    const pv = new Map((preview?.rows ?? []).map((r) => [r.code, r]));
+    const dis = edit ? '' : 'disabled';
+    el('tabel').innerHTML = `<table class="w-full text-sm">
+      <thead><tr class="text-left ${MUTED}">
+        <th class="py-2 pr-3">Metode</th><th class="pr-3">Duitku</th><th class="pr-3">Midtrans (tarif dari dashboard Midtrans)</th>
+        <th class="pr-3">Gateway</th>${preview ? `<th class="pr-3">Biaya di ${rp(preview.amount)}</th>` : ''}<th></th>
+      </tr></thead>
+      <tbody>${routes.map((r) => {
+        const p = pv.get(r.code);
+        const basi = tarifBasi(r.mt_fee_checked_at);
+        return `<tr class="border-t border-ink-900/10 dark:border-cream-100/10 align-top" data-code="${esc(r.code)}">
+          <td class="py-2 pr-3"><b>${esc(r.name)}</b><span class="block ${MUTED}">${esc(r.code)}</span></td>
+          <td class="py-2 pr-3"><input data-f="duitku_codes" value="${esc((r.duitku_codes ?? []).join(','))}" class="${SMALL} w-28 uppercase" ${dis} placeholder="tidak ada" /></td>
+          <td class="py-2 pr-3">
+            <div class="flex flex-wrap items-center gap-1">
+              <input data-f="midtrans_code" value="${esc(r.midtrans_code ?? '')}" class="${SMALL} w-28" ${dis} placeholder="tidak ada" />
+              <input data-f="mt_fee_pct" type="number" step="0.01" min="0" max="20" value="${Number(r.mt_fee_pct)}" class="${SMALL} w-20" ${dis} title="Persen" /><span class="${MUTED}">%</span>
+              <span class="${MUTED}">+ Rp</span><input data-f="mt_fee_flat" type="number" min="0" value="${Number(r.mt_fee_flat)}" class="${SMALL} w-24" ${dis} title="Biaya tetap" />
+              <span class="${MUTED}">min. Rp</span><input data-f="mt_min" type="number" min="0" value="${Number(r.mt_min)}" class="${SMALL} w-24" ${dis} title="Minimal pembayaran" />
+            </div>
+            <span class="block text-xs ${basi ? 'text-amber-700 dark:text-amber-400' : 'text-ink-500 dark:text-cream-300/60'}">${r.mt_fee_checked_at
+              ? `Tarif dicek ${esc(tgl(r.mt_fee_checked_at))}${basi ? '. Sudah lebih dari 90 hari, cek ulang di dashboard Midtrans.' : ''}`
+              : 'Tarif belum diisi. Midtrans tidak dipakai untuk metode ini sampai tarifnya disimpan.'}</span>
+          </td>
+          <td class="py-2 pr-3"><select data-f="mode" class="${SMALL}" ${dis}>${Object.entries(MODE_LABEL).map(([v, l]) => `<option value="${v}" ${r.mode === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+            ${p ? `<span class="block ${MUTED}">${p.chosen ? `Dipakai: ${GATEWAY_LABEL[p.chosen]}` : 'Tidak tampil'}${p.cheapest && p.chosen && p.cheapest !== p.chosen ? `. Termurah: ${GATEWAY_LABEL[p.cheapest]}` : ''}</span>` : ''}</td>
+          ${preview ? `<td class="py-2 pr-3"><div class="grid grid-cols-[auto_auto] gap-x-2"><span class="${MUTED}">Duitku</span><span>${biaya(p?.duitku ?? null, p?.chosen === 'duitku')}</span><span class="${MUTED}">Midtrans</span><span>${biaya(p?.midtrans ?? null, p?.chosen === 'midtrans')}</span></div></td>` : ''}
+          <td class="py-2">${edit ? `<div class="flex gap-1"><button type="button" class="${BTN}" data-a="simpan">Simpan</button><button type="button" class="${BTN}" data-a="hapus">Hapus</button></div>` : ''}</td>
+        </tr>`;
+      }).join('')}</tbody></table>`;
+  }
+
+  async function aksi(ev: Event) {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-a]');
+    if (!b || !edit) return;
+    const tr = b.closest<HTMLTableRowElement>('tr')!;
+    const code = tr.dataset.code!;
+    const r = routes.find((x) => x.code === code)!;
+    if (b.dataset.a === 'hapus') {
+      if (!confirm(`Hapus metode ${r.name}? Metode ini tidak akan tampil lagi ke pembeli.`)) return;
+      const { error } = await sb().from('topup_pay_methods').delete().eq('code', code);
+      if (error) { alert(pesanError(error)); return; }
+      await muat();
+      return;
+    }
+    const v = (f: string) => tr.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-f="${f}"]`)!.value.trim();
+    const dk = parseDuitkuCodes(v('duitku_codes'));
+    if (!dk.ok) { alert(dk.error); return; }
+    const mt = v('midtrans_code');
+    if (mt && !/^[a-z][a-z0-9_]{1,31}$/.test(mt)) { alert('Kode Midtrans huruf kecil, angka, dan garis bawah (contoh: other_qris, bca_va).'); return; }
+    const pct = Number(v('mt_fee_pct')), flat = Math.round(Number(v('mt_fee_flat'))), min = Math.round(Number(v('mt_min')));
+    if (!(pct >= 0 && pct <= 20) || !(flat >= 0) || !(min >= 0)) { alert('Tarif Midtrans tidak valid.'); return; }
+    const tarifBerubah = mt !== (r.midtrans_code ?? '') || pct !== Number(r.mt_fee_pct) || flat !== Number(r.mt_fee_flat) || min !== Number(r.mt_min);
+    // Menyimpan tarif = admin sudah memeriksanya di dashboard Midtrans hari ini.
+    const tarifDicek = tarifBerubah || (mt && !r.mt_fee_checked_at) || (mt && tarifBasi(r.mt_fee_checked_at) && confirm('Tarif Midtrans sudah dicek ulang di dashboard Midtrans hari ini?'));
+    const patch: Record<string, unknown> = {
+      duitku_codes: dk.codes, midtrans_code: mt || null, mt_fee_pct: pct, mt_fee_flat: flat, mt_min: min,
+      mode: v('mode'), updated_at: new Date().toISOString(),
+      ...(mt ? (tarifDicek ? { mt_fee_checked_at: new Date().toISOString() } : {}) : { mt_fee_checked_at: null }),
+    };
+    b.disabled = true;
+    const { error } = await sb().from('topup_pay_methods').update(patch).eq('code', code);
+    b.disabled = false;
+    if (error) { alert(pesanError(error)); return; }
+    await muat();
+  }
+
+  async function semuaOtomatis() {
+    if (!confirm('Atur semua metode yang aktif ke Otomatis? Metode yang dimatikan tetap mati.')) return;
+    const { error } = await sb().from('topup_pay_methods').update({ mode: 'auto', updated_at: new Date().toISOString() }).neq('mode', 'off');
+    if (error) { alert(pesanError(error)); return; }
+    await muat();
+  }
+
+  async function kunciTermurah() {
+    if (!preview) return;
+    const grup: Record<string, string[]> = { duitku: [], midtrans: [] };
+    for (const p of preview.rows) {
+      const r = routes.find((x) => x.code === p.code);
+      if (r && r.mode !== 'off' && p.cheapest) grup[p.cheapest].push(p.code);
+    }
+    if (!confirm(`Kunci ${grup.duitku.length} metode ke Duitku dan ${grup.midtrans.length} metode ke Midtrans sesuai biaya di ${rp(preview.amount)}? Untuk nominal lain biayanya bisa berbalik. Mode Otomatis biasanya lebih hemat.`)) return;
+    for (const [gw, codes] of Object.entries(grup)) {
+      if (!codes.length) continue;
+      const { error } = await sb().from('topup_pay_methods').update({ mode: gw, updated_at: new Date().toISOString() }).in('code', codes);
+      if (error) { alert(pesanError(error)); return; }
+    }
+    await muat();
+  }
+
+  async function tambah(ev: Event) {
+    ev.preventDefault();
+    const code = el<HTMLInputElement>('t-code').value.trim().toUpperCase();
+    const name = el<HTMLInputElement>('t-name').value.trim();
+    const dk = parseDuitkuCodes(el<HTMLInputElement>('t-dk').value);
+    const mt = el<HTMLInputElement>('t-mt').value.trim();
+    const msg = el('t-msg');
+    if (!/^[A-Z][A-Z0-9_]{1,23}$/.test(code)) { msg.textContent = 'Kode 2 sampai 24 huruf besar, angka, atau garis bawah, diawali huruf.'; return; }
+    if (!name) { msg.textContent = 'Isi nama untuk pembeli.'; return; }
+    if (!dk.ok) { msg.textContent = dk.error; return; }
+    if (mt && !/^[a-z][a-z0-9_]{1,31}$/.test(mt)) { msg.textContent = 'Kode Midtrans tidak valid.'; return; }
+    if (!dk.codes.length && !mt) { msg.textContent = 'Isi kode Duitku atau kode Midtrans.'; return; }
+    const sort = Math.max(0, ...routes.map((r) => r.sort)) + 1;
+    const { error } = await sb().from('topup_pay_methods').insert({ code, name, kind: el<HTMLSelectElement>('t-kind').value, sort, duitku_codes: dk.codes, midtrans_code: mt || null });
+    if (error) { msg.textContent = pesanError(error); return; }
+    msg.textContent = 'Ditambahkan.';
+    (ev.target as HTMLFormElement).reset();
+    await muat();
+  }
+</script>
