@@ -217,9 +217,10 @@ Biaya: dua kolom teks. `topup_catalog()` ikut mengirim `group` dan `variant`
 per game (tanpa query tambahan), `topup_game()` menambah satu subquery kecil
 atas `topup_games` hanya bila game itu masuk grup. Halaman beli grup memanggil
 `topup_game_all()` satu kali (satu permintaan HTTP, bukan satu per region):
-kerja database setara `topup_game()` dikali jumlah varian aktif, egress
-bertambah sebesar daftar nominal region lain (biasanya puluhan KB untuk 9
-region), tanpa polling. Penggabungan kartu terjadi di
+kerja database setara `topup_game()` dikali jumlah varian aktif, tanpa
+polling. Diukur 2026-12-16 untuk Mobile Legends (9 region): 1.229 nominal,
+respons 252 kB sebelum kompresi, sekitar 0,5 detik waktu database per buka
+halaman. Penggabungan kartu terjadi di
 browser. Tes: `supabase/tests/topup.test.sql` (LULUS: grup game, editor
 mengatur grup game) dan `tests/topup-groups.test.ts`.
 
