@@ -3,7 +3,7 @@
 // berantai, dan Gabung Pack otomatis.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EXCLUDED_PACKS, LIMITS, SCAN_PACKS, busyWait, runJob, scanRow, timing, type Job } from '../supabase/functions/_shared/topup/jobs.ts';
+import { EXCLUDED_PACKS, LIMITS, MAX_STALLS, SCAN_PACKS, busyWait, runJob, scanRow, timing, type Job } from '../supabase/functions/_shared/topup/jobs.ts';
 import type { IO } from '../supabase/functions/_shared/topup/service.ts';
 
 type Call = { kind: string; name: string; args?: any };
@@ -84,10 +84,32 @@ test('catalog_scan: tanpa last_page berhenti di halaman kosong', async () => {
 });
 
 test('catalog_scan: kegagalan relay dilaporkan, tidak dianggap katalog habis', async () => {
-  const { io } = fakeIO({ relay: () => ({ status: 502, data: { error: 'upstream' } }) });
-  const r = await runJob(io, job('catalog_scan'));
+  const { io } = fakeIO({ relay: () => ({ status: 404, data: { message: 'Pack not found' } }) });
+  const r = await runJob(io, job('catalog_scan', { pack: '1' }));
   assert.equal(r.ok, false);
   assert.match(r.error!, /Halaman 1/);
+});
+
+test('catalog_scan: relay kehabisan waktu dicoba lagi, menyerah setelah MAX_STALLS langkah', async () => {
+  const { io } = fakeIO({ relay: () => ({ status: 504, data: { error: 'upstream_unreachable' } }) });
+  let params: Record<string, unknown> = { pack: '1' };
+  for (let n = 1; n <= MAX_STALLS; n++) {
+    const r = await runJob(io, job('catalog_scan', params));
+    assert.equal(r.ok, true);
+    assert.equal((r.next!.params as any).stall, n);
+    assert.equal((r.next!.params as any).page, 1);
+    params = r.next!.params;
+  }
+  const end = await runJob(io, job('catalog_scan', params));
+  assert.equal(end.ok, false);
+  assert.match(end.error!, /tidak menjawab/);
+  // Halaman berhasil menghapus hitungan macet.
+  const ok = fakeIO({ relay: (_m, path) => {
+    const page = Number(new URLSearchParams(path.split('?')[1]).get('page'));
+    return { status: 200, data: { games: gamePage(page), page, last_page: 9 } };
+  } });
+  const r2 = await runJob(ok.io, job('catalog_scan', { pack: '1', page: 1, stall: 5 }));
+  assert.equal((r2.next!.params as any).stall, undefined);
 });
 
 test('import: potongan kecil, kunci nominal ikut tersimpan, gagal dicatat, lalu berantai', async () => {
@@ -189,7 +211,11 @@ test('busyWait: pesan sibuk Sancay dikenali, galat biasa tidak', () => {
   assert.equal(busyWait(503, 'Catalogue processing is temporarily busy. Retry after 90 seconds.'), 20);
   assert.equal(busyWait(null, 'Too Many Requests'), 10);
   assert.equal(busyWait(404, 'Game not found'), null);
-  assert.equal(busyWait(null, 'HTTP 500'), null);
+  assert.equal(busyWait(null, 'HTTP 504'), 10);
+  assert.equal(busyWait(500, 'internal'), 10);
+  assert.equal(busyWait(null, 'internal'), 10);
+  assert.equal(busyWait(null, 'Game not found'), null);
+  assert.equal(busyWait(400, 'bad_path'), null);
 });
 
 test('catalog_scan: Sancay sibuk ditunggu lalu dicoba lagi, bukan gagal', async () => {
@@ -215,7 +241,7 @@ test('catalog_scan: tetap sibuk = lanjut di langkah berikut dari halaman yang sa
   const r = await runJob(io, job('catalog_scan', { pack: '1' }));
   assert.equal(r.ok, true);
   assert.equal((r.result as any).busy, true);
-  assert.deepEqual(r.next, { type: 'catalog_scan', params: { pack: '1', page: 2, seen: 2, step: 1 } });
+  assert.deepEqual(r.next, { type: 'catalog_scan', params: { pack: '1', page: 2, seen: 2, stall: 1, step: 1 } });
 });
 
 test('import: game yang terkena batas laju tidak ditandai gagal dan diambil lagi', async () => {
@@ -286,4 +312,43 @@ test('catalog_scan: anggaran waktu langkah berlaku juga di dalam penantian sibuk
     Date.now = realNow;
     timing.pause = realPause;
   }
+});
+
+test('import: game yang terus lambat dicatat gagal setelah MAX_STALLS langkah, impor lanjut', async () => {
+  const marks: any[] = [];
+  const { io } = fakeIO({
+    rpc: {
+      topup_import_next: () => ({ items: [{ slug: 'macet', pack: '1' }, { slug: 'bbb', pack: '1' }], left: 2 }),
+      topup_import_mark: (a: any) => { marks.push(a); return null; },
+    },
+    relay: () => ({ status: 504, data: { error: 'relay_unreachable' } }),
+  });
+  let params: Record<string, unknown> = {};
+  for (let n = 1; n < MAX_STALLS; n++) {
+    const r = await runJob(io, job('import', params));
+    assert.equal((r.next!.params as any).stall, n);
+    assert.equal(marks.length, 0);
+    params = r.next!.params;
+  }
+  const r = await runJob(io, job('import', params));
+  assert.deepEqual(marks.map((m) => m.p_slug), ['macet']);
+  assert.equal(r.next?.type, 'import');
+  assert.equal((r.next!.params as any).stall, undefined);
+});
+
+test('catalog_scan: pack yang tidak ada (Sancay mengabaikan filter) dilewati, tidak dibaca 1.308 halaman', async () => {
+  const { io, calls } = fakeIO({ relay: (_m, path) => {
+    const page = Number(new URLSearchParams(path.split('?')[1]).get('page'));
+    // Isi campuran pack lain, seperti seluruh katalog.
+    const games = [
+      { slug: `lain-${page}-a`, name: 'A', category: 'Game', pack: '1' },
+      { slug: `lain-${page}-b`, name: 'B', category: 'Game Keys', pack: '10' },
+    ];
+    return { status: 200, data: { games, page, last_page: 1308 } };
+  } });
+  const r = await runJob(io, job('catalog_scan', { pack: 'all', packs: ['3', '4'], page: 1 }));
+  assert.equal(calls.filter((c) => c.kind === 'relay').length, 1);
+  assert.equal(calls.filter((c) => c.name === 'topup_sancay_catalog_upsert').length, 0);
+  assert.equal((r.result as any).pack_done, true);
+  assert.equal((r.next!.params as any).pack, '4');
 });

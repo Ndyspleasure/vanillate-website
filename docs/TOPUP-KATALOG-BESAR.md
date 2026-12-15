@@ -143,6 +143,17 @@ berikut dari halaman atau game yang sama, bukan gagal. Satu langkah berhenti
 menunggu setelah sekitar 60 detik supaya jauh di bawah batas waktu Edge
 Function. Game yang tertunda karena sibuk tidak ditandai gagal.
 
+Sancay yang **lambat** diperlakukan sama (2026-12-15, pemindaian pertama gagal
+dengan `Relay 504` dan `internal`): relay memutus permintaan katalog setelah 12
+detik, Edge Function setelah 15 detik, dan tunnel bisa membalas 504. Status
+500, 502, 503, 504 dan galat `internal`, `upstream_unreachable`,
+`relay_unreachable` ditunggu 10 detik lalu dicoba lagi. Supaya Sancay yang mati
+total tidak membuat antrean berputar terus, ada batas `MAX_STALLS` (8 langkah
+berturut-turut tanpa kemajuan, `params.stall`): pemindaian lalu berhenti
+dengan galat yang jelas, dan importer mencatat game yang macet itu gagal lalu
+lanjut ke game berikutnya. Satu halaman atau game yang berhasil mengembalikan
+hitungan ke nol.
+
 **Pack 10 tidak dipindai (keputusan pemilik 2026-12-15).** Pemindaian pertama
 `pack=all` ternyata berisi sekitar 1.308 halaman (±78 ribu judul), hampir
 semuanya pack 10: kode game PC (Steam), DLC, software, dan akses gift card.
@@ -152,6 +163,12 @@ berarti pack 1 sampai 20 kecuali pack 10 (`SCAN_PACKS` dan `EXCLUDED_PACKS` di
 masih menunggu). Pack kosong selesai di halaman 1. Baris pack 10 yang terselip
 tidak disimpan, dan permintaan `pack: "10"` ditolak tanpa memanggil Sancay.
 Semua hasil impor tetap tersembunyi sampai pemilik memilih yang dijual.
+
+Nomor pack yang tidak ada (mis. pack 3) tidak ditolak Sancay: filternya
+diabaikan dan yang kembali seluruh katalog (1.308 halaman). Pemindai hanya
+menyimpan baris yang pack-nya sama dengan yang diminta; halaman pertama yang
+berisi tetapi tanpa satu pun baris pack itu berarti pack tidak ada, dan
+pemindai langsung pindah ke pack berikutnya.
 
 ## 7. Kode dan tes
 
