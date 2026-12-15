@@ -211,6 +211,34 @@ atas `topup_games` hanya bila game itu masuk grup. Penggabungan kartu terjadi di
 browser. Tes: `supabase/tests/topup.test.sql` (LULUS: grup game, editor
 mengatur grup game) dan `tests/topup-groups.test.ts`.
 
+### 3c. Nominal kembar disembunyikan otomatis
+
+Katalog Sancay kadang punya dua kode untuk nominal yang sama persis dengan
+modal berbeda (ditemukan 2026-12-15: 15 pasang di Mobile Legends Pack 16,
+contoh "MOBILE LEGENDS 12 Diamond" modal 3.859 dan 3.910). Sejak itu sistem
+memilih sendiri (keputusan pemilik 2026-12-15):
+
+- **Kunci kembar** = nama nominal (`denom_label`, atau `name`) tanpa beda huruf
+  besar kecil dan spasi berlebih, di dalam satu game. Nama yang hanya mirip
+  (4776 dan 4784 Diamond) bukan kembar.
+- **Yang dijual**: di antara nominal yang Dijual admin dan masih ada di Sancay,
+  yang ada stoknya dulu, lalu modal termurah, lalu id terkecil. Sisanya diberi
+  `topup_products.dup_of` (id kembaran yang dijual) dan tidak tampil, tidak
+  bisa dipesan, dan tidak ikut harga "Mulai", flash sale, atau Beli lagi.
+- **Pilihan admin tidak disentuh.** `dup_of` terpisah dari `active`. Nominal
+  yang dimatikan admin tidak ikut bersaing, jadi mematikan yang termurah
+  membuat kembaran berikutnya tampil. Untuk sengaja menjual yang lebih mahal,
+  matikan yang lebih murah.
+- **Dihitung ulang** oleh `topup_dedupe(slug)` di akhir `topup_sync_apply`,
+  setelah `topup_price_apply` (webhook harga), dan lewat trigger saat admin
+  mengubah Dijual. Satu UPDATE per game yang hanya menulis baris yang berubah.
+- CMS Katalog menandai baris "Kembar, disembunyikan otomatis" dan jumlahnya di
+  ringkasan game.
+
+Biaya: satu kolom, nol query tambahan di halaman publik (hanya syarat
+`dup_of is null` pada query yang sudah ada). Tes: `supabase/tests/topup.test.sql`
+(LULUS: nominal kembar).
+
 ## 4. Biaya sumber daya
 
 - **Tanpa polling latar.** Tidak ada cron yang memanggil Sancay atau Duitku.

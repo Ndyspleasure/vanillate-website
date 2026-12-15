@@ -121,6 +121,54 @@ begin
   raise notice 'LULUS: grup game';
 end $$;
 
+-- Nominal kembar (docs/TOPUP.md §3c): yang termurah dijual, sisanya dup_of.
+do $$
+declare r jsonb; ok boolean;
+begin
+  perform public.topup_sync_apply('{"slug":"kembar","name":"Game Kembar","fields":[]}',
+    '[{"id":9101,"name":"MOBILE LEGENDS 12 Diamond","cost":3910,"price":4200},
+      {"id":9102,"name":"mobile legends  12 diamond ","cost":3859,"price":4100},
+      {"id":9103,"name":"MOBILE LEGENDS 19 Diamond","cost":5959,"price":6300}]');
+  update public.topup_games set active = true where slug = 'kembar';
+  select dup_of = 9102 into ok from public.topup_products where id = 9101;
+  if not coalesce(ok, false) then raise exception 'GAGAL: kembar yang lebih mahal tidak disembunyikan'; end if;
+  select bool_and(dup_of is null) into ok from public.topup_products where id in (9102, 9103);
+  if not ok then raise exception 'GAGAL: nominal termurah atau tunggal ikut disembunyikan'; end if;
+  r := public.topup_game('kembar');
+  if jsonb_array_length(r->'products') <> 2 or exists (select 1 from jsonb_array_elements(r->'products') x where (x->>'id')::integer = 9101) then
+    raise exception 'GAGAL: kembar masih tampil di halaman beli: %', r->'products'; end if;
+  r := public.topup_order_create('{"invoice":"VT261215KEMBAR01","lookup_key":"k","product_id":9101,"target":"1","method":"SP"}');
+  if (r->>'ok')::boolean then raise exception 'GAGAL: kembar yang disembunyikan bisa dipesan'; end if;
+  -- Stok termurah habis: yang ada stoknya dijual.
+  perform public.topup_sync_apply('{"slug":"kembar","name":"Game Kembar","fields":[]}',
+    '[{"id":9101,"name":"MOBILE LEGENDS 12 Diamond","cost":3910,"price":4200},
+      {"id":9102,"name":"MOBILE LEGENDS 12 Diamond","cost":3859,"price":4100,"in_stock":false},
+      {"id":9103,"name":"MOBILE LEGENDS 19 Diamond","cost":5959,"price":6300}]');
+  select (select dup_of is null from public.topup_products where id = 9101) and (select dup_of = 9101 from public.topup_products where id = 9102) into ok;
+  if not ok then raise exception 'GAGAL: kembar yang ada stoknya tidak menggantikan yang habis'; end if;
+  -- Modal berubah lewat webhook harga: termurah baru dijual.
+  perform public.topup_sync_apply('{"slug":"kembar","name":"Game Kembar","fields":[]}',
+    '[{"id":9101,"name":"MOBILE LEGENDS 12 Diamond","cost":3910,"price":4200},
+      {"id":9102,"name":"MOBILE LEGENDS 12 Diamond","cost":3859,"price":4100},
+      {"id":9103,"name":"MOBILE LEGENDS 19 Diamond","cost":5959,"price":6300}]');
+  perform public.topup_price_apply('[{"id":9101,"cost":3000,"price":3200}]');
+  select dup_of = 9101 into ok from public.topup_products where id = 9102;
+  if not coalesce(ok, false) then raise exception 'GAGAL: perubahan modal tidak menghitung ulang kembar'; end if;
+  -- Admin mematikan yang termurah: kembaran berikutnya tampil, pilihan admin tetap.
+  update public.topup_products set active = false where id = 9101;
+  select (select dup_of is null from public.topup_products where id = 9102)
+     and (select not active and dup_of is null from public.topup_products where id = 9101) into ok;
+  if not ok then raise exception 'GAGAL: mematikan nominal tidak memunculkan kembarannya'; end if;
+  -- Sinkron tidak menyalakan lagi yang dimatikan admin.
+  perform public.topup_sync_apply('{"slug":"kembar","name":"Game Kembar","fields":[]}',
+    '[{"id":9101,"name":"MOBILE LEGENDS 12 Diamond","cost":3000,"price":3200},
+      {"id":9102,"name":"MOBILE LEGENDS 12 Diamond","cost":3859,"price":4100}]');
+  select not active into ok from public.topup_products where id = 9101;
+  if not ok then raise exception 'GAGAL: sinkron menimpa pilihan admin pada nominal kembar'; end if;
+  delete from public.topup_games where slug = 'kembar';
+  raise notice 'LULUS: nominal kembar';
+end $$;
+
 -- Pesanan + voucher + alur status.
 do $$
 declare r jsonb; ok boolean; o public.topup_orders;
