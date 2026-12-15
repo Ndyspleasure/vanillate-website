@@ -98,9 +98,9 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
         ${kotak('Omzet pesanan bervoucher', rp(sum(all, 'revenue')), 'dari pesanan berhasil')}
       </div>
       <section><h2 class="font-semibold mb-2">Per jenis voucher</h2>
-        <div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left ${MUTED}"><th class="py-2">Jenis</th><th>Voucher</th><th>Berhasil</th><th>Menunggu</th><th>Pembeli</th><th>Potongan</th><th>Omzet</th></tr></thead>
+        <div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left ${MUTED}"><th class="py-2">Jenis</th><th>Voucher</th><th>Berhasil</th><th>Menunggu</th><th>Perkiraan pembeli</th><th>Potongan</th><th>Omzet</th></tr></thead>
         <tbody>${jenis}</tbody></table></div>
-        <p class="mt-2 ${MUTED}">Pembeli dihitung per kode, jadi satu orang yang memakai dua kode terhitung dua kali di baris jenis.</p>
+        <p class="mt-2 ${MUTED}">Perkiraan pembeli bisa lebih tinggi dari jumlah sebenarnya. Satu orang yang memakai dua kode, atau memakai kode yang sama sebagai tamu lalu sesudah login, bisa terhitung dua kali. Batas per pembeli saat checkout tetap mencocokkan akun, email, dan ID game sekaligus.</p>
       </section>`;
   }
 
@@ -110,7 +110,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     if (s.pending) bagian.push(`${s.pending} menunggu`);
     if (s.failed) bagian.push(`${s.failed} gagal`);
     return `<div>${bagian.join(', ')}</div>
-      <div class="${MUTED}">${s.buyers} pembeli, potongan ${rp(s.discount)}</div>
+      <div class="${MUTED}">perkiraan ${s.buyers} pembeli, potongan ${rp(s.discount)}</div>
       ${s.cancelled ? `<div class="${MUTED}">${s.cancelled} batal sebelum bayar (tidak dihitung)</div>` : ''}
       ${s.last_at ? `<div class="${MUTED}">terakhir ${esc(tgl(s.last_at))}</div>` : ''}`;
   }

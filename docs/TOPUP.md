@@ -109,8 +109,13 @@ bawah modal.
   pembelinya, jadi penolakan batas per pembeli baru muncul saat checkout.
 - **Statistik** (`topup_voucher_stats()`, admin CMS termasuk viewer): agregat
   per kode, yaitu berhasil, menunggu, gagal setelah bayar, batal sebelum bayar,
-  jumlah pembeli unik, total potongan, dan omzet pesanan berhasil. Tanpa email,
+  perkiraan jumlah pembeli, total potongan, dan omzet pesanan berhasil. Tanpa email,
   ID game, atau invoice. Halaman menjumlahkannya per jenis (persen, nominal).
+  Perkiraan pembeli memakai satu kunci per pesanan (akun, lalu email, lalu ID
+  game), jadi pembeli yang memakai kunci berbeda (tamu lalu login, atau email
+  berbeda dengan ID game yang sama) terhitung lebih dari sekali: angkanya batas
+  atas. Hitungan pasti butuh pencocokan transitif yang mahal untuk query
+  agregat; batas per pembeli saat checkout tidak terpengaruh.
   Biaya: satu query agregat saat halaman dibuka (indeks parsial
   `topup_orders_voucher_idx`), tanpa polling. Hitungan per pembeli saat
   checkout juga memakai indeks itu dan hanya berjalan untuk voucher yang
