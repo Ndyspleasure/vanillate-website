@@ -74,7 +74,19 @@ admin diberi tahu di Discord. Admin bisa menekan **Coba kirim lagi** atau
 | `/topup/riwayat` | Cari pesanan (invoice + email/WA) atau riwayat akun Google (`topup_my_orders`). Tombol **Beli lagi** muncul bila toko buka, game aktif, dan nominal yang sama masih dijual (`buy_again`); game, nominal, dan ID akun dibawa ke `/topup/beli` lewat `sessionStorage` (bukan URL). Bila tidak, tombol **Cari produk serupa**: game masih aktif ke `/topup/beli/?g=` (nominal lain), game tutup ke katalog kategori yang sama (`/?kat=`). Tanpa query tambahan |
 | `/support#lapor-pesanan` | **Lapor pesanan lewat WhatsApp** (keputusan pemilik 2026-12-14: masalah top up langsung ke WhatsApp, tanpa email). Pembeli memilih pesanan (dari `localStorage` `topup:<invoice>` perangkat ini, riwayat akun Google lewat `topup_my_orders`, atau ketik nomor invoice), memilih masalah, menulis catatan, lalu wa.me terbuka dengan pesan berisi invoice, game, produk, ID akun, status, waktu, dan total. **Kunci akses dan alamat halaman admin tidak pernah ikut** (keputusan pemilik 2026-12-14); admin mencari nomor invoice di `/admin/topup`. Halaman invoice menautkan `?invoice=` dan menyimpan kuncinya di perangkat supaya pesanan muncul di daftar. Logika `src/lib/topup/report.ts` (tes `tests/topup-report.test.ts`), komponen `src/components/topup/StoreOrderReport.astro` |
 | `/admin/topup` | Pesanan, ringkasan hari ini, saldo Sancay, cek, kirim ulang, refund. `?q=` mengisi kolom cari (hanya untuk admin, tidak ditautkan dari halaman publik) |
-| `/admin/topup/katalog` | Pengaturan toko, sinkron katalog, tambah game dari Sancay, harga per game/produk |
+| `/admin/topup/katalog` | Pengaturan toko, sinkron katalog, tambah game dari Sancay (saring per **Pack**), harga per game/produk |
+
+**Pack Sancay.** Satu game bisa muncul beberapa kali di katalog Sancay karena
+berasal dari penyedia berbeda yang disebut *Pack* (contoh dari support Sancay:
+Pack 1 biasanya termurah untuk Mobile Legends, Pack 11 produk resmi dari
+pengembang). Pencarian CMS bisa disaring per pack (parameter `pack` relay), tiap
+hasil diberi label pack, dan pack ikut tersimpan di kolom `topup_games.sancay_pack`
+saat game ditambahkan (`packOf()` di `logic.ts`: hanya angka 1 sampai 3 digit;
+bila respons Sancay menyebutkan pack sendiri, nilai itu yang dipakai). Sinkron
+tanpa info pack tidak menghapus pack yang tersimpan. Kolom ini **hanya untuk
+CMS**: tabel `topup_games` tidak bisa dibaca anon dan `topup_catalog()` /
+`topup_game()` tidak menyertakannya (dites di `supabase/tests/topup.test.sql`).
+Biaya: satu kolom, tanpa query tambahan.
 | `/admin/topup/voucher` | Voucher (langsung lewat RLS, editor) |
 | `/admin/topup/banner`, `/admin/topup/flashsale` | Banner beranda dan Flash Sale (`docs/TOPUP-PROMO.md`) |
 | `/admin/topup/laporan` | Laporan agregat `topup_report` |

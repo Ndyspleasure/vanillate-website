@@ -11,7 +11,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 
 import { CORS, json, readEnv } from '../_shared/topup/env.ts';
-import { INVOICE_RE } from '../_shared/topup/logic.ts';
+import { INVOICE_RE, packOf } from '../_shared/topup/logic.ts';
 import { advance, createIO, dispatch, refresh, syncGame } from '../_shared/topup/service.ts';
 
 const env = readEnv();
@@ -74,10 +74,13 @@ Deno.serve(async (req) => {
         if (text) q.set('q', text);
         const page = Number(body.page);
         if (Number.isInteger(page) && page > 1) q.set('page', String(page));
+        const pack = packOf(body.pack);
+        if (pack) q.set('pack', pack);
         const r = await io.relay('GET', `/products${q.size ? `?${q}` : ''}`);
         if (r.status !== 200) return reply(502, { error: r.data?.message ?? r.data?.error ?? `Relay ${r.status}` });
         const games = (r.data?.games ?? []).map((g: any) => ({
           slug: g.slug, name: g.name, category: g.category, image: g.image, from_price: g.from_price, denom_count: g.denom_count,
+          pack: packOf(g.pack, g.pack_id, g.pack_name, g.pack_no) ?? pack,
         }));
         return reply(200, { games, page: r.data?.page ?? 1, last_page: r.data?.last_page ?? 1 });
       }
@@ -86,7 +89,7 @@ Deno.serve(async (req) => {
         const slug = String(body.slug ?? '').trim();
         if (slug) {
           if (!/^[a-z0-9][a-z0-9-]{0,99}$/.test(slug)) return reply(400, { error: 'Slug game tidak valid.' });
-          const r = await syncGame(io, slug);
+          const r = await syncGame(io, slug, action === 'add_game' ? packOf(body.pack) : null);
           return reply(r.ok ? 200 : 502, r);
         }
         if (action === 'add_game') return reply(400, { error: 'Pilih game.' });

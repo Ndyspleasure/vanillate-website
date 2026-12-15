@@ -210,6 +210,20 @@ test('syncGame: markup game menimpa markup bawaan', async () => {
   assert.equal(calls.find((c) => c.name === 'topup_sync_apply')!.args.p_products[0].price, 22000);
 });
 
+test('syncGame: pack dari pencarian CMS disimpan bila Sancay tidak menyebutkannya', async () => {
+  const mk = (game: Record<string, unknown>) => fakeIO({
+    relay: () => ({ status: 200, data: { game: { id: 12, slug: 'mobile-legends', name: 'ML', fields: [], ...game }, products: [] } }),
+    select: () => [],
+    rpc: { topup_sync_apply: () => ({ products: 0 }) },
+  });
+  const a = mk({});
+  await syncGame(a.io, 'mobile-legends', '11');
+  assert.equal(a.calls.find((c) => c.name === 'topup_sync_apply')!.args.p_game.sancay_pack, '11');
+  const b = mk({ pack: 1 });
+  await syncGame(b.io, 'mobile-legends', '11');
+  assert.equal(b.calls.find((c) => c.name === 'topup_sync_apply')!.args.p_game.sancay_pack, '1', 'data Sancay menang');
+});
+
 test('checkout: batas minimal Duitku disebut ke pembeli', async () => {
   const { io } = fakeIO({
     rpc: { topup_order_create: () => ({ ok: true, subtotal: 1800, fee_by_buyer: false, expiry_min: 60, game_name: 'ML', product_name: '5' }) },

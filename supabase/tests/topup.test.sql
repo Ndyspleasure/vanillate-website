@@ -32,6 +32,13 @@ begin
   if not ok then raise exception 'GAGAL: produk yang hilang dari Sancay tidak ditandai gone'; end if;
   select price_override = 23000 and cost = 21600 into ok from public.topup_products where id = 3312;
   if not ok then raise exception 'GAGAL: override harga hilang atau modal tidak diperbarui'; end if;
+  -- Pack Sancay: tersimpan, sinkron tanpa pack tidak menghapusnya, nilai aneh ditolak.
+  perform public.topup_sync_apply('{"slug":"mobile-legends","name":"ML","fields":[],"sancay_pack":"11"}', '[]');
+  perform public.topup_sync_apply('{"slug":"mobile-legends","name":"ML","fields":[]}', '[]');
+  perform public.topup_sync_apply('{"slug":"mobile-legends","name":"ML","fields":[],"sancay_pack":"x; drop"}', '[]');
+  select sancay_pack = '11' into ok from public.topup_games where slug = 'mobile-legends';
+  if not ok then raise exception 'GAGAL: pack Sancay tidak tersimpan atau tertimpa'; end if;
+  if (public.topup_catalog())::text like '%sancay_pack%' then raise exception 'GAGAL: pack bocor ke katalog publik'; end if;
   -- Kembalikan field zone untuk tes berikut.
   perform public.topup_sync_apply('{"slug":"mobile-legends","name":"Mobile Legends","fields":[{"name":"target","label":"User ID","required":true},{"name":"zone","label":"Zone","required":true}]}',
     '[{"id":3312,"name":"86 Diamonds","cost":21500,"price":22600}]');
