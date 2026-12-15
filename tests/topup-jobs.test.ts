@@ -3,7 +3,7 @@
 // berantai, dan Gabung Pack otomatis.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LIMITS, runJob, scanRow, type Job } from '../supabase/functions/_shared/topup/jobs.ts';
+import { EXCLUDED_PACKS, LIMITS, SCAN_PACKS, busyWait, runJob, scanRow, timing, type Job } from '../supabase/functions/_shared/topup/jobs.ts';
 import type { IO } from '../supabase/functions/_shared/topup/service.ts';
 
 type Call = { kind: string; name: string; args?: any };
@@ -58,11 +58,11 @@ test('catalog_scan: tidak berhenti di halaman pertama, lanjut berantai sampai ha
     const page = Number(new URLSearchParams(path.split('?')[1]).get('page'));
     return { status: 200, data: { games: gamePage(page), page, last_page: 7 } };
   } });
-  const a = await runJob(io, job('catalog_scan', { pack: 'all' }));
+  const a = await runJob(io, job('catalog_scan', { pack: '1' }));
   assert.equal(a.ok, true);
   assert.equal(calls.filter((c) => c.kind === 'relay').length, LIMITS.scanPages);
-  assert.ok(calls.every((c) => c.kind !== 'relay' || c.name.includes('pack=all')));
-  assert.deepEqual(a.next, { type: 'catalog_scan', params: { pack: 'all', page: 6, seen: 10, step: 1 } });
+  assert.ok(calls.every((c) => c.kind !== 'relay' || c.name.includes('pack=1&')));
+  assert.deepEqual(a.next, { type: 'catalog_scan', params: { pack: '1', page: 6, seen: 10, step: 1 } });
   const ups = calls.filter((c) => c.name === 'topup_sancay_catalog_upsert');
   assert.equal(ups.length, 5);
   assert.equal(ups[0].args.p_scan, 1);
@@ -77,7 +77,7 @@ test('catalog_scan: tanpa last_page berhenti di halaman kosong', async () => {
     const page = Number(new URLSearchParams(path.split('?')[1]).get('page'));
     return { status: 200, data: { games: page < 3 ? gamePage(page) : [] } };
   } });
-  const r = await runJob(io, job('catalog_scan'));
+  const r = await runJob(io, job('catalog_scan', { pack: '1' }));
   assert.equal((r.result as any).done, true);
   assert.equal((r.result as any).games, 4);
   assert.equal(r.next, null);
@@ -177,4 +177,113 @@ test('rantai berhenti di batas langkah', async () => {
   const { io } = fakeIO({ relay: () => ({ status: 200, data: { games: gamePage(1), last_page: 99 } }) });
   const r = await runJob(io, job('catalog_scan', { step: LIMITS.maxSteps }));
   assert.equal(r.next, null);
+});
+
+// Sancay membatasi laju katalog. Jeda diganti supaya tes tidak menunggu sungguhan.
+const waits: number[] = [];
+timing.pause = async (ms: number) => { waits.push(ms); };
+const BUSY = { status: 429, data: { message: 'Catalogue processing is temporarily busy. Retry after 10 seconds.' } };
+
+test('busyWait: pesan sibuk Sancay dikenali, galat biasa tidak', () => {
+  assert.equal(busyWait(429, BUSY.data.message), 11);
+  assert.equal(busyWait(503, 'Catalogue processing is temporarily busy. Retry after 90 seconds.'), 20);
+  assert.equal(busyWait(null, 'Too Many Requests'), 10);
+  assert.equal(busyWait(404, 'Game not found'), null);
+  assert.equal(busyWait(null, 'HTTP 500'), null);
+});
+
+test('catalog_scan: Sancay sibuk ditunggu lalu dicoba lagi, bukan gagal', async () => {
+  waits.length = 0;
+  let n = 0;
+  const { io } = fakeIO({ relay: (_m, path) => {
+    const page = Number(new URLSearchParams(path.split('?')[1]).get('page'));
+    if (page === 2 && n++ < 2) return BUSY;
+    return { status: 200, data: { games: gamePage(page), page, last_page: 3 } };
+  } });
+  const r = await runJob(io, job('catalog_scan', { pack: '1' }));
+  assert.equal(r.ok, true);
+  assert.equal((r.result as any).done, true);
+  assert.equal((r.result as any).games, 6);
+  assert.equal(waits.filter((w) => w === 11_000).length, 2);
+});
+
+test('catalog_scan: tetap sibuk = lanjut di langkah berikut dari halaman yang sama', async () => {
+  const { io } = fakeIO({ relay: (_m, path) => {
+    const page = Number(new URLSearchParams(path.split('?')[1]).get('page'));
+    return page === 1 ? { status: 200, data: { games: gamePage(1), page: 1, last_page: 4 } } : BUSY;
+  } });
+  const r = await runJob(io, job('catalog_scan', { pack: '1' }));
+  assert.equal(r.ok, true);
+  assert.equal((r.result as any).busy, true);
+  assert.deepEqual(r.next, { type: 'catalog_scan', params: { pack: '1', page: 2, seen: 2, step: 1 } });
+});
+
+test('import: game yang terkena batas laju tidak ditandai gagal dan diambil lagi', async () => {
+  const marks: any[] = [];
+  const { io } = fakeIO({
+    rpc: {
+      topup_import_next: () => ({ items: [{ slug: 'aaa', pack: '1' }, { slug: 'bbb', pack: '1' }], left: 5 }),
+      topup_import_mark: (a: any) => { marks.push(a); return null; },
+      topup_sync_apply: () => ({ products: 2 }),
+    },
+    relay: (_m, path) => (path === '/products/aaa' ? sancayGame('aaa', 'Aaa') : BUSY),
+  });
+  const r = await runJob(io, job('import', {}));
+  assert.equal(r.ok, true);
+  assert.equal((r.result as any).busy, true);
+  assert.equal((r.result as any).imported, 1);
+  assert.deepEqual(marks.map((m) => m.p_slug), ['aaa']);
+  assert.equal(r.next?.type, 'import');
+});
+
+test('catalog_scan semua pack: pack satu per satu, pack 10 dilewati', async () => {
+  assert.ok(!SCAN_PACKS.includes('10'));
+  assert.deepEqual([...EXCLUDED_PACKS], ['10']);
+  const { io, calls } = fakeIO({ relay: (_m, path) => {
+    const q = new URLSearchParams(path.split('?')[1]);
+    const page = Number(q.get('page'));
+    // Baris pack 10 yang ikut terselip tetap tidak disimpan.
+    const games = [...gamePage(page), { slug: `kode-pc-${page}`, name: 'Kunci Steam', category: 'Game Keys', pack: '10' }];
+    return { status: 200, data: { games, page, last_page: 2 } };
+  } });
+  const a = await runJob(io, job('catalog_scan', { pack: 'all', then_import: true }));
+  assert.equal(a.ok, true);
+  assert.ok(calls.filter((c) => c.kind === 'relay').every((c) => c.name.includes('pack=1&')));
+  const ups = calls.filter((c) => c.name === 'topup_sancay_catalog_upsert');
+  assert.ok(ups.every((u) => u.args.p_rows.every((r: any) => r.pack !== '10')));
+  assert.equal((a.result as any).games, 4);
+  assert.equal(a.next?.type, 'catalog_scan');
+  const np = a.next!.params as any;
+  assert.equal(np.pack, '2');
+  assert.equal(np.page, 1);
+  assert.equal(np.then_import, true);
+  assert.ok(!np.packs.includes('10') && !np.packs.includes('1'));
+  // Pack terakhir selesai baru lanjut impor.
+  const z = await runJob(io, job('catalog_scan', { pack: '20', packs: ['20'], page: 1, then_import: true }));
+  assert.equal((z.result as any).done, true);
+  assert.equal(z.next?.type, 'import');
+  // Pack 10 yang diminta langsung ditolak tanpa memanggil Sancay.
+  const before = calls.length;
+  const x = await runJob(io, job('catalog_scan', { pack: '10' }));
+  assert.equal(x.ok, false);
+  assert.equal(calls.length, before);
+});
+
+test('catalog_scan: anggaran waktu langkah berlaku juga di dalam penantian sibuk', async () => {
+  const realNow = Date.now;
+  const realPause = timing.pause;
+  let t = 1_000_000;
+  Date.now = () => t;
+  // Setiap permintaan lambat 14 detik, setiap penantian memajukan jam.
+  timing.pause = async (ms: number) => { t += ms; };
+  try {
+    const { io } = fakeIO({ relay: () => { t += 14_000; return BUSY; } });
+    const r = await runJob(io, job('catalog_scan', { pack: '1' }));
+    assert.equal(r.ok, true);
+    assert.equal((r.result as any).busy, true);
+    assert.ok(t - 1_000_000 <= 60_000 + 14_000, `langkah memakan ${t - 1_000_000} md`);
+  } finally {
+    Date.now = realNow;
+    timing.pause = realPause;
+  }
 });
