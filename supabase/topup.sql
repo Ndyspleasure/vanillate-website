@@ -1523,6 +1523,11 @@ $$;
 
 -- Gabungkan game anggota ke induk. Dipakai antrean (service_role) dan CMS
 -- (lewat topup_merge, editor). Anggota yang tidak sah dilewati dengan alasan.
+-- Induk boleh masuk Grup Game (varian yang tampil, misalnya Free Fire Indonesia):
+-- pack cadangan wilayah yang sama ditempel ke varian itu untuk menambah nominal
+-- dan stok cadangan. Anggota tetap wajib di luar grup, supaya satu grup tidak
+-- pernah kehilangan varian diam-diam. Gabung Pack otomatis (planFamilies)
+-- tetap melewati game dalam grup; penempelan ke grup selalu dipilih admin.
 create or replace function public.topup_merge_apply(p_root text, p_members text[])
 returns jsonb
 language plpgsql
@@ -1539,9 +1544,6 @@ begin
   select * into r from public.topup_games where slug = p_root for update;
   if r.slug is null then return jsonb_build_object('ok', false, 'error', 'Game induk tidak ditemukan.'); end if;
   if r.merge_into is not null then return jsonb_build_object('ok', false, 'error', 'Game induk sudah digabung ke game lain.'); end if;
-  if nullif(btrim(r.group_name), '') is not null then
-    return jsonb_build_object('ok', false, 'error', 'Game induk masuk Grup Game. Keluarkan dulu dari grup.');
-  end if;
   foreach v_slug in array coalesce(p_members, '{}') loop
     select * into m from public.topup_games where slug = v_slug for update;
     if m.slug is null then

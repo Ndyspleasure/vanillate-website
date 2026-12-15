@@ -27,7 +27,8 @@ pembayaran tetap di `docs/TOPUP.md`.
 3. **Dua produk yang berbeda tidak pernah dicocokkan.** Kunci memuat jenis
    item, jumlah, bonus, dan region; nama yang tidak terbaca pasti hanya
    dicocokkan dengan nama yang persis sama di pack yang sama. Game hanya
-   digabung bila isian akunnya sama dan tidak masuk Grup Game. Penanda yang
+   digabung bila isian akunnya sama dan tidak masuk Grup Game (Gabung Pack
+   otomatis). Penempelan pack cadangan ke varian grup dipilih admin, lihat §2a. Penanda yang
    tidak dikenal ("(Q)", "(Special)", "(Promo)") membuat game dianggap
    berbeda.
 4. **Harga tidak berubah tanpa kendali.** Harga jual tetap
@@ -38,6 +39,25 @@ pembayaran tetap di `docs/TOPUP.md`.
    impor selalu disembunyikan sampai admin mencentang Dijual.
 6. Pesanan selalu dicatat di game induk (`topup_root`), jadi riwayat dan Beli
    lagi tetap benar walau game digabung atau dipisah kemudian.
+
+## 2a. Pack cadangan untuk varian Grup Game
+
+Varian yang tampil di Grup Game (misalnya Free Fire, wilayah Vietnam) boleh
+menjadi induk Gabung Pack. Pack lain dari game dan wilayah yang sama yang
+tidak masuk grup ditempel ke varian itu lewat `topup_merge_apply` (CMS
+Katalog, Gabung) supaya nominal yang hanya ada di pack lain ikut dijual dan
+nominal yang sama punya stok cadangan. Aturan:
+
+- Anggota wajib di luar grup. Varian grup lain tidak pernah ikut tergabung.
+- Isian akun wajib sama (`topup_fields_sig`), jadi pack yang meminta Zone ID
+  tidak ditempel ke pack tanpa Zone ID.
+- Wilayah tidak diperiksa mesin. Pasangan dipilih admin per wilayah; pack
+  tanpa keterangan wilayah tidak ditempel sebelum wilayahnya pasti.
+- Gabung Pack otomatis (`planFamilies`) tetap melewati game dalam grup.
+- Biaya: nol query tambahan. Toko tetap satu panggilan `topup_catalog()`,
+  halaman game satu `topup_game()`; isinya saja yang bertambah nominal.
+- Rollback: `supabase/topup-merge-grup-rollback.sql` mengembalikan penolakan
+  induk dalam grup tanpa mengubah gabungan yang sudah ada.
 
 ## 3. Data
 
