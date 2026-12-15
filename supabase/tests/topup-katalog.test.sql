@@ -366,6 +366,45 @@ begin
   raise notice 'LULUS: temuan review (markup gabung, kunci manual, stok, hapus induk, batal)';
 end $$;
 
+-- Gabung ke varian Grup Game: induk dalam grup menerima pack cadangan di luar
+-- grup (nominal bertambah, varian grup tetap satu kartu), anggota dalam grup
+-- dilewati, Gabung Pack otomatis tetap tidak menyentuh grup.
+do $$
+declare
+  r jsonb;
+  f jsonb := '[{"name":"target","label":"User ID","required":true}]';
+begin
+  perform public.topup_sync_apply(jsonb_build_object('slug', 'gg-vn', 'name', 'Grup Game (VN)', 'fields', f, 'sancay_pack', '1'),
+    '[{"id":980001,"name":"10 Diamond","cost":1000,"price":1100,"match_key":"diamond:10","match_ok":true}]');
+  perform public.topup_sync_apply(jsonb_build_object('slug', 'gg-vn-cad', 'name', 'Grup Game Direct Topup Vietnam', 'fields', f, 'sancay_pack', '7'),
+    '[{"id":980002,"name":"10 Diamonds","cost":900,"price":1000,"match_key":"diamond:10","match_ok":true},
+      {"id":980003,"name":"50 Diamonds","cost":4000,"price":4200,"match_key":"diamond:50","match_ok":true}]');
+  perform public.topup_sync_apply(jsonb_build_object('slug', 'gg-br', 'name', 'Grup Game (BR)', 'fields', f, 'sancay_pack', '1'),
+    '[{"id":980004,"name":"10 Diamond","cost":3000,"price":3200,"match_key":"diamond:10","match_ok":true}]');
+  update public.topup_games set group_name = 'Grup Game', variant_label = 'Vietnam', active = true where slug = 'gg-vn';
+  update public.topup_games set group_name = 'Grup Game', variant_label = 'Brasil', active = true where slug = 'gg-br';
+  update public.topup_settings set enabled = true where id = 1;
+  r := public.topup_merge_apply('gg-vn', array['gg-vn-cad', 'gg-br']);
+  if not coalesce((r->>'ok')::boolean, false) or not (r->'merged') @> '["gg-vn-cad"]' then
+    raise exception 'GAGAL: induk dalam grup menolak pack cadangan (%)', r; end if;
+  if (r->'merged') @> '["gg-br"]' or not exists (select 1 from jsonb_array_elements(r->'skipped') x
+       where x->>'slug' = 'gg-br' and x->>'reason' = 'masuk Grup Game') then
+    raise exception 'GAGAL: varian grup lain ikut digabung (%)', r; end if;
+  if (select group_name from public.topup_games where slug = 'gg-br') is distinct from 'Grup Game' then
+    raise exception 'GAGAL: varian grup lain berubah'; end if;
+  if (select dup_of from public.topup_products where id = 980001) is distinct from 980002 then
+    raise exception 'GAGAL: nominal termurah dari pack cadangan tidak dipilih'; end if;
+  r := public.topup_game('gg-vn');
+  if jsonb_array_length(r->'products') <> 2 or jsonb_array_length(r->'variants') <> 2 then
+    raise exception 'GAGAL: halaman varian grup salah (%)', r; end if;
+  if (select count(*) from jsonb_array_elements(public.topup_catalog()->'games') x where x->>'group' = 'Grup Game') <> 2 then
+    raise exception 'GAGAL: pack cadangan tampil sebagai kartu sendiri'; end if;
+  delete from public.topup_products where game_slug in ('gg-vn', 'gg-vn-cad', 'gg-br');
+  delete from public.topup_games where slug in ('gg-vn', 'gg-vn-cad', 'gg-br');
+  update public.topup_settings set enabled = false where id = 1;
+  raise notice 'LULUS: gabung pack cadangan ke varian Grup Game';
+end $$;
+
 -- Rollback fitur: pesanan dan nominal tetap, gabung dilepas, antrean hilang, lalu pasang ulang.
 set client_min_messages = warning;
 \i supabase/topup-katalog-rollback.sql
