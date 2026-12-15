@@ -170,6 +170,21 @@ menyimpan baris yang pack-nya sama dengan yang diminta; halaman pertama yang
 berisi tetapi tanpa satu pun baris pack itu berarti pack tidak ada, dan
 pemindai langsung pindah ke pack berikutnya.
 
+**Kategori Game Keys dan Software tidak dijual (keputusan pemilik 2026-12-16).**
+Di pack lain pun Sancay menaruh kode lisensi dengan kategori `Game Keys` dan
+`Software` (352 game dari impor 2026-12-15). Alasannya sama dengan pack 10.
+Sejak keputusan ini (`EXCLUDED_CATEGORIES` dan `excludedCategory()` di
+`jobs.ts`):
+
+- pemindai membuang baris kategori itu, jadi impor berikutnya tidak menambahnya;
+  halaman yang seluruhnya berisi kategori itu tidak membuat pack dianggap tidak ada;
+- `sync_all` menyaring kategori itu di query (`or=(category.is.null,category.not.in.(...))`),
+  hemat sekitar 352 panggilan Sancay setiap sinkron semua game;
+- 352 game lama tidak dihapus (pesanan dan riwayat tetap utuh). Semuanya tetap
+  tersembunyi (`active = false`) dan diberi `note` "Tidak dijual: kategori ...".
+  Sinkron satu game dan Tambah game manual tetap bisa dipakai pemilik bila suatu
+  saat berubah pikiran.
+
 ## 7. Kode dan tes
 
 | Berkas | Isi |
