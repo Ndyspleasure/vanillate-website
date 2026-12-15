@@ -151,6 +151,28 @@ begin
   raise notice 'LULUS: kedaluwarsa & voucher kembali';
 end $$;
 
+-- Batas voucher per pembeli: dikenali dari email, ID game, atau akun; pesanan batal tidak dihitung.
+do $$
+declare r jsonb; u integer;
+begin
+  insert into public.topup_vouchers (code, kind, value, per_user_limit) values ('SEKALI', 'flat', 500, 1);
+  r := public.topup_order_create('{"invoice":"VT261215PU000001","lookup_key":"pu1","product_id":3312,"target":"777","zone":"1","email":"a@contoh.id","method":"SP","voucher":"SEKALI"}');
+  if not (r->>'ok')::boolean then raise exception 'GAGAL: pemakaian pertama ditolak: %', r; end if;
+  r := public.topup_order_create('{"invoice":"VT261215PU000002","lookup_key":"pu2","product_id":3312,"target":"777","zone":"1","email":"lain@contoh.id","method":"SP","voucher":"SEKALI"}');
+  if (r->>'ok')::boolean then raise exception 'GAGAL: ID game yang sama lolos batas per pembeli'; end if;
+  r := public.topup_order_create('{"invoice":"VT261215PU000003","lookup_key":"pu3","product_id":3312,"target":"888","zone":"1","email":"A@Contoh.id","method":"SP","voucher":"SEKALI"}');
+  if (r->>'ok')::boolean then raise exception 'GAGAL: email yang sama lolos batas per pembeli'; end if;
+  select used into u from public.topup_vouchers where code = 'SEKALI';
+  if u <> 1 then raise exception 'GAGAL: voucher yang ditolak tetap terhitung (used=%)', u; end if;
+  r := public.topup_order_create('{"invoice":"VT261215PU000004","lookup_key":"pu4","product_id":3312,"target":"999","zone":"1","email":"b@contoh.id","method":"SP","voucher":"SEKALI"}');
+  if not (r->>'ok')::boolean then raise exception 'GAGAL: pembeli lain ditolak: %', r; end if;
+  -- Pesanan pertama batal sebelum dibayar: pembeli itu boleh memakai lagi.
+  perform public.topup_order_cancel('VT261215PU000001', 'failed', 'x');
+  r := public.topup_order_create('{"invoice":"VT261215PU000005","lookup_key":"pu5","product_id":3312,"target":"777","zone":"1","email":"a@contoh.id","method":"SP","voucher":"SEKALI"}');
+  if not (r->>'ok')::boolean then raise exception 'GAGAL: pesanan batal ikut dihitung: %', r; end if;
+  raise notice 'LULUS: batas voucher per pembeli';
+end $$;
+
 -- Laporan & riwayat: hanya admin / pemilik pesanan.
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000a001', 'pembeli@contoh.id') on conflict do nothing;
 update public.topup_orders set user_id = '00000000-0000-0000-0000-00000000a001' where invoice = 'VT261213BBBBBBBB';
@@ -168,6 +190,11 @@ begin
   begin
     perform public.topup_report(current_date - 1, current_date);
     raise exception 'GAGAL: non-admin membaca laporan';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.topup_voucher_stats();
+    raise exception 'GAGAL: non-admin membaca statistik voucher';
   exception when insufficient_privilege then null;
   end;
   if exists (select 1 from public.topup_orders) then raise exception 'GAGAL: pembeli membaca tabel pesanan langsung'; end if;
@@ -212,6 +239,20 @@ begin
   exception when insufficient_privilege then null;
   end;
   raise notice 'LULUS: laporan admin & viewer hanya baca';
+end $$;
+do $$
+declare r jsonb; x jsonb;
+begin
+  r := public.topup_voucher_stats();
+  select e into x from jsonb_array_elements(r) e where e->>'code' = 'HEMAT10';
+  if (x->>'claimed')::integer <> 1 or (x->>'success')::integer <> 1 or (x->>'buyers')::integer <> 1
+     or (x->>'discount')::integer <> 1500 or (x->>'revenue')::integer <> 21700 then
+    raise exception 'GAGAL: statistik voucher salah: %', x; end if;
+  select e into x from jsonb_array_elements(r) e where e->>'code' = 'SEKALI';
+  if (x->>'claimed')::integer <> 2 or (x->>'cancelled')::integer <> 1 or (x->>'pending')::integer <> 2 or (x->>'buyers')::integer <> 2 then
+    raise exception 'GAGAL: statistik voucher batal/menunggu salah: %', x; end if;
+  if r::text ~ 'contoh\.id|777' then raise exception 'GAGAL: statistik membocorkan data pembeli'; end if;
+  raise notice 'LULUS: statistik voucher (agregat, viewer)';
 end $$;
 reset role;
 reset request.jwt.claims;
