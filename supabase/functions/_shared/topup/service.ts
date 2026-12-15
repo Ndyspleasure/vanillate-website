@@ -7,7 +7,7 @@
 
 import {
   duitkuBase, duitkuDatetime, duitkuInquirySignature, duitkuMethodMinimum, duitkuMethodsSignature, duitkuStatusSignature,
-  fromSancayState, gameRow, midtransApiBase, midtransAuth, midtransPaid, midtransSnapUrl, payTotal, productRows,
+  fromSancayState, gameRow, midtransApiBase, midtransAuth, midtransPaid, midtransSnapUrl, payTotal, previewGame, productRows,
   relayHeaders, resolveRoutes, retryableSancayError, rupiah,
   type Gateway, type GatewayMethod, type PayRoute, type PriceRule, type ResolvedRoute,
 } from './logic.ts';
@@ -427,6 +427,13 @@ export async function priceRule(io: IO, slug: string): Promise<PriceRule> {
     flat: Number(g?.markup_flat ?? s?.markup_flat ?? 0),
     roundTo: Number(s?.round_to ?? 100),
   };
+}
+
+/** Lihat nominal satu game Sancay tanpa menyimpannya (satu panggilan relay, dua SELECT markup). */
+export async function previewSancayGame(io: IO, slug: string): Promise<{ ok: true; preview: ReturnType<typeof previewGame> } | { ok: false; error: string }> {
+  const { status, data } = await io.relay('GET', `/products/${slug}`);
+  if (status !== 200 || !data?.game) return { ok: false, error: data?.message ?? data?.error ?? `HTTP ${status}` };
+  return { ok: true, preview: previewGame(slug, data, await priceRule(io, slug)) };
 }
 
 /** Tarik satu game dari Sancay dan simpan (harga jual dihitung ulang dengan markup terbaru). */

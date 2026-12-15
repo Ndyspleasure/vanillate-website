@@ -567,6 +567,22 @@ export function gameRow(g: Record<string, any>) {
   };
 }
 
+/**
+ * Pratinjau game dari Sancay untuk CMS (tombol Lihat nominal) tanpa menyimpan
+ * apa pun: data game, isian akun, dan nominal dengan modal serta perkiraan
+ * harga jual (markup saat ini). Diurutkan dari modal termurah.
+ */
+export function previewGame(slug: string, data: any, rule: PriceRule) {
+  const g = gameRow({ ...(data?.game ?? {}), slug });
+  const products = productRows(slug, data?.products, rule)
+    .map((p) => ({ id: p.id, name: p.denom_label ?? p.name, description: p.description, cost: p.cost, price: p.price, in_stock: p.in_stock }))
+    .sort((a, b) => a.cost - b.cost || a.id - b.id);
+  return {
+    game: { slug, name: g.name, category: g.category, publisher: g.publisher, image: g.image, pack: g.sancay_pack, fields: g.fields },
+    products,
+  };
+}
+
 export function productRows(gameSlug: string, products: any[], rule: PriceRule) {
   return (Array.isArray(products) ? products : [])
     .filter((p) => Number.isInteger(p?.id) && Number.isInteger(p?.price) && p.price > 0)

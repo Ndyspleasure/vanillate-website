@@ -4,7 +4,7 @@
 //  verify_jwt aktif; peran dicek ulang dari admin_users. Acuan: docs/TOPUP.md §5.
 //
 //  viewer : balance, usage, events, check, pay_preview (biaya Duitku vs Midtrans per metode)
-//  editor : sancay_search, nickname_games, add_game, sync, retry
+//  editor : sancay_search, preview_game (lihat nominal tanpa menyimpan), nickname_games, add_game, sync, retry
 //  owner  : refund (tandai sudah ditransfer), refund_credit (jadikan saldo pembeli)
 //  Pengaturan, katalog (aktif, markup, override harga), dan voucher diubah
 //  langsung dari halaman CMS lewat RLS (editor), bukan lewat fungsi ini.
@@ -12,7 +12,7 @@
 
 import { CORS, json, readEnv } from '../_shared/topup/env.ts';
 import { INVOICE_RE, midtransReady, packOf, pickCandidate, routeCandidates, sameCategory, sancaySearchPath, searchGames, searchOptions } from '../_shared/topup/logic.ts';
-import { advance, createIO, dispatch, duitkuEnabled, loadRoutes, midtransEnabled, paymentMethods, refresh, syncGame } from '../_shared/topup/service.ts';
+import { advance, createIO, dispatch, duitkuEnabled, loadRoutes, midtransEnabled, paymentMethods, previewSancayGame, refresh, syncGame } from '../_shared/topup/service.ts';
 
 const env = readEnv();
 const io = createIO(env);
@@ -20,7 +20,7 @@ const reply = (status: number, body: unknown) => json(status, body, CORS);
 const RANK: Record<string, number> = { viewer: 1, admin: 2, owner: 3 };
 const NEED: Record<string, number> = {
   balance: 1, usage: 1, events: 1, check: 1, pay_preview: 1,
-  sancay_search: 2, nickname_games: 2, add_game: 2, sync: 2, retry: 2,
+  sancay_search: 2, preview_game: 2, nickname_games: 2, add_game: 2, sync: 2, retry: 2,
   refund: 3, refund_credit: 3,
 };
 
@@ -122,6 +122,13 @@ Deno.serve(async (req) => {
         }
         if (local) games = games.filter((g: any) => sameCategory(g.category, o.category));
         return reply(200, { games, page: r.data?.page ?? o.page, last_page: r.data?.last_page ?? 1, category_local: local });
+      }
+      case 'preview_game': {
+        // Lihat nominal game Sancay sebelum ditambahkan ke toko. Tidak menulis apa pun.
+        const slug = String(body.slug ?? '').trim();
+        if (!/^[a-z0-9][a-z0-9-]{0,99}$/.test(slug)) return reply(400, { error: 'Slug game tidak valid.' });
+        const r = await previewSancayGame(io, slug);
+        return r.ok ? reply(200, r.preview) : reply(502, { error: r.error });
       }
       case 'add_game':
       case 'sync': {

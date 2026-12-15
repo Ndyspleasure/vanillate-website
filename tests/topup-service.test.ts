@@ -1,7 +1,7 @@
 // Tes alur layanan Top Up (supabase/functions/_shared/topup/service.ts) dengan io palsu.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkout, dispatch, inquiryErrorMessage, handlePaid, refresh, resolvePayment, syncGame, type IO } from '../supabase/functions/_shared/topup/service.ts';
+import { checkout, dispatch, inquiryErrorMessage, handlePaid, refresh, resolvePayment, previewSancayGame, syncGame, type IO } from '../supabase/functions/_shared/topup/service.ts';
 import type { PayRoute } from '../supabase/functions/_shared/topup/logic.ts';
 
 type Call = { kind: string; name: string; args?: any };
@@ -240,6 +240,20 @@ test('syncGame: pack dari pencarian CMS disimpan bila Sancay tidak menyebutkanny
   const b = mk({ pack: 1 });
   await syncGame(b.io, 'mobile-legends', '11');
   assert.equal(b.calls.find((c) => c.name === 'topup_sync_apply')!.args.p_game.sancay_pack, '1', 'data Sancay menang');
+});
+
+test('previewSancayGame: nominal dari Sancay tanpa menulis apa pun', async () => {
+  const { io, calls } = fakeIO({
+    relay: () => ({ status: 200, data: { game: { id: 3, slug: 'free-fire', name: 'Free Fire', fields: [] }, products: [{ id: 1, name: '70', price: 9500 }] } }),
+    select: (q) => q.startsWith('topup_settings') ? [{ markup_pct: 10, markup_flat: 0, round_to: 100 }] : [],
+  });
+  const r = await previewSancayGame(io, 'free-fire');
+  assert.ok(r.ok);
+  if (r.ok) assert.deepEqual(r.preview.products.map((p) => [p.cost, p.price]), [[9500, 10500]]);
+  assert.deepEqual(calls.filter((c) => c.kind === 'relay').map((c) => c.name), ['GET /products/free-fire']);
+  assert.ok(!calls.some((c) => c.kind === 'rpc'), 'tidak ada RPC tulis');
+  const gagal = await previewSancayGame(fakeIO({ relay: () => ({ status: 404, data: { message: 'Game tidak ditemukan' } }) }).io, 'x');
+  assert.deepEqual(gagal, { ok: false, error: 'Game tidak ditemukan' });
 });
 
 test('checkout: batas minimal Duitku disebut ke pembeli', async () => {
