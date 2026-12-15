@@ -253,6 +253,13 @@ alter table public.topup_orders add column if not exists flash_item_id bigint;
 -- ini tidak bisa dibaca publik dan RPC katalog tidak menyertakannya.
 alter table public.topup_games add column if not exists sancay_pack text
   check (sancay_pack is null or sancay_pack ~ '^[0-9]{1,3}$');
+-- Batas pemakaian voucher per pembeli (docs/TOPUP.md §3a). Kosong = tanpa batas.
+-- Pembeli dikenali dari akun login, email, atau ID game (yang mana pun cocok).
+alter table public.topup_vouchers add column if not exists per_user_limit integer
+  check (per_user_limit is null or per_user_limit > 0);
+-- Untuk menghitung pemakaian per pembeli dan statistik voucher tanpa memindai semua pesanan.
+create index if not exists topup_orders_voucher_idx on public.topup_orders (voucher_code, created_at desc)
+  where voucher_code is not null;
 
 -- ─── RLS & hak akses ────────────────────────────────────────────────────────
 
@@ -565,6 +572,23 @@ begin
     returning * into v;
     if v.code is null then
       return jsonb_build_object('ok', false, 'error', 'Voucher tidak berlaku untuk pesanan ini.');
+    end if;
+    -- Batas per pembeli dihitung SETELAH baris voucher terkunci oleh UPDATE di atas:
+    -- checkout bersamaan dengan voucher yang sama menunggu kunci itu, jadi hitungan
+    -- ini sudah melihat pesanan dari transaksi sebelumnya. Pesanan yang batal
+    -- sebelum dibayar tidak dihitung (voucher-nya juga sudah dikembalikan).
+    if v.per_user_limit is not null and (
+         select count(*) from public.topup_orders t
+          where t.voucher_code = v.code
+            and not (t.status in ('failed', 'expired') and t.paid_at is null)
+            and ((nullif(p->>'user_id', '') is not null and t.user_id = nullif(p->>'user_id', '')::uuid)
+              or (t.contact_email is not null and lower(t.contact_email) in (nullif(lower(trim(p->>'email')), ''), v_email))
+              or (t.game_slug = g.slug and t.target = p->>'target'
+                  and coalesce(t.zone, '') = coalesce(nullif(p->>'zone', ''), '')))
+       ) >= v.per_user_limit then
+      update public.topup_vouchers set used = used - 1 where code = v.code;
+      return jsonb_build_object('ok', false, 'error',
+        format('Voucher ini hanya bisa dipakai %s kali per pembeli, dan batasmu sudah habis.', v.per_user_limit));
     end if;
     v_disc := case when v.kind = 'percent' then floor(v_price * v.value / 100.0)::integer else v.value end;
     if v.max_discount is not null then v_disc := least(v_disc, v.max_discount); end if;
@@ -1109,6 +1133,39 @@ begin
 end;
 $$;
 
+-- Statistik voucher untuk CMS (/admin/topup/voucher): agregat per kode, tanpa
+-- data pembeli. Satu query saat halaman dibuka, memakai topup_orders_voucher_idx.
+create or replace function public.topup_voucher_stats()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare r jsonb;
+begin
+  if not public.is_admin() then raise exception 'khusus admin' using errcode = '42501'; end if;
+  with o as (
+    select *, (status in ('failed', 'expired') and paid_at is null) as batal
+      from public.topup_orders where voucher_code is not null
+  )
+  select coalesce(jsonb_agg(x), '[]'::jsonb) into r from (
+    select jsonb_build_object(
+      'code', voucher_code,
+      'claimed', count(*) filter (where not batal),
+      'success', count(*) filter (where status = 'success'),
+      'pending', count(*) filter (where status in ('unpaid', 'paid', 'processing')),
+      'failed', count(*) filter (where status in ('failed', 'refunded') and paid_at is not null),
+      'cancelled', count(*) filter (where batal),
+      'buyers', count(distinct coalesce(user_id::text, lower(contact_email), game_slug || ':' || target)) filter (where not batal),
+      'discount', coalesce(sum(discount) filter (where status = 'success'), 0),
+      'revenue', coalesce(sum(total + credit_used) filter (where status = 'success'), 0),
+      'last_at', max(created_at) filter (where not batal)) x
+    from o group by voucher_code) q;
+  return r;
+end;
+$$;
+
 -- ─── Hak eksekusi fungsi ────────────────────────────────────────────────────
 
 do $$
@@ -1156,6 +1213,8 @@ revoke execute on function public.topup_my_account() from public, anon;
 grant execute on function public.topup_my_account() to authenticated;
 revoke execute on function public.topup_report(date, date) from public, anon;
 grant execute on function public.topup_report(date, date) to authenticated;
+revoke execute on function public.topup_voucher_stats() from public, anon;
+grant execute on function public.topup_voucher_stats() to authenticated;
 
 -- ─── Jadwal harian (bila pg_cron ada): kedaluwarsakan unpaid + bersihkan audit ─
 

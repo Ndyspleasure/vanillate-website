@@ -87,7 +87,7 @@ tanpa info pack tidak menghapus pack yang tersimpan. Kolom ini **hanya untuk
 CMS**: tabel `topup_games` tidak bisa dibaca anon dan `topup_catalog()` /
 `topup_game()` tidak menyertakannya (dites di `supabase/tests/topup.test.sql`).
 Biaya: satu kolom, tanpa query tambahan.
-| `/admin/topup/voucher` | Voucher (langsung lewat RLS, editor) |
+| `/admin/topup/voucher` | Voucher (langsung lewat RLS, editor), batas total dan per pembeli, statistik `topup_voucher_stats()` (§3a) |
 | `/admin/topup/banner`, `/admin/topup/flashsale` | Banner beranda dan Flash Sale (`docs/TOPUP-PROMO.md`) |
 | `/admin/topup/laporan` | Laporan agregat `topup_report` |
 
@@ -95,6 +95,31 @@ Harga jual = `modal + markup% + markup tetap`, dibulatkan ke atas ke
 kelipatan `round_to`, tidak pernah di bawah modal. Game dan produk bisa punya
 override. Potongan voucher dan harga flash sale tidak pernah membuat harga di
 bawah modal.
+
+### 3a. Voucher: batas dan statistik
+
+- **Batas total** (`topup_vouchers.quota`): jumlah pesanan semua pembeli.
+  `used` naik saat checkout dan turun lagi bila pesanan batal sebelum dibayar.
+- **Batas per pembeli** (`topup_vouchers.per_user_limit`, kosong = tanpa
+  batas): diperiksa di `topup_order_create` setelah baris voucher terkunci,
+  jadi dua checkout bersamaan dari pembeli yang sama tidak bisa lolos berdua.
+  Pembeli dianggap sama bila **salah satu** cocok: akun login (`user_id`),
+  email, atau ID game (game + target + zone). Pesanan yang batal sebelum
+  dibayar tidak dihitung. Pratinjau voucher di halaman beli tidak tahu siapa
+  pembelinya, jadi penolakan batas per pembeli baru muncul saat checkout.
+- **Statistik** (`topup_voucher_stats()`, admin CMS termasuk viewer): agregat
+  per kode, yaitu berhasil, menunggu, gagal setelah bayar, batal sebelum bayar,
+  perkiraan jumlah pembeli, total potongan, dan omzet pesanan berhasil. Tanpa email,
+  ID game, atau invoice. Halaman menjumlahkannya per jenis (persen, nominal).
+  Perkiraan pembeli memakai satu kunci per pesanan (akun, lalu email, lalu ID
+  game), jadi pembeli yang memakai kunci berbeda (tamu lalu login, atau email
+  berbeda dengan ID game yang sama) terhitung lebih dari sekali: angkanya batas
+  atas. Hitungan pasti butuh pencocokan transitif yang mahal untuk query
+  agregat; batas per pembeli saat checkout tidak terpengaruh.
+  Biaya: satu query agregat saat halaman dibuka (indeks parsial
+  `topup_orders_voucher_idx`), tanpa polling. Hitungan per pembeli saat
+  checkout juga memakai indeks itu dan hanya berjalan untuk voucher yang
+  punya batas per pembeli.
 
 ## 4. Biaya sumber daya
 

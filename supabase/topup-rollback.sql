@@ -7,6 +7,7 @@ begin
   end if;
 end $$;
 drop function if exists public.topup_report(date, date);
+drop function if exists public.topup_voucher_stats();
 drop function if exists public.topup_my_account();
 drop function if exists public.topup_my_credit();
 drop function if exists public.topup_order_choose_transfer(text);
