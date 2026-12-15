@@ -294,7 +294,7 @@ export const POPULAR_ID: { rank: number; match: string[] }[] = [
   { rank: 8, match: ['ea sports fc mobile', 'fc mobile', 'fifa mobile', 'ea fc mobile'] },
   { rank: 9, match: ['efootball', 'efootball 2025', 'efootball 2026'] },
   { rank: 10, match: ['call of duty mobile', 'cod mobile', 'call of duty: mobile'] },
-  { rank: 11, match: ['higgs domino', 'higgs domino island', 'higgs games island'] },
+  { rank: 11, match: ['higgs domino', 'higgs dominos', 'higgs domino island', 'higgs games island'] },
   { rank: 12, match: ['honkai: star rail', 'honkai star rail'] },
   { rank: 13, match: ['brawl stars'] },
   { rank: 14, match: ['clash of clans'] },

@@ -156,3 +156,7 @@ test('productRows menyimpan kunci cocok dan tanda yakin, ID Sancay tetap', () =>
   assert.equal(rows[0].match_key, 'diamond:56');
   assert.equal(rows[0].match_ok, true);
 });
+
+test('popularRank mengenali nama Higgs Dominos di katalog Sancay', () => {
+  assert.equal(popularRank('Higgs Dominos'), 11);
+});
