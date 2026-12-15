@@ -259,7 +259,9 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     }
     game = data;
     document.title = `Top Up ${game.name} | Vanillate`;
-    $('g-nama').textContent = game.group ?? game.name;
+    // Nama grup hanya bila ada tombol varian; bila tinggal satu varian aktif,
+    // nama game lengkap (mis. "Free Fire Brazil") supaya region tetap terlihat.
+    $('g-nama').textContent = (game.variants?.length ?? 0) > 1 ? (game.group ?? game.name) : game.name;
     renderVarian();
     $('g-pub').textContent = game.publisher ?? '';
     if (game.image) { (($('g-img')) as HTMLImageElement).src = game.image; $('g-img').classList.remove('hidden'); }
