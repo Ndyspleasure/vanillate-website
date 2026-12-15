@@ -100,10 +100,12 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
   function tampilPilihan() {
     const box = el('b-list');
     // Simpan centang dan label yang sudah diisi supaya menyaring tidak menghapusnya.
-    const lama = new Map<string, { on: boolean; lbl: string }>();
+    // Label yang diubah admin (termasuk dikosongkan dengan sengaja) dipertahankan
+    // apa adanya beserta tandanya, supaya saran otomatis tidak menimpanya.
+    const lama = new Map<string, { on: boolean; lbl: string; diubah: boolean }>();
     box.querySelectorAll<HTMLInputElement>('[data-pilih]').forEach((cb) => {
       const lbl = box.querySelector(`[data-lbl="${CSS.escape(cb.value)}"]`) as HTMLInputElement | null;
-      lama.set(cb.value, { on: cb.checked, lbl: lbl?.value ?? '' });
+      lama.set(cb.value, { on: cb.checked, lbl: lbl?.value ?? '', diubah: Boolean(lbl?.dataset.diubah) });
     });
     const q = el<HTMLInputElement>('b-cari').value.trim().toLowerCase();
     const nama = el<HTMLInputElement>('b-nama').value;
@@ -115,7 +117,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
       return `<div class="flex flex-wrap items-center gap-3 rounded-xl border border-ink-900/10 dark:border-cream-100/10 p-2 text-sm">
         <label class="flex flex-1 min-w-[12rem] items-center gap-2"><input type="checkbox" data-pilih value="${esc(g.slug)}" ${on ? 'checked' : ''} /> ${esc(g.name)} ${status(g.active)}</label>
         <label class="flex items-center gap-2 text-xs">Label pilihan
-          <input class="${INP} w-44" maxlength="40" data-lbl="${esc(g.slug)}" value="${esc(s?.lbl || saranLabel(g.name, nama))}" placeholder="kosong = nama game" ${on ? '' : 'disabled'} /></label>
+          <input class="${INP} w-44" maxlength="40" data-lbl="${esc(g.slug)}" value="${esc(s?.diubah ? s.lbl : saranLabel(g.name, nama))}" ${s?.diubah ? 'data-diubah="1"' : ''} placeholder="kosong = nama game" ${on ? '' : 'disabled'} /></label>
       </div>`;
     }).join('') || stateBlock('empty', 'Tidak ada game yang cocok dengan saringan.');
   }
