@@ -75,8 +75,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
 
     <section class={CARD}>
       <h2 class="font-display text-lg font-semibold">Game di toko</h2>
-      <p class="text-xs text-ink-500 dark:text-cream-300/60">Grup menyatukan beberapa game menjadi satu kartu di toko. Contoh: isi Grup <b>Free Fire</b> pada Free Fire Indonesia, Free Fire Brazil, dan seterusnya, lalu isi Label varian <b>Indonesia</b>, <b>Brazil</b>. Pembeli memilih variannya di halaman beli. Urutan varian dan kartu mengikuti kolom Urutan. Kosongkan Grup supaya game tampil sendiri.</p>
-      <datalist id="daftar-grup"></datalist>
+      <p class="text-xs text-ink-500 dark:text-cream-300/60">Mau menyatukan beberapa versi game (misalnya Free Fire ID, BR, PH) menjadi satu kartu di toko? Atur di halaman <a class="underline" href="/admin/topup/grup">Grup Game</a>.</p>
       <div id="games" class="space-y-3"></div>
     </section>
   </div>
@@ -172,18 +171,6 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
 
   const teksGrup = (grup: string | null | undefined, label: string | null | undefined) =>
     grup ? `Grup ${grup}${label ? `: ${label}` : ''}` : '';
-
-  // Setelah Grup atau Label varian tersimpan: perbarui lencana dan daftar grup
-  // di tempat, tanpa membangun ulang formulir (isian lain yang sedang diketik tetap utuh).
-  function segarkanGrup(form: HTMLElement) {
-    const nilai = (f: string) => (form.querySelector(`[data-f="${f}"]`) as HTMLInputElement | null)?.value.trim() || null;
-    const grup = nilai('group_name');
-    const badge = form.closest('details')?.querySelector('[data-grup-badge]') as HTMLElement | null;
-    if (badge) { badge.textContent = teksGrup(grup, nilai('variant_label')); badge.classList.toggle('hidden', !grup); }
-    const list = el('daftar-grup');
-    const ada = [...list.querySelectorAll('option')].map((o) => (o as HTMLOptionElement).value.toLowerCase());
-    if (grup && !ada.includes(grup.toLowerCase())) list.insertAdjacentHTML('beforeend', `<option value="${esc(grup)}"></option>`);
-  }
 
   const packBadge = (pack: string | null | undefined) => pack
     ? `<span class="rounded-full bg-violet-500/15 px-2 py-0.5 text-xs font-medium text-violet-700 dark:text-violet-300">Pack ${esc(pack)}</span>`
@@ -372,8 +359,6 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
     isiKategori();
     tampilHasil();
     if (!games?.length) { box.innerHTML = stateBlock('empty', 'Belum ada game. Tambahkan dari katalog Sancay di atas.'); return; }
-    const grup = [...new Set((games ?? []).map((g: any) => (g.group_name ?? '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
-    el('daftar-grup').innerHTML = grup.map((n) => `<option value="${esc(n)}"></option>`).join('');
     const opsi = (cur: string | null) => `<option value="">Tanpa cek nama</option>` + nickCodes.map((n) => `<option value="${esc(n.code)}" ${n.code === cur ? 'selected' : ''}>${esc(n.label)}</option>`).join('')
       + (cur && !nickCodes.some((n) => n.code === cur) ? `<option value="${esc(cur)}" selected>${esc(cur)}</option>` : '');
     const dis = edit ? '' : 'disabled';
@@ -383,7 +368,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
         <summary class="flex flex-wrap items-center gap-3 cursor-pointer">
           <span class="font-medium">${esc(g.name)}</span>
           ${packBadge(g.sancay_pack)}
-          <span data-grup-badge class="${g.group_name ? '' : 'hidden '}rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300">${esc(teksGrup(g.group_name, g.variant_label))}</span>
+          ${g.group_name ? `<span class="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300">${esc(teksGrup(g.group_name, g.variant_label))}</span>` : ''}
           <span class="text-xs">${p.length} nominal · sinkron ${esc(tgl(g.synced_at))}</span>
           <span class="rounded-full px-2 py-0.5 text-xs ${g.active ? 'bg-teal-500/15 text-teal-700 dark:text-teal-400' : 'bg-ink-500/10'}">${g.active ? 'Dijual' : 'Disembunyikan'}</span>
         </summary>
@@ -394,8 +379,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
           <label>Markup Rp<br><input class="${INP}" type="number" data-f="markup_flat" value="${g.markup_flat ?? ''}" placeholder="bawaan" ${dis} /></label>
           <label>Urutan<br><input class="${INP}" type="number" data-f="sort" value="${g.sort}" ${dis} /></label>
           <label>Cek nama<br><select class="${INP} w-36" data-f="nickname_code" ${dis}>${opsi(g.nickname_code)}</select></label>
-          <label class="sm:col-span-3">Grup (nama kartu di toko)<br><input class="${INP} w-full" maxlength="60" list="daftar-grup" data-f="group_name" value="${esc(g.group_name ?? '')}" placeholder="tidak masuk grup" ${dis} /></label>
-          <label class="sm:col-span-3">Label varian<br><input class="${INP} w-full" maxlength="40" data-f="variant_label" value="${esc(g.variant_label ?? '')}" placeholder="contoh: Indonesia (kosong = nama game)" ${dis} /></label>
+          <p class="sm:col-span-6 text-ink-500 dark:text-cream-300/60">${g.group_name ? `Masuk ${esc(teksGrup(g.group_name, g.variant_label))}.` : 'Tidak masuk grup.'} Atur grup di <a class="underline" href="/admin/topup/grup">Grup Game</a>.</p>
           <label class="sm:col-span-6">Catatan untuk pembeli<br><input class="${INP} w-full" maxlength="500" data-f="note" value="${esc(g.note ?? '')}" ${dis} /></label>
           ${edit ? `<div class="sm:col-span-6 flex gap-2"><button type="button" class="${BTN}" data-sync="${esc(g.slug)}">Sinkron game ini</button><button type="button" class="${BTN}" data-hapus="${esc(g.slug)}">Hapus dari toko</button></div>` : ''}
         </div>
@@ -421,7 +405,6 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
       const v = t.type === 'checkbox' ? t.checked : f === 'markup_pct' || f === 'markup_flat' ? num(t.value) : f === 'sort' ? Number(t.value) || 0 : (t.value.trim() || null);
       const { error } = await sb.from('topup_games').update({ [f]: v }).eq('slug', slug);
       if (error) alert(pesanError(error));
-      else if (f === 'group_name' || f === 'variant_label') segarkanGrup(t.closest('[data-game]') as HTMLElement);
       else if (f === 'markup_pct' || f === 'markup_flat') { pratinjau.delete(slug); alert('Markup tersimpan. Klik "Sinkron game ini" supaya harga jual dihitung ulang.'); }
     } else if (t.dataset.pf) {
       const id = Number((t.closest('[data-prod]') as HTMLElement).dataset.prod);

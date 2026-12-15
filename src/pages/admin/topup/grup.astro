@@ -1,0 +1,244 @@
+---
+// Top Up: Grup Game. Menyatukan beberapa game Sancay (contoh Free Fire ID, BR,
+// PH) menjadi SATU kartu di toko; pembeli memilih region di halaman beli.
+// Pengaturan grup sengaja dipisah dari Katalog supaya tidak tercampur dengan
+// markup dan harga. Memakai kolom yang sudah ada (topup_games.group_name,
+// variant_label, sort, active), tanpa perubahan skema.
+// Biaya: satu SELECT topup_games saat dibuka, satu UPDATE per perubahan, tanpa polling.
+// Acuan: docs/TOPUP.md §3b.
+import AdminLayout from '@layouts/AdminLayout.astro';
+import AdminPageHeader from '@components/AdminPageHeader.astro';
+const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500';
+const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
+const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 space-y-4';
+---
+
+<AdminLayout title="Top Up: Grup Game" active="topup-grup">
+  <AdminPageHeader eyebrow="Top Up" title="Grup Game" description="Satukan beberapa versi game (misalnya Free Fire Indonesia, Brazil, Filipina) menjadi satu kartu di toko." />
+  <div class="px-6 lg:px-10 py-8 space-y-6">
+    <p id="gate" class="hidden text-sm text-amber-700 dark:text-amber-400">Peran kamu hanya bisa melihat.</p>
+
+    <section class={CARD}>
+      <h2 class="font-display text-lg font-semibold">Cara kerja</h2>
+      <ol class="list-decimal space-y-1 pl-5 text-sm text-ink-700 dark:text-cream-200/80">
+        <li>Tambahkan setiap versi game dari Sancay di halaman <a class="underline" href="/admin/topup/katalog">Katalog &amp; Pengaturan</a>. Harga dan markup tetap diatur di sana.</li>
+        <li>Di bawah, tulis nama grup (nama kartu di toko), centang game yang masuk, lalu periksa label tiap pilihan.</li>
+        <li>Pembeli melihat satu kartu bernama grup. Setelah kartu diklik, mereka memilih region dari tombol berlabel.</li>
+      </ol>
+      <p class="text-xs text-ink-500 dark:text-cream-300/60">Pesanan, invoice, voucher, dan flash sale tetap tercatat per game (contoh: Garena Free Fire (BR)). Grup hanya mengubah tampilan di toko.</p>
+    </section>
+
+    <section class={CARD} id="sec-buat">
+      <h2 class="font-display text-lg font-semibold">Buat grup baru</h2>
+      <form id="f-buat" class="space-y-4" novalidate>
+        <div class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+          <div><label class="block text-sm mb-1" for="b-nama">Nama grup (tampil di kartu toko)</label><input id="b-nama" maxlength="60" class={INPUT} placeholder="contoh: Free Fire" /></div>
+          <div><label class="block text-sm mb-1" for="b-cari">Saring daftar game</label><input id="b-cari" class={INPUT} placeholder="ketik nama game" /></div>
+        </div>
+        <div>
+          <p class="text-sm mb-2">Pilih game yang masuk grup (hanya game yang belum punya grup)</p>
+          <div id="b-list" class="space-y-2"></div>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <button class={BTN} id="b-simpan">Buat grup</button>
+          <span id="b-msg" class="text-sm" role="status"></span>
+        </div>
+      </form>
+    </section>
+
+    <section class={CARD}>
+      <h2 class="font-display text-lg font-semibold">Grup yang ada</h2>
+      <div id="grup" class="space-y-4"></div>
+    </section>
+  </div>
+</AdminLayout>
+
+<script>
+  import { getSupabase } from '@/lib/supabase';
+  import { esc, stateBlock, pesanError } from '@/lib/admin-ui';
+  import { saranLabel, susunGrup, pindahVarian, type GameAdmin, type GrupAdmin } from '@/lib/topup/groups';
+
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const BTN = 'rounded-lg border border-ink-900/15 dark:border-cream-100/15 px-3 py-1.5 text-xs hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
+  const INP = 'rounded-lg border border-ink-900/15 dark:border-cream-100/15 bg-transparent px-2 py-1 text-sm';
+  let edit = false;
+  let games: GameAdmin[] = [];
+  let grup: GrupAdmin[] = [];
+  let lepas: GameAdmin[] = [];
+
+  const status = (aktif: boolean) => `<span class="rounded-full px-2 py-0.5 text-xs ${aktif ? 'bg-teal-500/15 text-teal-700 dark:text-teal-400' : 'bg-ink-500/10'}">${aktif ? 'Dijual' : 'Disembunyikan'}</span>`;
+
+  document.addEventListener('admin:ready', (e) => {
+    const r = (e as CustomEvent).detail?.role;
+    edit = r === 'owner' || r === 'admin';
+    if (!edit) { el('gate').classList.remove('hidden'); el('sec-buat').classList.add('hidden'); }
+    el('f-buat').addEventListener('submit', (ev) => { ev.preventDefault(); void buat(); });
+    el('b-cari').addEventListener('input', tampilPilihan);
+    el('b-nama').addEventListener('input', saranUlang);
+    el('b-list').addEventListener('change', (ev) => {
+      const cb = ev.target as HTMLInputElement;
+      if (cb.dataset.pilih === undefined) return;
+      const lbl = el('b-list').querySelector(`[data-lbl="${CSS.escape(cb.value)}"]`) as HTMLInputElement | null;
+      if (lbl) lbl.disabled = !cb.checked;
+    });
+    el('grup').addEventListener('click', (ev) => void klikGrup(ev));
+    el('grup').addEventListener('change', (ev) => void ubahGrup(ev));
+    void muat();
+  });
+
+  async function muat() {
+    const { data, error } = await getSupabase()!.from('topup_games')
+      .select('slug,name,active,sort,group_name,variant_label').order('name');
+    if (error) { el('grup').innerHTML = stateBlock('error', pesanError(error)); return; }
+    games = (data ?? []) as GameAdmin[];
+    ({ grup, lepas } = susunGrup(games));
+    tampilPilihan();
+    tampilGrup();
+  }
+
+  // ─── Buat grup ───
+  function tampilPilihan() {
+    const box = el('b-list');
+    // Simpan centang dan label yang sudah diisi supaya menyaring tidak menghapusnya.
+    // Label yang diubah admin (termasuk dikosongkan dengan sengaja) dipertahankan
+    // apa adanya beserta tandanya, supaya saran otomatis tidak menimpanya.
+    const lama = new Map<string, { on: boolean; lbl: string; diubah: boolean }>();
+    box.querySelectorAll<HTMLInputElement>('[data-pilih]').forEach((cb) => {
+      const lbl = box.querySelector(`[data-lbl="${CSS.escape(cb.value)}"]`) as HTMLInputElement | null;
+      lama.set(cb.value, { on: cb.checked, lbl: lbl?.value ?? '', diubah: Boolean(lbl?.dataset.diubah) });
+    });
+    const q = el<HTMLInputElement>('b-cari').value.trim().toLowerCase();
+    const nama = el<HTMLInputElement>('b-nama').value;
+    const list = lepas.filter((g) => !q || g.name.toLowerCase().includes(q) || lama.get(g.slug)?.on);
+    if (!lepas.length) { box.innerHTML = stateBlock('empty', 'Semua game di toko sudah masuk grup. Tambah game baru di Katalog & Pengaturan.'); return; }
+    box.innerHTML = list.map((g) => {
+      const s = lama.get(g.slug);
+      const on = s?.on ?? false;
+      return `<div class="flex flex-wrap items-center gap-3 rounded-xl border border-ink-900/10 dark:border-cream-100/10 p-2 text-sm">
+        <label class="flex flex-1 min-w-[12rem] items-center gap-2"><input type="checkbox" data-pilih value="${esc(g.slug)}" ${on ? 'checked' : ''} /> ${esc(g.name)} ${status(g.active)}</label>
+        <label class="flex items-center gap-2 text-xs">Label pilihan
+          <input class="${INP} w-44" maxlength="40" data-lbl="${esc(g.slug)}" value="${esc(s?.diubah ? s.lbl : saranLabel(g.name, nama))}" ${s?.diubah ? 'data-diubah="1"' : ''} placeholder="kosong = nama game" ${on ? '' : 'disabled'} /></label>
+      </div>`;
+    }).join('') || stateBlock('empty', 'Tidak ada game yang cocok dengan saringan.');
+  }
+
+  // Nama grup berubah: perbarui saran label yang belum disentuh admin.
+  function saranUlang() {
+    const nama = el<HTMLInputElement>('b-nama').value;
+    el('b-list').querySelectorAll<HTMLInputElement>('[data-lbl]').forEach((i) => {
+      const g = lepas.find((x) => x.slug === i.dataset.lbl);
+      if (!g || i.dataset.diubah) return;
+      i.value = saranLabel(g.name, nama);
+    });
+  }
+  document.addEventListener('input', (ev) => { const t = ev.target as HTMLElement; if (t.dataset?.lbl) t.dataset.diubah = '1'; });
+
+  async function buat() {
+    if (!edit) return;
+    const msg = el('b-msg');
+    const nama = el<HTMLInputElement>('b-nama').value.trim();
+    const pilih = [...el('b-list').querySelectorAll<HTMLInputElement>('[data-pilih]:checked')].map((cb) => ({
+      slug: cb.value,
+      label: ((el('b-list').querySelector(`[data-lbl="${CSS.escape(cb.value)}"]`) as HTMLInputElement | null)?.value.trim() || null),
+    }));
+    if (!nama) { msg.textContent = 'Isi nama grup dulu.'; return; }
+    if (pilih.length < 2) { msg.textContent = 'Pilih minimal 2 game. Game tunggal tidak perlu grup.'; return; }
+    const sama = grup.find((x) => x.nama.toLowerCase() === nama.toLowerCase());
+    if (sama && !confirm(`Grup "${sama.nama}" sudah ada. Masukkan game ini ke grup itu?`)) return;
+    const b = el<HTMLButtonElement>('b-simpan');
+    b.disabled = true; msg.textContent = 'Menyimpan…';
+    const namaFinal = sama?.nama ?? nama;
+    const dasar = sama ? Math.max(...sama.varian.map((v) => v.sort)) + 1 : Math.min(...pilih.map((p) => games.find((g) => g.slug === p.slug)?.sort ?? 0));
+    const sb = getSupabase()!;
+    const hasil = await Promise.all(pilih.map((p, i) =>
+      sb.from('topup_games').update({ group_name: namaFinal, variant_label: p.label, sort: dasar + i }).eq('slug', p.slug)));
+    b.disabled = false;
+    const err = hasil.find((r) => r.error)?.error;
+    msg.textContent = err ? pesanError(err) : `Grup ${namaFinal} tersimpan dengan ${pilih.length} game.`;
+    el<HTMLInputElement>('b-nama').value = '';
+    el('b-list').innerHTML = '';
+    await muat();
+  }
+
+  // ─── Grup yang ada ───
+  function tampilGrup() {
+    const box = el('grup');
+    if (!grup.length) { box.innerHTML = stateBlock('empty', 'Belum ada grup. Setiap game tampil sebagai kartu sendiri di toko.'); return; }
+    const dis = edit ? '' : 'disabled';
+    box.innerHTML = grup.map((g, gi) => {
+      const peringatan = g.aktif === 0
+        ? '<p class="text-xs text-amber-700 dark:text-amber-400">Belum ada pilihan yang Dijual, jadi kartu ini belum tampil di toko. Centang Dijual pada minimal satu game.</p>'
+        : g.aktif === 1 ? '<p class="text-xs text-ink-500 dark:text-cream-300/60">Baru satu pilihan yang Dijual. Pembeli tidak melihat tombol pilihan region sampai ada dua.</p>' : '';
+      return `<div class="rounded-xl border border-ink-900/10 dark:border-cream-100/10 p-4 space-y-3" data-gi="${gi}">
+        <div class="flex flex-wrap items-end gap-3">
+          <label class="flex-1 min-w-[12rem] text-xs">Nama grup<br><input class="${INP} w-full" maxlength="60" data-nama-grup value="${esc(g.nama)}" ${dis} /></label>
+          <p class="text-xs text-ink-500 dark:text-cream-300/60">Di toko: 1 kartu, ${g.aktif} dari ${g.varian.length} pilihan dijual</p>
+          ${edit ? `<button type="button" class="${BTN}" data-bubar>Bubarkan grup</button>` : ''}
+        </div>
+        ${peringatan}
+        <table class="w-full text-sm">
+          <thead><tr class="text-left text-xs text-ink-500 dark:text-cream-300/60"><th class="py-1">Urutan</th><th>Game (nama di Sancay)</th><th>Label pilihan untuk pembeli</th><th>Dijual</th><th></th></tr></thead>
+          <tbody>${g.varian.map((v, vi) => `<tr class="border-t border-ink-900/5 dark:border-cream-100/5" data-slug="${esc(v.slug)}">
+            <td class="py-1.5 pr-2 whitespace-nowrap">${edit ? `<button type="button" class="${BTN}" data-naik ${vi === 0 ? 'disabled' : ''} aria-label="Naikkan">↑</button> <button type="button" class="${BTN}" data-turun ${vi === g.varian.length - 1 ? 'disabled' : ''} aria-label="Turunkan">↓</button>` : vi + 1}</td>
+            <td class="pr-2">${esc(v.name)}</td>
+            <td class="pr-2"><input class="${INP} w-full max-w-[14rem]" maxlength="40" data-label value="${esc(v.variant_label ?? '')}" placeholder="${esc(saranLabel(v.name, g.nama) || 'kosong = nama game')}" ${dis} /></td>
+            <td><input type="checkbox" data-aktif ${v.active ? 'checked' : ''} ${dis} /></td>
+            <td class="text-right">${edit ? `<button type="button" class="${BTN}" data-keluar>Keluarkan</button>` : ''}</td>
+          </tr>`).join('')}</tbody>
+        </table>
+        ${edit && lepas.length ? `<div class="flex flex-wrap items-center gap-2 text-xs">
+          <select class="${INP}" data-tambah-pilih><option value="">Tambah game ke grup ini…</option>${lepas.map((x) => `<option value="${esc(x.slug)}">${esc(x.name)}</option>`).join('')}</select>
+          <button type="button" class="${BTN}" data-tambah>Tambah</button></div>` : ''}
+      </div>`;
+    }).join('');
+  }
+
+  async function perbarui(slug: string, ubah: Record<string, unknown>) {
+    const { error } = await getSupabase()!.from('topup_games').update(ubah).eq('slug', slug);
+    if (error) alert(pesanError(error));
+    return !error;
+  }
+
+  async function klikGrup(ev: Event) {
+    const b = (ev.target as HTMLElement).closest('button') as HTMLButtonElement | null;
+    if (!b || !edit) return;
+    const g = grup[Number((b.closest('[data-gi]') as HTMLElement).dataset.gi)];
+    const slug = (b.closest('[data-slug]') as HTMLElement | null)?.dataset.slug;
+    b.disabled = true;
+    if (b.dataset.naik !== undefined || b.dataset.turun !== undefined) {
+      const ubah = pindahVarian(g.varian, slug!, b.dataset.naik !== undefined ? -1 : 1);
+      await Promise.all(ubah.map((u) => perbarui(u.slug, { sort: u.sort })));
+    } else if (b.dataset.keluar !== undefined) {
+      if (!confirm('Keluarkan game ini dari grup? Game tetap di toko sebagai kartu sendiri.')) { b.disabled = false; return; }
+      await perbarui(slug!, { group_name: null, variant_label: null });
+    } else if (b.dataset.bubar !== undefined) {
+      if (!confirm(`Bubarkan grup ${g.nama}? Semua game tetap di toko, masing-masing sebagai kartu sendiri.`)) { b.disabled = false; return; }
+      await Promise.all(g.varian.map((v) => perbarui(v.slug, { group_name: null, variant_label: null })));
+    } else if (b.dataset.tambah !== undefined) {
+      const pilih = (b.parentElement!.querySelector('[data-tambah-pilih]') as HTMLSelectElement).value;
+      const x = lepas.find((y) => y.slug === pilih);
+      if (!x) { b.disabled = false; return; }
+      await perbarui(x.slug, { group_name: g.nama, variant_label: saranLabel(x.name, g.nama) || null, sort: Math.max(...g.varian.map((v) => v.sort)) + 1 });
+    }
+    await muat();
+  }
+
+  async function ubahGrup(ev: Event) {
+    if (!edit) return;
+    const t = ev.target as HTMLInputElement;
+    const g = grup[Number((t.closest('[data-gi]') as HTMLElement).dataset.gi)];
+    const slug = (t.closest('[data-slug]') as HTMLElement | null)?.dataset.slug;
+    if (t.dataset.namaGrup !== undefined) {
+      const nama = t.value.trim();
+      if (!nama) { t.value = g.nama; alert('Nama grup tidak boleh kosong. Pakai Bubarkan grup untuk memisahkan game.'); return; }
+      await Promise.all(g.varian.map((v) => perbarui(v.slug, { group_name: nama })));
+      await muat();
+    } else if (t.dataset.label !== undefined) {
+      await perbarui(slug!, { variant_label: t.value.trim() || null });
+      const v = games.find((x) => x.slug === slug); if (v) v.variant_label = t.value.trim() || null;
+    } else if (t.dataset.aktif !== undefined) {
+      if (await perbarui(slug!, { active: t.checked })) await muat();
+      else t.checked = !t.checked;
+    }
+  }
+</script>

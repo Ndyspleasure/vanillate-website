@@ -1,7 +1,7 @@
 // Tes grup game katalog (src/lib/topup/groups.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { kelompokkan, saringKartu, type GameKatalog } from '../src/lib/topup/groups.ts';
+import { kelompokkan, saringKartu, saranLabel, susunGrup, pindahVarian, type GameKatalog, type GameAdmin } from '../src/lib/topup/groups.ts';
 
 const g = (x: Partial<GameKatalog> & { slug: string }): GameKatalog =>
   ({ name: x.slug, category: 'Mobile', image: null, popular: false, from_price: 5000, ...x });
@@ -47,4 +47,40 @@ test('saringKartu: kata kunci cocok dengan nama varian dan label', () => {
   assert.deepEqual(saringKartu(k, 'Global', '').map((x) => x.key), ['g:free fire']);
   assert.deepEqual(saringKartu(k, 'PC', 'genshin').map((x) => x.key), ['s:gi']);
   assert.equal(saringKartu(k, '', '').length, 3);
+});
+
+test('saranLabel: kode region di kurung jadi nama negara', () => {
+  assert.equal(saranLabel('Garena Free Fire (ID)'), 'Indonesia');
+  assert.equal(saranLabel('Garena Free Fire (BR)'), 'Brazil');
+  assert.equal(saranLabel('Garena Free Fire (PH)'), 'Filipina');
+  assert.equal(saranLabel('Game X (Server Asia)'), 'Server Asia');
+  assert.equal(saranLabel('Free Fire Malaysia', 'Free Fire'), 'Malaysia');
+  assert.equal(saranLabel('Free Fire MY', 'free fire'), 'Malaysia');
+  assert.equal(saranLabel('Mobile Legends', 'Free Fire'), '');
+  assert.equal(saranLabel('Free Fire', 'Free Fire'), '');
+});
+
+const a = (x: Partial<GameAdmin> & { slug: string }): GameAdmin =>
+  ({ name: x.slug, active: true, sort: 0, group_name: null, variant_label: null, ...x });
+
+test('susunGrup: grup tanpa beda huruf, varian urut Urutan lalu nama', () => {
+  const { grup, lepas } = susunGrup([
+    a({ slug: 'ff-ph', name: 'FF (PH)', group_name: 'Free Fire', sort: 2, active: false }),
+    a({ slug: 'ml', name: 'Mobile Legends' }),
+    a({ slug: 'ff-id', name: 'FF (ID)', group_name: ' free fire ', sort: 1 }),
+    a({ slug: 'ff-br', name: 'FF (BR)', group_name: 'FREE FIRE', sort: 1 }),
+  ]);
+  assert.equal(grup.length, 1);
+  assert.deepEqual(grup[0].varian.map((v) => v.slug), ['ff-br', 'ff-id', 'ff-ph']);
+  assert.equal(grup[0].aktif, 2);
+  assert.deepEqual(lepas.map((v) => v.slug), ['ml']);
+});
+
+test('pindahVarian: mulai dari Urutan terkecil, hanya yang berubah', () => {
+  const v = [a({ slug: 'x', sort: 5 }), a({ slug: 'y', sort: 5 }), a({ slug: 'z', sort: 5 })];
+  assert.deepEqual(pindahVarian(v, 'z', -1), [{ slug: 'z', sort: 6 }, { slug: 'y', sort: 7 }]);
+  assert.deepEqual(pindahVarian(v, 'x', -1), []);
+  assert.deepEqual(pindahVarian(v, 'z', 1), []);
+  const w = [a({ slug: 'p', sort: 0 }), a({ slug: 'q', sort: 1 })];
+  assert.deepEqual(pindahVarian(w, 'p', 1), [{ slug: 'q', sort: 0 }, { slug: 'p', sort: 1 }]);
 });

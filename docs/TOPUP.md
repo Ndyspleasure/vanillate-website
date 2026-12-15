@@ -74,7 +74,7 @@ admin diberi tahu di Discord. Admin bisa menekan **Coba kirim lagi** atau
 | `/topup/riwayat` | Cari pesanan (invoice + email/WA) atau riwayat akun Google (`topup_my_orders`). Tombol **Beli lagi** muncul bila toko buka, game aktif, dan nominal yang sama masih dijual (`buy_again`); game, nominal, dan ID akun dibawa ke `/topup/beli` lewat `sessionStorage` (bukan URL). Bila tidak, tombol **Cari produk serupa**: game masih aktif ke `/topup/beli/?g=` (nominal lain), game tutup ke katalog kategori yang sama (`/?kat=`). Tanpa query tambahan |
 | `/support#lapor-pesanan` | **Lapor pesanan lewat WhatsApp** (keputusan pemilik 2026-12-14: masalah top up langsung ke WhatsApp, tanpa email). Pembeli memilih pesanan (dari `localStorage` `topup:<invoice>` perangkat ini, riwayat akun Google lewat `topup_my_orders`, atau ketik nomor invoice), memilih masalah, menulis catatan, lalu wa.me terbuka dengan pesan berisi invoice, game, produk, ID akun, status, waktu, dan total. **Kunci akses dan alamat halaman admin tidak pernah ikut** (keputusan pemilik 2026-12-14); admin mencari nomor invoice di `/admin/topup`. Halaman invoice menautkan `?invoice=` dan menyimpan kuncinya di perangkat supaya pesanan muncul di daftar. Logika `src/lib/topup/report.ts` (tes `tests/topup-report.test.ts`), komponen `src/components/topup/StoreOrderReport.astro` |
 | `/admin/topup` | Pesanan, ringkasan hari ini, saldo Sancay, cek, kirim ulang, refund. `?q=` mengisi kolom cari (hanya untuk admin, tidak ditautkan dari halaman publik) |
-| `/admin/topup/katalog` | Pengaturan toko, sinkron katalog, grup game (§3b), lihat nominal lalu tambah game dari Sancay (saring per **Pack** dan **Kategori**, tombol **Muat lagi** untuk halaman berikutnya, saringan hasil di browser: sembunyikan yang sudah di toko, urutkan, batas harga mulai), harga per game/produk |
+| `/admin/topup/katalog` | Pengaturan toko, sinkron katalog, lihat nominal lalu tambah game dari Sancay (saring per **Pack** dan **Kategori**, tombol **Muat lagi** untuk halaman berikutnya, saringan hasil di browser: sembunyikan yang sudah di toko, urutkan, batas harga mulai), harga per game/produk |
 
 **Pencarian katalog Sancay (CMS).** Kata kunci, pack, kategori, dan halaman
 diteruskan apa adanya ke `GET /products` Sancay lewat relay (`searchOptions()`
@@ -112,6 +112,7 @@ tanpa info pack tidak menghapus pack yang tersimpan. Kolom ini **hanya untuk
 CMS**: tabel `topup_games` tidak bisa dibaca anon dan `topup_catalog()` /
 `topup_game()` tidak menyertakannya (dites di `supabase/tests/topup.test.sql`).
 Biaya: satu kolom, tanpa query tambahan.
+| `/admin/topup/grup` | Grup Game: satukan beberapa game menjadi satu kartu di toko (§3b) |
 | `/admin/topup/voucher` | Voucher (langsung lewat RLS, editor), batas total dan per pembeli, statistik `topup_voucher_stats()` (§3a) |
 | `/admin/topup/banner`, `/admin/topup/flashsale` | Banner beranda dan Flash Sale (`docs/TOPUP-PROMO.md`) |
 | `/admin/topup/laporan` | Laporan agregat `topup_report` |
@@ -160,8 +161,26 @@ bawah modal.
 
 Katalog Sancay memecah satu game menjadi banyak produk (Free Fire Indonesia,
 Free Fire Brazil, Free Fire Malaysia, ...), jadi beranda toko cepat penuh.
-Admin bisa menyatukannya menjadi **satu kartu** di `/admin/topup/katalog`
-› Game di toko:
+Admin bisa menyatukannya menjadi **satu kartu** di halaman tersendiri
+**`/admin/topup/grup`** (menu Top Up › Grup Game, sejak 2026-12-15 dipisah dari
+Katalog atas permintaan pemilik supaya tidak tercampur dengan harga dan markup;
+Katalog hanya menampilkan lencana grup dan tautan ke halaman ini):
+
+- **Buat grup baru**: isi nama grup, centang minimal dua game yang belum punya
+  grup, periksa label pilihan. Label disarankan otomatis dari nama game
+  (`saranLabel()`: `Garena Free Fire (ID)` jadi `Indonesia`, `(BR)` jadi
+  `Brazil`, `(PH)` jadi `Filipina`).
+- **Grup yang ada**: ganti nama grup (semua varian ikut), ubah label, centang
+  Dijual, naik turunkan urutan pilihan (`pindahVarian()`, penomoran mulai dari
+  Urutan terkecil grup supaya posisi kartu di toko tidak bergeser), tambah atau
+  keluarkan game, bubarkan grup. Peringatan tampil bila belum ada varian yang
+  Dijual (kartu tidak tampil) atau baru satu (tombol pilihan region belum muncul).
+- Biaya halaman: satu SELECT `topup_games` saat dibuka, satu UPDATE per
+  perubahan lewat RLS (kolom yang memang sudah boleh diubah editor), tanpa
+  polling dan tanpa perubahan skema. Logika murni di `src/lib/topup/groups.ts`
+  (`susunGrup`, `saranLabel`, `pindahVarian`), tes `tests/topup-groups.test.ts`.
+
+Kolom yang dipakai:
 
 - **Grup (nama kartu di toko)** (`topup_games.group_name`, maks. 60 karakter):
   game dengan nama grup sama masuk satu kartu. Huruf besar kecil dan spasi di
