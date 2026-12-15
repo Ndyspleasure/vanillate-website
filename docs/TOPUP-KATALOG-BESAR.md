@@ -70,7 +70,7 @@ CMS (JWT editor) ──INSERT──▶ topup_admin_jobs ──trigger──▶ p
 
 | Jenis | Isi | Batas per langkah |
 |---|---|---|
-| `catalog_scan` | Membaca daftar game Sancay `pack=all` halaman demi halaman sampai `last_page`, menyimpan ke `topup_sancay_catalog` | 5 halaman, jeda 300 md |
+| `catalog_scan` | Membaca daftar game Sancay pack satu per satu (`pack=all` = pack 1 sampai 20 kecuali pack 10), halaman demi halaman sampai `last_page`, menyimpan ke `topup_sancay_catalog` | 5 halaman, jeda 300 md |
 | `import` | Mengimpor game dari pemindaian terakhir yang belum ada (atau daftar `slugs`), mengisi kategori dan peringkat | 8 game |
 | `sync_all` | Sinkron modal, stok, dan nominal semua game (termasuk yang disembunyikan dan digabung) | 10 game |
 | `auto_merge` | Menyusun keluarga (`planFamilies`) lalu `topup_merge_apply` | sekali jalan |
@@ -142,6 +142,16 @@ sampai 3 kali per permintaan), lalu bila masih sibuk melanjutkan di langkah
 berikut dari halaman atau game yang sama, bukan gagal. Satu langkah berhenti
 menunggu setelah sekitar 60 detik supaya jauh di bawah batas waktu Edge
 Function. Game yang tertunda karena sibuk tidak ditandai gagal.
+
+**Pack 10 tidak dipindai (keputusan pemilik 2026-12-15).** Pemindaian pertama
+`pack=all` ternyata berisi sekitar 1.308 halaman (±78 ribu judul), hampir
+semuanya pack 10: kode game PC (Steam), DLC, software, dan akses gift card.
+Itu bukan top up dan tidak dijual di Vanillate Store. Sejak itu "semua pack"
+berarti pack 1 sampai 20 kecuali pack 10 (`SCAN_PACKS` dan `EXCLUDED_PACKS` di
+`jobs.ts`), dipindai satu pack per rantai langkah (`params.packs` = pack yang
+masih menunggu). Pack kosong selesai di halaman 1. Baris pack 10 yang terselip
+tidak disimpan, dan permintaan `pack: "10"` ditolak tanpa memanggil Sancay.
+Semua hasil impor tetap tersembunyi sampai pemilik memilih yang dijual.
 
 ## 7. Kode dan tes
 

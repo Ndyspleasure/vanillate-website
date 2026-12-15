@@ -38,6 +38,15 @@ export function busyWait(status: number | null, message: unknown): number | null
   const s = Number(/retry after\s+(\d+)/i.exec(m)?.[1]);
   return Math.min(20, Math.max(3, Number.isFinite(s) && s > 0 ? s + 1 : 10));
 }
+/**
+ * Pack Sancay yang tidak masuk Vanillate Store (keputusan pemilik 2026-12-15):
+ * pack 10 berisi sekitar 75 ribu Steam CD Key, DLC, dan lisensi software, bukan
+ * top up ke ID akun. Pindai "semua" berarti pack 1 sampai 20 satu per satu
+ * tanpa pack ini; baris pack ini juga dibuang bila tetap terbawa.
+ */
+export const EXCLUDED_PACKS = ['10'] as const;
+export const SCAN_PACKS: string[] = Array.from({ length: 20 }, (_, i) => String(i + 1)).filter((x) => !(EXCLUDED_PACKS as readonly string[]).includes(x));
+
 /** Berapa kali satu permintaan yang sibuk dicoba lagi dalam satu langkah. */
 const BUSY_TRIES = 3;
 /** Satu langkah berhenti menunggu Sancay setelah sekitar 60 detik, lalu lanjut di langkah berikut. */
@@ -101,7 +110,16 @@ async function runSearch(io: IO, p: Record<string, any>): Promise<JobOutcome> {
 async function runScan(io: IO, job: Job): Promise<JobOutcome> {
   const p = job.params;
   let page = Number.isInteger(p.page) && p.page > 0 ? p.page : 1;
-  const pack = p.pack === undefined || p.pack === 'all' ? 'all' : packOf(p.pack) ?? 'all';
+  // "Semua pack" = antrean pack satu per satu (SCAN_PACKS), bukan daftar gabungan
+  // Sancay yang didominasi pack 10. p.packs = pack yang masih menunggu.
+  const queue: string[] = Array.isArray(p.packs)
+    ? p.packs.map((x: unknown) => packOf(x)).filter((x: string | null): x is string => Boolean(x) && !(EXCLUDED_PACKS as readonly string[]).includes(x!))
+    : p.pack === undefined || p.pack === 'all' ? [...SCAN_PACKS] : [];
+  const pack = queue.length ? queue[0] : packOf(p.pack) ?? SCAN_PACKS[0];
+  const rest = queue.slice(1);
+  if ((EXCLUDED_PACKS as readonly string[]).includes(pack)) {
+    return { ok: false, error: `Pack ${pack} tidak dipindai: isinya kode game PC, DLC, dan software, bukan top up (keputusan pemilik 2026-12-15).` };
+  }
   let seen = Number(p.seen) || 0;
   let last = 1;
   const start = Date.now();
@@ -116,23 +134,29 @@ async function runScan(io: IO, job: Job): Promise<JobOutcome> {
       r = await io.relay('GET', `/products?pack=${pack}&page=${page}`);
     }
     if (r.status !== 200 && busyWait(r.status, r.data?.message ?? r.data?.error) !== null) {
-      return { ok: true, result: { done: false, busy: true, next_page: page, games: seen }, next: chain('catalog_scan', p, { page, seen }) };
+      return { ok: true, result: { done: false, busy: true, pack, next_page: page, games: seen }, next: chain('catalog_scan', p, { pack, ...(queue.length ? { packs: queue } : {}), page, seen }) };
     }
     if (r.status !== 200) return { ok: false, error: `Halaman ${page}: ${r.data?.message ?? r.data?.error ?? `Relay ${r.status}`}` };
-    const rows = (Array.isArray(r.data?.games) ? r.data.games : []).map(scanRow).filter((g: any) => SLUG.test(g.slug));
+    const all = (Array.isArray(r.data?.games) ? r.data.games : []).map(scanRow).filter((g: any) => SLUG.test(g.slug));
+    const rows = all.filter((g: any) => !(EXCLUDED_PACKS as readonly string[]).includes(g.pack ?? pack));
     if (rows.length) await io.rpc('topup_sancay_catalog_upsert', { p_rows: rows, p_scan: job.root_id });
     seen += rows.length;
-    last = Number.isInteger(r.data?.last_page) ? r.data.last_page : (rows.length ? page + 1 : page);
+    last = Number.isInteger(r.data?.last_page) ? r.data.last_page : (all.length ? page + 1 : page);
     // Jangan menganggap halaman pertama sebagai seluruh katalog: lanjut sampai
     // halaman terakhir yang disebut Sancay, atau sampai halaman kosong.
-    if (!rows.length || page >= last) {
+    if (!all.length || page >= last) {
+      if (rest.length) {
+        return { ok: true, result: { done: false, pack, pack_done: true, games: seen, next_pack: rest[0] },
+                 next: chain('catalog_scan', p, { pack: rest[0], packs: rest, page: 1, seen }) };
+      }
       const next = p.then_import ? { type: 'import' as const, params: { popular_only: Boolean(p.popular_only), merge: p.merge !== false } } : null;
       return { ok: true, result: { done: true, pages: page, games: seen, pack }, next };
     }
     page += 1;
     await pause(300);
   }
-  return { ok: true, result: { done: false, next_page: page, last_page: last, games: seen }, next: chain('catalog_scan', p, { page, seen }) };
+  return { ok: true, result: { done: false, pack, next_page: page, last_page: last, games: seen },
+           next: chain('catalog_scan', p, { pack, ...(queue.length ? { packs: queue } : {}), page, seen }) };
 }
 
 async function runImport(io: IO, job: Job): Promise<JobOutcome> {

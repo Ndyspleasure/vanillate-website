@@ -67,7 +67,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
   // Tugas yang bisa dijalankan dari halaman ini. Jenis dan params sama dengan
   // supabase/functions/_shared/topup/jobs.ts.
   const AKSI = [
-    { key: 'scan', type: 'catalog_scan', params: { pack: 'all' }, judul: 'Pindai katalog Sancay', teks: 'Membaca semua halaman daftar game Sancay di semua pack. Tidak mengubah toko.' },
+    { key: 'scan', type: 'catalog_scan', params: { pack: 'all' }, judul: 'Pindai katalog Sancay', teks: 'Membaca semua halaman daftar game Sancay, pack satu per satu. Pack 10 (kode game PC, DLC, software) dilewati. Tidak mengubah toko.' },
     { key: 'scan_import', type: 'catalog_scan', params: { pack: 'all', then_import: true }, judul: 'Pindai lalu impor semua', teks: 'Pindai, lalu impor setiap game yang belum ada (disembunyikan), lalu Gabung Pack otomatis.' },
     { key: 'import_pop', type: 'import', params: { popular_only: true }, judul: 'Impor game populer', teks: 'Impor game populer Indonesia dari pemindaian terakhir yang belum ada di toko.' },
     { key: 'import_all', type: 'import', params: {}, judul: 'Impor semua yang belum ada', teks: 'Impor seluruh game dari pemindaian terakhir yang belum ada di toko.' },
