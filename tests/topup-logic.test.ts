@@ -5,7 +5,7 @@ import { createHash, createHmac } from 'node:crypto';
 import { duitkuMethodMinimum,
   duitkuCallbackSignature, duitkuDatetime, duitkuInquirySignature, duitkuMethodsSignature, duitkuStatusSignature,
   categoryOf, gameRow, packOf, sameCategory, sancaySearchPath, searchGames, searchOptions, INVOICE_RE, md5, newInvoice, newLookupKey, normalizeWa, parseCheckout, parseDuitkuCallback,
-  productRows, publicOrder, relayHeaders, relaySigningString, sellPrice, verifyDuitkuCallback, voucherDiscount, voucherInfo,
+  previewGame, productRows, publicOrder, relayHeaders, relaySigningString, sellPrice, verifyDuitkuCallback, voucherDiscount, voucherInfo,
   type Voucher,
 } from '../supabase/functions/_shared/topup/logic.ts';
 
@@ -156,6 +156,23 @@ test('katalog Sancay → baris tabel', () => {
   assert.equal(g.fields.length, 1);
   const rows = productRows('mobile-legends', [{ id: 1, name: 'A', price: 21500, stock_status: 'out' }, { id: 'x', price: 1 }], { pct: 5, flat: 0, roundTo: 100 });
   assert.deepEqual(rows.map((r) => [r.id, r.cost, r.price, r.in_stock]), [[1, 21500, 22600, false]]);
+});
+
+test('previewGame: nominal urut modal termurah, harga jual perkiraan, tanpa data lain', () => {
+  const p = previewGame('free-fire', {
+    game: { id: 9, name: 'Free Fire', category: 'Game', image: 'https://x/ff.png', pack: 7, secret: 'x', fields: [{ name: 'target', label: 'Player ID', required: true }] },
+    products: [
+      { id: 2, name: 'FF 140', denom_label: '140 Diamonds', price: 19000, stock_status: 'out', supplier: 'rahasia' },
+      { id: 1, name: 'FF 70', price: 9500 },
+      { id: 'x', price: 5 },
+    ],
+  }, { pct: 10, flat: 0, roundTo: 100 });
+  assert.equal(p.game.slug, 'free-fire');
+  assert.equal(p.game.pack, '7');
+  assert.equal(p.game.fields[0].label, 'Player ID');
+  assert.deepEqual(p.products.map((x) => [x.id, x.name, x.cost, x.price, x.in_stock]), [[1, 'FF 70', 9500, 10500, true], [2, '140 Diamonds', 19000, 20900, false]]);
+  assert.ok(!JSON.stringify(p).includes('rahasia') && !JSON.stringify(p).includes('secret'));
+  assert.deepEqual(previewGame('kosong', {}, { pct: 0, flat: 0, roundTo: 1 }).products, []);
 });
 
 test('packOf: hanya angka pack 1 sampai 3 digit', () => {
