@@ -1,7 +1,7 @@
 // Tes grup game katalog (src/lib/topup/groups.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { kelompokkan, saringKartu, saranLabel, susunGrup, pindahVarian, type GameKatalog, type GameAdmin } from '../src/lib/topup/groups.ts';
+import { kelompokkan, saringKartu, saranLabel, susunGrup, pindahVarian, tabKategori, type GameKatalog, type GameAdmin } from '../src/lib/topup/groups.ts';
 
 const g = (x: Partial<GameKatalog> & { slug: string }): GameKatalog =>
   ({ name: x.slug, category: 'Mobile', image: null, popular: false, from_price: 5000, ...x });
@@ -83,4 +83,37 @@ test('pindahVarian: mulai dari Urutan terkecil, hanya yang berubah', () => {
   assert.deepEqual(pindahVarian(v, 'z', 1), []);
   const w = [a({ slug: 'p', sort: 0 }), a({ slug: 'q', sort: 1 })];
   assert.deepEqual(pindahVarian(w, 'p', 1), [{ slug: 'q', sort: 0 }, { slug: 'p', sort: 1 }]);
+});
+
+test('kategori toko: tag dari katalog, tebakan dari nama bila kosong, tab berurutan', () => {
+  const k = kelompokkan([
+    g({ slug: 'ml', name: 'Mobile Legends', popular: true, tags: ['mobile'] }),
+    g({ slug: 'steam', name: 'Steam Wallet IDR', category: 'Layanan Lainnya', tags: [] }),
+    g({ slug: 'gi', name: 'Genshin Impact', tags: ['mobile', 'rpg', 'asing'] }),
+  ]);
+  assert.deepEqual(k.map((x) => x.tags), [['mobile'], ['voucher'], ['mobile', 'rpg']]);
+  assert.deepEqual(tabKategori(k).map((t) => t.key), ['populer', 'mobile', 'rpg', 'voucher']);
+  assert.ok(tabKategori(k).every((t) => !/[—–]| - /.test(t.label)));
+  assert.deepEqual(saringKartu(k, 'populer', '').map((x) => x.slug), ['ml']);
+  assert.deepEqual(saringKartu(k, 'rpg', '').map((x) => x.slug), ['gi']);
+  assert.deepEqual(saringKartu(k, 'voucher', '').map((x) => x.slug), ['steam']);
+});
+
+test('cari: singkatan, urutan kata bebas, tanpa tanda baca, tidak asal cocok', () => {
+  const k = kelompokkan([
+    g({ slug: 'ml', name: 'Mobile Legends: Bang Bang' }),
+    g({ slug: 'ff', name: 'Garena Free Fire (ID)' }),
+    g({ slug: 'hsr', name: 'Honkai: Star Rail' }),
+    g({ slug: 'pb', name: 'Point Blank Zepetto' }),
+  ]);
+  const s = (q: string) => saringKartu(k, '', q).map((x) => x.slug);
+  assert.deepEqual(s('ml'), ['ml']);
+  assert.deepEqual(s('MLBB'), ['ml']);
+  assert.deepEqual(s('ff'), ['ff']);
+  assert.deepEqual(s('legends mobile'), ['ml']);
+  assert.deepEqual(s('honkai star rail'), ['hsr']);
+  assert.deepEqual(s('hsr'), ['hsr']);
+  assert.deepEqual(s('free-fire'), ['ff']);
+  assert.deepEqual(s('zzzzz'), []);
+  assert.deepEqual(s(''), ['ml', 'ff', 'hsr', 'pb']);
 });

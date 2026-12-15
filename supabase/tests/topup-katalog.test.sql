@@ -226,6 +226,26 @@ end $$;
 reset role;
 reset request.jwt.claims;
 
+-- Tugas langsung lewat SQL (tanpa JWT, perintah pemilik) ikut pagar satu tugas besar.
+do $$
+declare j bigint;
+begin
+  insert into public.topup_admin_jobs (type, params) values ('catalog_scan', '{"pack":"all"}') returning id into j;
+  if (select created_by from public.topup_admin_jobs where id = j) is not null then raise exception 'GAGAL: tugas SQL punya pembuat'; end if;
+  update public.topup_admin_jobs set status = 'queued', error = null, finished_at = null where id = j;
+  begin
+    insert into public.topup_admin_jobs (type) values ('auto_merge');
+    raise exception 'GAGAL: tugas besar lewat SQL bisa berjalan bersamaan';
+  exception when raise_exception then
+    if sqlerrm like 'GAGAL%' then raise; end if;
+  end;
+  -- Langkah rantai (punya induk) tidak tertahan pagar ini.
+  insert into public.topup_admin_jobs (type, parent_id) values ('import', j) returning id into j;
+  if (select root_id from public.topup_admin_jobs where id = j) is null then raise exception 'GAGAL: langkah rantai ditolak'; end if;
+  update public.topup_admin_jobs set status = 'cancelled' where type in ('catalog_scan', 'import') and status in ('queued', 'running', 'error');
+  raise notice 'LULUS: tugas SQL ikut pagar tugas besar';
+end $$;
+
 -- Impor: kategori terkunci tidak ditimpa, peringkat diisi; katalog Sancay untuk cakupan.
 do $$
 declare r jsonb;
@@ -249,6 +269,8 @@ begin
   if (r->'sancay'->>'games')::integer <> 3 or (r->'sancay'->>'imported')::integer <> 1 then raise exception 'GAGAL: cakupan Sancay salah (%)', r->'sancay'; end if;
   if r->'not_imported'->1->>'slug' <> 'genshin-impact' or not (r->'not_imported'->1->>'locked')::boolean then
     raise exception 'GAGAL: daftar belum diimpor salah (%)', r->'not_imported'; end if;
+  if (r->'sancay'->>'failed')::integer <> 1 or r->'not_imported'->0->>'import_error' <> 'HTTP 404' then
+    raise exception 'GAGAL: kegagalan impor tidak terlihat di cakupan (%)', r; end if;
   if (public.topup_catalog()->'games'->0->>'popular')::boolean is not true then raise exception 'GAGAL: peringkat populer tidak menandai populer'; end if;
   raise notice 'LULUS: impor kategori, peringkat, cakupan Sancay';
 end $$;

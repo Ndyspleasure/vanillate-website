@@ -86,7 +86,11 @@ Deno.serve(async (req) => {
       if (!/^[a-z0-9-]{1,100}$/.test(slug) || !/^[\w.@+-]{1,64}$/.test(target) || (zone && !/^[\w.-]{1,32}$/.test(zone))) {
         return reply(400, { error: 'Data akun tidak valid.' });
       }
-      const [g] = await io.select(`topup_games?slug=eq.${slug}&active=eq.true&select=nickname_code`);
+      // Gabung Pack: kode cek nama dari induk, atau dari anggota bila induk tidak punya.
+      const root = (await io.rpc('topup_root', { p_slug: slug })) || slug;
+      const fam = await io.select(`topup_games?or=(slug.eq.${encodeURIComponent(root)},merge_into.eq.${encodeURIComponent(root)})&select=slug,active,nickname_code`);
+      const top = fam.find((x: any) => x.slug === root);
+      const g = top?.active ? (top.nickname_code ? top : fam.find((x: any) => x.nickname_code)) : null;
       if (!g?.nickname_code) return reply(200, { supported: false });
       const q = new URLSearchParams({ game: g.nickname_code, target });
       if (zone) q.set('zone', zone);

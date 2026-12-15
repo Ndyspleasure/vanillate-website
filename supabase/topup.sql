@@ -1251,7 +1251,7 @@ as $$
            -- dan nominal yang sama masih dijual (Beli lagi). Bila tidak,
            -- game_active dan game_category dipakai tombol Cari produk serupa.
            'game_slug', coalesce(g.slug, o.game_slug), 'game_image', g.image, 'product_id', o.product_id,
-           'game_category', g.category,
+           'game_category', g.category, 'game_tags', to_jsonb(g.store_tags),
            'game_active', coalesce(st.enabled and g.active, false),
            'buy_again', coalesce(st.enabled and g.active and p.active and p.dup_of is null and not p.gone and p.in_stock, false))
            order by o.created_at desc), '[]'::jsonb)
@@ -1720,12 +1720,16 @@ begin
   new.status := 'queued'; new.result := null; new.error := null; new.attempts := 0;
   new.started_at := null; new.finished_at := null; new.created_at := now();
   if v_uid is not null then
-    -- Dari CMS: tugas baru (bukan rantai).
-    new.created_by := v_uid; new.parent_id := null; new.root_id := null;
+    -- Dari CMS (JWT admin): selalu tugas baru, bukan rantai.
+    new.created_by := v_uid; new.parent_id := null;
     if (select count(*) from public.topup_admin_jobs
          where created_by = v_uid and parent_id is null and created_at > now() - interval '1 hour') >= 30 then
       raise exception 'Batas 30 tugas per jam tercapai. Coba lagi nanti.' using errcode = 'P0001';
     end if;
+  end if;
+  if new.parent_id is null then
+    -- Tugas baru dari CMS atau langsung lewat SQL (pemilik): satu tugas besar sekaligus.
+    new.root_id := null;
     if new.type in ('catalog_scan', 'import', 'sync_all', 'auto_merge') and exists (
          select 1 from public.topup_admin_jobs
           where type in ('catalog_scan', 'import', 'sync_all', 'auto_merge') and status in ('queued', 'running')
@@ -1733,7 +1737,7 @@ begin
       raise exception 'Masih ada tugas katalog besar yang berjalan. Tunggu sampai selesai.' using errcode = 'P0001';
     end if;
     delete from public.topup_admin_jobs where created_at < now() - interval '30 days';
-  elsif new.parent_id is not null then
+  else
     select coalesce(j.root_id, j.id) into new.root_id from public.topup_admin_jobs j where j.id = new.parent_id;
   end if;
   -- Rem darurat: rantai yang tak berhenti tidak bisa menghabiskan kuota.
@@ -2082,6 +2086,8 @@ begin
                  'scanned_at', max(c.seen_at),
                  'locked', count(*) filter (where c.locked),
                  'imported', count(*) filter (where exists (select 1 from public.topup_games g where g.slug = c.slug)),
+                 'failed', count(*) filter (where c.import_error is not null
+                                              and not exists (select 1 from public.topup_games g where g.slug = c.slug)),
                  'families', count(distinct c.family_key))
                  from public.topup_sancay_catalog c),
     'popular', coalesce((
@@ -2099,7 +2105,8 @@ begin
                group by 1) r), '[]'::jsonb),
     'not_imported', coalesce((
       select jsonb_agg(jsonb_build_object('slug', c.slug, 'name', c.name, 'pack', c.pack, 'locked', c.locked,
-                                          'category', c.category, 'popular_rank', c.popular_rank, 'denom_count', c.denom_count)
+                                          'category', c.category, 'popular_rank', c.popular_rank, 'denom_count', c.denom_count,
+                                          'import_error', c.import_error)
                        order by c.popular_rank nulls last, c.name)
         from (select * from public.topup_sancay_catalog c
                where not exists (select 1 from public.topup_games g where g.slug = c.slug)

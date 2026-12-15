@@ -518,7 +518,7 @@ export function sameCategory(a: unknown, b: unknown): boolean {
   return n(a) !== '' && n(a) === n(b);
 }
 
-export interface SancaySearch { q: string; page: number; pack: string | null; category: string | null; localCategory: boolean }
+export interface SancaySearch { q: string; page: number; pack: string | null; category: string | null; localCategory: boolean; /** pack=all: semua pack Sancay, termasuk yang tidak tampil di daftar bawaan (mis. pack 16). */ allPacks?: boolean }
 
 /** Opsi pencarian katalog Sancay dari body aksi `sancay_search` (sudah divalidasi). */
 export function searchOptions(body: Record<string, unknown>): SancaySearch {
@@ -529,6 +529,7 @@ export function searchOptions(body: Record<string, unknown>): SancaySearch {
     pack: packOf(body.pack),
     category: categoryOf(body.category),
     localCategory: body.category_mode === 'local',
+    allPacks: body.pack === 'all',
   };
 }
 
@@ -538,6 +539,7 @@ export function sancaySearchPath(o: SancaySearch, withCategory = !o.localCategor
   if (o.q) q.set('q', o.q);
   if (o.page > 1) q.set('page', String(o.page));
   if (o.pack) q.set('pack', o.pack);
+  else if (o.allPacks) q.set('pack', 'all');
   if (withCategory && o.category) q.set('category', o.category);
   const s = q.toString();
   return `/products${s ? `?${s}` : ''}`;

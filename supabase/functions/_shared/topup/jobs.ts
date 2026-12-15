@@ -63,10 +63,8 @@ function metaOf(slug: string, name: string, category: unknown, products: number)
 
 async function runSearch(io: IO, p: Record<string, any>): Promise<JobOutcome> {
   const o = searchOptions({ q: p.q, page: p.page, pack: p.pack, category: p.category });
-  // Pencarian lintas semua pack (pack=all) supaya pack di luar 1 dan 7 ikut terlihat.
-  const base = sancaySearchPath(o);
-  const path = p.pack === 'all' ? `${base}${base.includes('?') ? '&' : '?'}pack=all` : base;
-  const r = await io.relay('GET', path);
+  // pack 'all' (lewat searchOptions) = lintas semua pack, supaya pack di luar 1 dan 7 ikut terlihat.
+  const r = await io.relay('GET', sancaySearchPath(o));
   if (r.status !== 200) return { ok: false, error: r.data?.message ?? r.data?.error ?? `Relay ${r.status}` };
   const games = searchGames(r.data, o.pack).slice(0, 100);
   const slugs = games.map((g: any) => g.slug).filter((s: unknown) => typeof s === 'string' && SLUG.test(s));
