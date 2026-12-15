@@ -38,7 +38,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
           <div id="produk" class="mt-4 grid gap-3 grid-cols-2 sm:grid-cols-3"></div>
         </section>
 
-        <section class={CARD}>
+        <section id="bagian-metode" class={`${CARD} scroll-mt-20`}>
           <h2 class="flex items-center gap-3 font-semibold"><span class={STEP}>3</span> Metode pembayaran</h2>
           <div id="metode" class="mt-4 grid gap-3 sm:grid-cols-2">
             <p class="text-sm text-ink-500 dark:text-cream-300/60">Pilih nominal dulu.</p>
@@ -307,7 +307,18 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     b.classList.add(...PILIH.split(' '));
     diskon = 0; kodeVoucher = ''; $('v-msg').textContent = '';
     muatMetode();
+    // Klik pembeli (bukan pilihan otomatis dari Beli lagi atau flash sale):
+    // gulir ke Metode pembayaran bila bagian itu belum terlihat di layar.
+    if (e.isTrusted) keMetode();
   });
+
+  function keMetode() {
+    const el = $('bagian-metode');
+    const atas = el.getBoundingClientRect().top;
+    if (atas > 80 && atas < innerHeight * 0.55) return;
+    const halus = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ block: 'start', behavior: halus ? 'smooth' : 'auto' });
+  }
 
   $('metode').addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('button[data-code]') as HTMLButtonElement | null;
