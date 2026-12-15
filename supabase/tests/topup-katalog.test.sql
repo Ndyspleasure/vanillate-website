@@ -217,6 +217,10 @@ begin
   end;
   if not public.topup_job_cancel((select id from public.topup_admin_jobs where type = 'import')) then
     raise exception 'GAGAL: tugas tidak bisa dibatalkan'; end if;
+  reset role;
+  if public.topup_job_enqueue((select id from public.topup_admin_jobs where type = 'import'), 'import', '{}') is not null then
+    raise exception 'GAGAL: rantai tugas yang dibatalkan tetap berlanjut'; end if;
+  set role authenticated;
   raise notice 'LULUS: satu tugas besar sekaligus dan pembatalan';
 end $$;
 reset role;
@@ -232,11 +236,18 @@ begin
     raise exception 'GAGAL: kategori atau peringkat impor tidak tersimpan'; end if;
   perform public.topup_sancay_catalog_upsert('[{"slug":"ml-p16","name":"Mobile Legends (ID)","pack":"16","popular_rank":1},
     {"slug":"genshin-impact","name":"Genshin Impact","pack":"1","locked":true,"popular_rank":6},
+    {"slug":"pubg-mobile-id","name":"PUBG Mobile (ID)","pack":"7","popular_rank":3},
     {"slug":"BAD SLUG","name":"x"}]', 1);
+  r := public.topup_import_next(77, 10, false);
+  if jsonb_array_length(r->'items') <> 1 or r->'items'->0->>'slug' <> 'pubg-mobile-id' or (r->>'left')::integer <> 1 then
+    raise exception 'GAGAL: impor berikut salah (game terkunci atau sudah ada ikut) (%)', r; end if;
+  perform public.topup_import_mark('pubg-mobile-id', 77, 'HTTP 404');
+  if jsonb_array_length(public.topup_import_next(77, 10, false)->'items') <> 0 then raise exception 'GAGAL: game gagal dicoba ulang di rantai sama'; end if;
+  if jsonb_array_length(public.topup_import_next(78, 10, false)->'items') <> 1 then raise exception 'GAGAL: rantai baru tidak mencoba ulang'; end if;
   perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000a0ad"}', true);
   r := public.topup_admin_overview();
-  if (r->'sancay'->>'games')::integer <> 2 or (r->'sancay'->>'imported')::integer <> 1 then raise exception 'GAGAL: cakupan Sancay salah (%)', r->'sancay'; end if;
-  if r->'not_imported'->0->>'slug' <> 'genshin-impact' or not (r->'not_imported'->0->>'locked')::boolean then
+  if (r->'sancay'->>'games')::integer <> 3 or (r->'sancay'->>'imported')::integer <> 1 then raise exception 'GAGAL: cakupan Sancay salah (%)', r->'sancay'; end if;
+  if r->'not_imported'->1->>'slug' <> 'genshin-impact' or not (r->'not_imported'->1->>'locked')::boolean then
     raise exception 'GAGAL: daftar belum diimpor salah (%)', r->'not_imported'; end if;
   if (public.topup_catalog()->'games'->0->>'popular')::boolean is not true then raise exception 'GAGAL: peringkat populer tidak menandai populer'; end if;
   raise notice 'LULUS: impor kategori, peringkat, cakupan Sancay';

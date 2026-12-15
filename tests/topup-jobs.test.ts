@@ -1,0 +1,180 @@
+// Tes antrean tugas admin katalog (supabase/functions/_shared/topup/jobs.ts)
+// dengan io palsu: pemindaian semua halaman, impor berpotongan, sinkron
+// berantai, dan Gabung Pack otomatis.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { LIMITS, runJob, scanRow, type Job } from '../supabase/functions/_shared/topup/jobs.ts';
+import type { IO } from '../supabase/functions/_shared/topup/service.ts';
+
+type Call = { kind: string; name: string; args?: any };
+
+function fakeIO(o: {
+  rpc?: Record<string, (args: any) => any>;
+  relay?: (method: string, path: string) => { status: number; data: any };
+  select?: (q: string) => any[];
+}) {
+  const calls: Call[] = [];
+  const io = {
+    env: {} as any,
+    async rpc(name: string, args: any) { calls.push({ kind: 'rpc', name, args }); return o.rpc?.[name]?.(args) ?? null; },
+    async select(q: string) {
+      calls.push({ kind: 'select', name: q });
+      if (q.startsWith('topup_settings')) return [{ markup_pct: 5, markup_flat: 0, round_to: 100 }];
+      return o.select?.(q) ?? [];
+    },
+    async relay(method: string, path: string) { calls.push({ kind: 'relay', name: `${method} ${path}` }); return o.relay?.(method, path) ?? { status: 504, data: {} }; },
+    async duitku() { return {}; },
+    async midtrans() { return { status: 500, data: {} }; },
+    async discord() {},
+    async email() {},
+  } as unknown as IO;
+  return { io, calls };
+}
+
+const job = (type: Job['type'], params: Record<string, unknown> = {}, id = 10): Job => ({ id, type, params, root_id: 1, parent_id: null });
+const gamePage = (page: number, n = 2) => Array.from({ length: n }, (_, i) => ({ slug: `game-${page}-${i}`, name: `Game ${page}-${i}`, category: 'Game', pack: '1', denom_count: 5 }));
+const sancayGame = (slug: string, name: string) => ({
+  status: 200,
+  data: {
+    game: { slug, name, category: 'Game', fields: [{ name: 'target', label: 'ID', required: true }] },
+    products: [
+      { id: 1001, name: `${name} 56 Diamond`, price: 15000 },
+      { id: 1002, name: `${name} 86 Diamond`, price: 22000, stock_status: 'out' },
+    ],
+  },
+});
+
+test('scanRow: ringkasan game Sancay lengkap dengan kunci keluarga dan kategori toko', () => {
+  const r = scanRow({ slug: 'mobile-legends-pack16', name: 'Mobile Legends (ID)', category: 'Game', pack: 16, image: 'http://tidak-aman', denom_count: 422, locked: false });
+  assert.equal(r.family_key, 'mobile legends (indonesia)');
+  assert.equal(r.popular_rank, 1);
+  assert.equal(r.pack, '16');
+  assert.equal(r.image, null);
+  assert.deepEqual(r.store_tags, ['mobile']);
+});
+
+test('catalog_scan: tidak berhenti di halaman pertama, lanjut berantai sampai halaman terakhir', async () => {
+  const { io, calls } = fakeIO({ relay: (_m, path) => {
+    const page = Number(new URLSearchParams(path.split('?')[1]).get('page'));
+    return { status: 200, data: { games: gamePage(page), page, last_page: 7 } };
+  } });
+  const a = await runJob(io, job('catalog_scan', { pack: 'all' }));
+  assert.equal(a.ok, true);
+  assert.equal(calls.filter((c) => c.kind === 'relay').length, LIMITS.scanPages);
+  assert.ok(calls.every((c) => c.kind !== 'relay' || c.name.includes('pack=all')));
+  assert.deepEqual(a.next, { type: 'catalog_scan', params: { pack: 'all', page: 6, seen: 10, step: 1 } });
+  const ups = calls.filter((c) => c.name === 'topup_sancay_catalog_upsert');
+  assert.equal(ups.length, 5);
+  assert.equal(ups[0].args.p_scan, 1);
+  const b = await runJob(io, job('catalog_scan', { ...(a.next!.params), then_import: true }));
+  assert.equal((b.result as any).done, true);
+  assert.equal((b.result as any).games, 14);
+  assert.equal(b.next?.type, 'import');
+});
+
+test('catalog_scan: tanpa last_page berhenti di halaman kosong', async () => {
+  const { io } = fakeIO({ relay: (_m, path) => {
+    const page = Number(new URLSearchParams(path.split('?')[1]).get('page'));
+    return { status: 200, data: { games: page < 3 ? gamePage(page) : [] } };
+  } });
+  const r = await runJob(io, job('catalog_scan'));
+  assert.equal((r.result as any).done, true);
+  assert.equal((r.result as any).games, 4);
+  assert.equal(r.next, null);
+});
+
+test('catalog_scan: kegagalan relay dilaporkan, tidak dianggap katalog habis', async () => {
+  const { io } = fakeIO({ relay: () => ({ status: 502, data: { error: 'upstream' } }) });
+  const r = await runJob(io, job('catalog_scan'));
+  assert.equal(r.ok, false);
+  assert.match(r.error!, /Halaman 1/);
+});
+
+test('import: potongan kecil, kunci nominal ikut tersimpan, gagal dicatat, lalu berantai', async () => {
+  const { io, calls } = fakeIO({
+    rpc: { topup_import_next: () => ({ items: [{ slug: 'mobile-legends-pack16', pack: '16' }, { slug: 'rusak', pack: null }], left: 9 }) },
+    relay: (_m, path) => (path === '/products/rusak' ? { status: 404, data: { message: 'tidak ada' } } : sancayGame('mobile-legends-pack16', 'MOBILE LEGENDS')),
+  });
+  const r = await runJob(io, job('import'));
+  assert.equal(r.ok, true);
+  const sync = calls.find((c) => c.name === 'topup_sync_apply')!;
+  assert.equal(sync.args.p_game.sancay_pack, '16');
+  assert.equal(sync.args.p_products[0].id, 1001);
+  assert.equal(sync.args.p_products[0].match_key, 'diamond:56');
+  assert.equal(sync.args.p_products[1].in_stock, false);
+  const marks = calls.filter((c) => c.name === 'topup_import_mark');
+  assert.deepEqual(marks.map((m) => [m.args.p_slug, m.args.p_error]), [['mobile-legends-pack16', null], ['rusak', 'tidak ada']]);
+  const meta = calls.find((c) => c.name === 'topup_games_meta_apply')!;
+  assert.equal(meta.args.p_items[0].slug, 'mobile-legends-pack16');
+  assert.deepEqual((r.result as any).failed, [{ slug: 'rusak', error: 'tidak ada' }]);
+  assert.equal(r.next?.type, 'import');
+  // Game impor tidak pernah dinyalakan oleh antrean.
+  assert.ok(!calls.some((c) => JSON.stringify(c.args ?? {}).includes('"active":true')));
+});
+
+test('import: habis = selesai lalu Gabung Pack otomatis (kecuali dimatikan)', async () => {
+  const { io } = fakeIO({ rpc: { topup_import_next: () => ({ items: [], left: 0 }) } });
+  const a = await runJob(io, job('import'));
+  assert.equal((a.result as any).done, true);
+  assert.equal(a.next?.type, 'auto_merge');
+  const b = await runJob(io, job('import', { merge: false }));
+  assert.equal(b.next, null);
+});
+
+test('import daftar slug: dipotong per LIMITS.importGames', async () => {
+  const slugs = Array.from({ length: 11 }, (_, i) => `g-${i}`);
+  const { io, calls } = fakeIO({ relay: (_m, path) => sancayGame(path.split('/').pop()!, 'Game') });
+  const r = await runJob(io, job('import', { slugs }));
+  assert.equal(calls.filter((c) => c.name === 'topup_sync_apply').length, LIMITS.importGames);
+  assert.equal((r.next?.params as any).offset, LIMITS.importGames);
+  assert.ok(!calls.some((c) => c.name === 'topup_import_next'));
+});
+
+test('sync_all: semua game (bukan hanya aktif) berantai per 10 dengan laporan perubahan', async () => {
+  const { io } = fakeIO({
+    select: (q) => (q.startsWith('topup_games?select=slug') ? Array.from({ length: LIMITS.syncGames }, (_, i) => ({ slug: `g-${i}` })) : []),
+    relay: (_m, path) => sancayGame(path.split('/').pop()!, 'Game'),
+    rpc: { topup_sync_apply: () => ({ products: 2, new: 0, cost_changed: 1, stock_changed: 1, gone: 0 }) },
+  });
+  const r = await runJob(io, job('sync_all'));
+  assert.equal((r.result as any).synced, 10);
+  assert.equal((r.result as any).cost_changed, 10);
+  assert.deepEqual(r.next, { type: 'sync_all', params: { offset: 10, step: 1 } });
+});
+
+test('auto_merge: rencana keluarga dikirim ke topup_merge_apply, alasan dilewati dilaporkan', async () => {
+  const F = [{ name: 'target', required: true }, { name: 'zone', required: true }];
+  const { io, calls } = fakeIO({ rpc: {
+    topup_family_candidates: () => [
+      { slug: 'mobile-legends-pack16', name: 'Mobile Legends (ID)', fields: F, product_count: 422 },
+      { slug: 'mobile-legends-id', name: 'Mobile Legends (Indonesia)', fields: F, product_count: 20 },
+      { slug: 'ml-id-7', name: 'MOBILE LEGENDS (ID)', fields: [{ name: 'target', required: true }], product_count: 30 },
+    ],
+    topup_merge_apply: (a) => ({ ok: true, merged: a.p_members, skipped: [] }),
+  } });
+  const r = await runJob(io, job('auto_merge'));
+  const m = calls.find((c) => c.name === 'topup_merge_apply')!;
+  assert.equal(m.args.p_root, 'mobile-legends-pack16');
+  assert.deepEqual(m.args.p_members, ['mobile-legends-id']);
+  assert.equal((r.result as any).merged, 1);
+  assert.deepEqual((r.result as any).skipped, [{ root: 'mobile-legends-pack16', slug: 'ml-id-7', reason: 'isian akun berbeda' }]);
+});
+
+test('search pack all, slug tidak valid, dan jenis tidak dikenal', async () => {
+  const { io, calls } = fakeIO({
+    relay: () => ({ status: 200, data: { games: [{ slug: 'genshin-impact', name: 'Genshin Impact' }], page: 1, last_page: 3 } }),
+    select: () => [{ slug: 'genshin-impact', active: false, merge_into: null }],
+  });
+  const s = await runJob(io, job('search', { q: 'genshin', pack: 'all' }));
+  assert.equal(calls[0].name, 'GET /products?q=genshin&pack=all');
+  assert.equal((s.result as any).games[0].in_store, true);
+  assert.equal((s.result as any).last_page, 3);
+  assert.equal((await runJob(io, job('add_game', { slug: '../x' }))).ok, false);
+  assert.equal((await runJob(io, job('refund' as any))).ok, false);
+});
+
+test('rantai berhenti di batas langkah', async () => {
+  const { io } = fakeIO({ relay: () => ({ status: 200, data: { games: gamePage(1), last_page: 99 } }) });
+  const r = await runJob(io, job('catalog_scan', { step: LIMITS.maxSteps }));
+  assert.equal(r.next, null);
+});

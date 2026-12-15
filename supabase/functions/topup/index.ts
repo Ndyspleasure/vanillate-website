@@ -103,6 +103,8 @@ Deno.serve(async (req) => {
       const [v] = await io.select(`topup_vouchers?code=eq.${code}&select=*`);
       const [p] = await io.select(`topup_products?id=eq.${pid}&select=game_slug,cost`);
       if (!p) return reply(400, { error: 'Nominal tidak ditemukan.' });
+      // Gabung Pack: voucher game berlaku untuk game induk (sama dengan checkout).
+      p.game_slug = (await io.rpc('topup_root', { p_slug: p.game_slug })) || p.game_slug;
       // Harga sekarang dari database (ikut flash sale), sama dengan yang dipakai checkout.
       const price = Number(await io.rpc('topup_price_now', { p_product: pid })) || p.cost;
       const r = voucherDiscount(v ?? null, price, p.cost, p.game_slug);

@@ -1628,6 +1628,10 @@ create table if not exists public.topup_sancay_catalog (
   seen_at      timestamptz not null default now()
 );
 create index if not exists topup_sancay_catalog_family_idx on public.topup_sancay_catalog (family_key);
+-- Hasil impor per game: root_id tugas impor terakhir yang mencobanya dan
+-- alasannya bila gagal (game itu tidak dicoba lagi di rantai yang sama).
+alter table public.topup_sancay_catalog add column if not exists import_root bigint;
+alter table public.topup_sancay_catalog add column if not exists import_error text;
 alter table public.topup_sancay_catalog enable row level security;
 revoke all on public.topup_sancay_catalog from anon, authenticated;
 grant select on public.topup_sancay_catalog to authenticated;
@@ -1825,6 +1829,75 @@ as $$
          error = left(p_error, 500), finished_at = now()
    where id = p_id and status = 'running'
   returning true;
+$$;
+
+-- Tugas berikut dalam satu rantai (dari Edge Function). Rantai berhenti bila
+-- tugas induknya dibatalkan admin.
+create or replace function public.topup_job_enqueue(p_parent bigint, p_type text, p_params jsonb)
+returns bigint
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_root bigint; v_id bigint;
+begin
+  select coalesce(j.root_id, j.id) into v_root from public.topup_admin_jobs j where j.id = p_parent;
+  if v_root is null or exists (select 1 from public.topup_admin_jobs r where r.id = v_root and r.status = 'cancelled') then
+    return null;
+  end if;
+  insert into public.topup_admin_jobs (type, params, parent_id) values (p_type, coalesce(p_params, '{}'::jsonb), p_parent)
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+-- Game Sancay berikut yang belum ada di toko untuk rantai impor p_root.
+-- Game terkunci di Sancay dan yang sudah dicoba di rantai ini dilewati.
+create or replace function public.topup_import_next(p_root bigint, p_limit integer, p_popular_only boolean default false)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'items', coalesce((select jsonb_agg(jsonb_build_object('slug', c.slug, 'pack', c.pack, 'name', c.name, 'category', c.category))
+                        from (select * from public.topup_sancay_catalog c
+                               where not c.locked and c.import_root is distinct from p_root
+                                 and (not p_popular_only or c.popular_rank is not null)
+                                 and not exists (select 1 from public.topup_games g where g.slug = c.slug)
+                               order by c.popular_rank nulls last, c.slug
+                               limit least(greatest(p_limit, 1), 25)) c), '[]'::jsonb),
+    'left', (select count(*) from public.topup_sancay_catalog c
+              where not c.locked and c.import_root is distinct from p_root
+                and (not p_popular_only or c.popular_rank is not null)
+                and not exists (select 1 from public.topup_games g where g.slug = c.slug)));
+$$;
+
+create or replace function public.topup_import_mark(p_slug text, p_root bigint, p_error text)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  update public.topup_sancay_catalog set import_root = p_root, import_error = left(p_error, 300) where slug = p_slug;
+$$;
+
+-- Bahan rencana Gabung Pack otomatis (catalog.ts planFamilies): semua game
+-- dengan jumlah nominal yang masih ada di Sancay.
+create or replace function public.topup_family_candidates()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'slug', g.slug, 'name', g.name, 'sancay_pack', g.sancay_pack, 'fields', g.fields,
+           'merge_into', g.merge_into, 'group_name', g.group_name, 'active', g.active,
+           'product_count', (select count(*) from public.topup_products p where p.game_slug = g.slug and not p.gone))
+         order by g.slug), '[]'::jsonb)
+    from public.topup_games g;
 $$;
 
 -- Ulangi tugas yang gagal, atau yang macet (antre > 2 menit / berjalan > 10 menit).
@@ -2094,7 +2167,11 @@ begin
     'public.topup_job_dispatch(bigint)',
     'public.topup_admin_jobs_dispatch_trg()',
     'public.topup_job_claim(bigint)',
-    'public.topup_job_finish(bigint, boolean, jsonb, text)'
+    'public.topup_job_finish(bigint, boolean, jsonb, text)',
+    'public.topup_job_enqueue(bigint, text, jsonb)',
+    'public.topup_import_next(bigint, integer, boolean)',
+    'public.topup_import_mark(text, bigint, text)',
+    'public.topup_family_candidates()'
   ] loop
     execute format('revoke execute on function %s from public, anon, authenticated', f);
     execute format('grant execute on function %s to service_role', f);
