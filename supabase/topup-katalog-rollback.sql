@@ -37,4 +37,8 @@ drop function if exists public.topup_merge(text, text[]);
 drop function if exists public.topup_split_apply(text);
 drop function if exists public.topup_merge_apply(text, text[]);
 drop function if exists public.topup_fields_sig(jsonb, boolean);
+drop trigger if exists topup_games_family_delete_before on public.topup_games;
+drop trigger if exists topup_games_family_delete_after on public.topup_games;
+drop function if exists public.topup_games_family_delete();
+drop function if exists public.topup_reprice(text);
 select public.topup_dedupe(slug) from public.topup_games;

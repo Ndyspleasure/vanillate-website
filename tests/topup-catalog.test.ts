@@ -160,3 +160,14 @@ test('productRows menyimpan kunci cocok dan tanda yakin, ID Sancay tetap', () =>
 test('popularRank mengenali nama Higgs Dominos di katalog Sancay', () => {
   assert.equal(popularRank('Higgs Dominos'), 11);
 });
+
+test('matchKey tidak membuang syarat atau region lain yang ditulis sesudah nama game', () => {
+  const bonus = matchKey('Mobile Legends (First Top-Up Bonus) - 55 Diamonds', 'Mobile Legends');
+  assert.notEqual(bonus.key, matchKey('Mobile Legends - 55 Diamonds', 'Mobile Legends').key);
+  assert.equal(bonus.confident, false);
+  // Region yang sama dengan nama game tetap dibuang.
+  assert.equal(matchKey('Mobile Legends (Philippines) - 5 Diamonds', 'Mobile Legends (PH)').key, 'diamond:5');
+  // Region lain bukan milik game ini: tidak pernah dicocokkan sebagai nominal biasa.
+  assert.notEqual(matchKey('Mobile Legends (Philippines) - 5 Diamonds', 'Mobile Legends (Indonesia)').key, 'diamond:5');
+  assert.equal(matchKey('Steam Wallet (US) 10 USD', 'Steam Wallet').key, 'usd:10|us');
+});

@@ -316,6 +316,56 @@ begin
   raise notice 'LULUS: pisah Gabung Pack';
 end $$;
 
+-- Temuan review: harga anggota ikut markup induk, kunci manual bersaing dengan
+-- kunci otomatis, stok habis tidak menghitung cadangan, hapus induk merapikan
+-- keluarga, batal induk yang langkah pertamanya selesai menghentikan rantai.
+do $$
+declare
+  r jsonb; v_round integer; j bigint;
+  f jsonb := '[{"name":"target","label":"User ID","required":true}]';
+begin
+  select round_to into v_round from public.topup_settings where id = 1;
+  perform public.topup_sync_apply(jsonb_build_object('slug', 'rv-root', 'name', 'Review Game', 'fields', f, 'sancay_pack', '1'),
+    '[{"id":990001,"name":"99 Diamond","cost":5000,"price":5300,"in_stock":false,"match_key":"diamond:99","match_ok":true},
+      {"id":990002,"name":"10 Diamond","cost":1000,"price":1100,"match_key":"diamond:10","match_ok":true}]');
+  perform public.topup_sync_apply(jsonb_build_object('slug', 'rv-mem', 'name', 'Review Game', 'fields', f, 'sancay_pack', '7'),
+    '[{"id":990003,"name":"Paket 99?","cost":6000,"price":6300,"match_key":"text:paket 99","match_ok":false},
+      {"id":990004,"name":"10 Diamonds","cost":2000,"price":2100,"match_key":"diamond:10","match_ok":true}]');
+  update public.topup_games set markup_pct = 10, markup_flat = 0 where slug = 'rv-root';
+  update public.topup_products set match_override = 'diamond:99' where id = 990003;
+  r := public.topup_merge_apply('rv-root', array['rv-mem']);
+  if not (r->'merged') @> '["rv-mem"]' then raise exception 'GAGAL: gabung tinjauan (%)', r; end if;
+  if (select price from public.topup_products where id = 990004) <> (ceil(2000 * 1.10 / v_round) * v_round)::integer then
+    raise exception 'GAGAL: harga anggota tidak memakai markup induk saat digabung (%)', (select price from public.topup_products where id = 990004); end if;
+  if (select dup_of from public.topup_products where id = 990001) is distinct from 990003 then
+    raise exception 'GAGAL: kunci manual tidak bersaing dengan kunci otomatis yang sama'; end if;
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000a0ad"}', true);
+  r := public.topup_admin_games('{"q":"rv-root","status":"nostock"}');
+  if (r->>'total')::integer <> 0 then raise exception 'GAGAL: cadangan habis membuat game tampak habis (%)', r; end if;
+  perform set_config('request.jwt.claims', '', true);
+  -- Hapus induk: anggota berdiri sendiri, cadangan yang menunjuk nominal induk muncul lagi.
+  if (select dup_of from public.topup_products where id = 990004) is distinct from 990002 then
+    raise exception 'GAGAL: penyiapan hapus induk'; end if;
+  delete from public.topup_games where slug = 'rv-root';
+  if (select merge_into from public.topup_games where slug = 'rv-mem') is not null
+     or (select dup_of from public.topup_products where id = 990004) is not null
+     or (select from_price from public.topup_games where slug = 'rv-mem') is null then
+    raise exception 'GAGAL: hapus induk meninggalkan keluarga rusak'; end if;
+  delete from public.topup_games where slug = 'rv-mem';
+  -- Batal: induk selesai, langkah kedua berjalan, rantai tidak boleh lanjut.
+  insert into public.topup_admin_jobs (type, params) values ('sync', '{"slug":"x"}') returning id into j;
+  update public.topup_admin_jobs set status = 'done', finished_at = now() where id = j;
+  perform public.topup_job_enqueue(j, 'sync', '{"slug":"y"}');
+  update public.topup_admin_jobs set status = 'running' where root_id = j;
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000a0ed"}', true);
+  if not public.topup_job_cancel(j) then raise exception 'GAGAL: batal induk selesai'; end if;
+  perform set_config('request.jwt.claims', '', true);
+  if (select status from public.topup_admin_jobs where id = j) <> 'cancelled' then raise exception 'GAGAL: induk selesai tidak ditandai batal'; end if;
+  if public.topup_job_enqueue((select max(id) from public.topup_admin_jobs where root_id = j), 'sync', '{}') is not null then
+    raise exception 'GAGAL: rantai lanjut setelah induk dibatalkan'; end if;
+  raise notice 'LULUS: temuan review (markup gabung, kunci manual, stok, hapus induk, batal)';
+end $$;
+
 -- Rollback fitur: pesanan dan nominal tetap, gabung dilepas, antrean hilang, lalu pasang ulang.
 set client_min_messages = warning;
 \i supabase/topup-katalog-rollback.sql

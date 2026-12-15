@@ -1096,7 +1096,9 @@ begin
            case when p.active and not p.gone then
              first_value(p.id) over (
                partition by p.active and not p.gone,
-                            case when p.match_override is not null then 'o:' || p.match_override
+                            -- Kunci manual dan kunci otomatis yang yakin berbagi ruang nama:
+                            -- kunci manual "diamond:86" bersaing dengan "diamond:86" otomatis.
+                            case when p.match_override is not null then 'k:' || p.match_override
                                  when p.match_key is not null and coalesce(p.match_ok, false) then 'k:' || p.match_key
                                  else 'n:' || p.game_slug || ':' || lower(regexp_replace(btrim(coalesce(p.denom_label, p.name)), '\s+', ' ', 'g'))
                             end
@@ -1489,6 +1491,36 @@ as $$
      where f->>'name' in ('target', 'zone')), '');
 $$;
 
+-- Hitung ulang harga jual nominal satu game dengan markup game induknya
+-- (rumus sama dengan sellPrice di logic.ts: modal + persen + tetap, dibulatkan
+-- ke atas, tidak di bawah modal). Dipanggil saat game masuk atau keluar dari
+-- Gabung Pack supaya harga tidak memakai markup lama sampai sinkron berikutnya.
+-- price_override admin tidak disentuh.
+create or replace function public.topup_reprice(p_slug text)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_pct numeric; v_flat numeric; v_round integer; n integer;
+begin
+  select coalesce(r.markup_pct, s.markup_pct, 0), coalesce(r.markup_flat, s.markup_flat, 0), greatest(1, coalesce(s.round_to, 100))
+    into v_pct, v_flat, v_round
+    from public.topup_games g
+    join public.topup_games r on r.slug = coalesce(g.merge_into, g.slug)
+    left join public.topup_settings s on s.id = 1
+   where g.slug = p_slug;
+  if v_round is null then return 0; end if;
+  update public.topup_products p
+     set price = greatest(p.cost, (ceil((p.cost * (1 + greatest(0, v_pct) / 100) + greatest(0, v_flat)) / v_round) * v_round)::integer)
+   where p.game_slug = p_slug and p.cost > 0
+     and p.price is distinct from greatest(p.cost, (ceil((p.cost * (1 + greatest(0, v_pct) / 100) + greatest(0, v_flat)) / v_round) * v_round)::integer);
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+
 -- Gabungkan game anggota ke induk. Dipakai antrean (service_role) dan CMS
 -- (lewat topup_merge, editor). Anggota yang tidak sah dilewati dengan alasan.
 create or replace function public.topup_merge_apply(p_root text, p_members text[])
@@ -1528,6 +1560,7 @@ begin
       v_skip := v_skip || jsonb_build_object('slug', v_slug, 'reason', 'isian akun berbeda');
     else
       update public.topup_games set merge_into = r.slug, from_price = null where slug = m.slug;
+      perform public.topup_reprice(m.slug);
       v_merged := v_merged || m.slug;
     end if;
   end loop;
@@ -1552,11 +1585,46 @@ begin
      where merge_into = v_root and (p_slug = v_root or slug = p_slug)
     returning slug
   ) select coalesce(array_agg(slug order by slug), '{}') into v_out from u;
+  perform public.topup_reprice(x) from unnest(v_out) x;
   perform public.topup_dedupe(v_root);
   perform public.topup_dedupe(x) from unnest(v_out) x;
   return jsonb_build_object('ok', true, 'root', v_root, 'split', to_jsonb(v_out));
 end;
 $$;
+
+-- Menghapus game dari toko tidak boleh meninggalkan keluarga yang rusak
+-- (dup_of menunjuk nominal yang ikut terhapus, from_price kosong). Induk yang
+-- dihapus: anggotanya dipisah dulu dan dihitung ulang sebagai game mandiri.
+-- Anggota yang dihapus: keluarga induknya dihitung ulang sesudahnya.
+create or replace function public.topup_games_family_delete()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare x text;
+begin
+  if tg_when = 'BEFORE' then
+    for x in update public.topup_games set merge_into = null where merge_into = old.slug returning slug loop
+      perform public.topup_reprice(x);
+      perform public.topup_dedupe(x);
+    end loop;
+    return old;
+  end if;
+  if old.merge_into is not null and exists (select 1 from public.topup_games where slug = old.merge_into) then
+    perform public.topup_dedupe(old.merge_into);
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists topup_games_family_delete_before on public.topup_games;
+create trigger topup_games_family_delete_before
+  before delete on public.topup_games
+  for each row execute function public.topup_games_family_delete();
+drop trigger if exists topup_games_family_delete_after on public.topup_games;
+create trigger topup_games_family_delete_after
+  after delete on public.topup_games
+  for each row execute function public.topup_games_family_delete();
 
 create or replace function public.topup_merge(p_root text, p_members text[])
 returns jsonb
@@ -1936,8 +2004,11 @@ begin
   if not public.is_admin_editor() then raise exception 'khusus editor' using errcode = '42501'; end if;
   -- Membatalkan tugas induk juga menghentikan rantainya: tugas berikut
   -- memeriksa induknya sebelum berjalan (topup-jobs).
-  update public.topup_admin_jobs set status = 'cancelled', finished_at = now()
-   where (id = p_id or root_id = p_id) and status in ('queued', 'running', 'error');
+  -- Induk selalu ditandai batal (walau langkah pertamanya sudah selesai),
+  -- karena topup_job_enqueue memeriksa status induk sebelum menambah langkah.
+  update public.topup_admin_jobs set status = 'cancelled', finished_at = coalesce(finished_at, now())
+   where (id = p_id and ((parent_id is null and status <> 'cancelled') or status in ('queued', 'running', 'error')))
+      or (root_id = p_id and status in ('queued', 'running', 'error'));
   return found;
 end;
 $$;
@@ -1972,7 +2043,7 @@ begin
                      'sold', count(*) filter (where pr.active and pr.dup_of is null and not pr.gone),
                      'dup', count(*) filter (where pr.dup_of is not null),
                      'review', count(*) filter (where pr.active and not pr.gone and pr.match_ok is false and pr.match_override is null),
-                     'out', count(*) filter (where pr.active and not pr.gone and not pr.in_stock),
+                     'out', count(*) filter (where pr.active and not pr.gone and pr.dup_of is null and not pr.in_stock),
                      'gone', count(*) filter (where pr.gone))
               from public.topup_products pr where pr.game_slug = g.slug) as stat,
            (select count(*) from public.topup_games m where m.merge_into = g.slug) as members
@@ -2165,6 +2236,8 @@ begin
     'public.topup_dedupe(text)',
     'public.topup_products_dedupe_trg()',
     'public.topup_refresh_price(text)',
+    'public.topup_reprice(text)',
+    'public.topup_games_family_delete()',
     'public.topup_fields_sig(jsonb, boolean)',
     'public.topup_merge_apply(text, text[])',
     'public.topup_split_apply(text)',

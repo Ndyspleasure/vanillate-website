@@ -128,11 +128,27 @@ export function stripGamePrefix(label: unknown, gameName: unknown): string {
     const full = new RegExp(`^${escapeRe(g)}\\s*[-–—:]\\s*`, 'i');
     if (full.test(s)) return spaces(s.replace(full, '')) || s;
     // Gaya 2: kata judul dasar (tanpa kurung) di depan, contoh "MOBILE LEGENDS 56 Diamond".
+    // Kurung sesudah judul hanya dibuang bila milik nama game itu sendiri (atau
+    // region yang sama). Kurung lain ("(First Top-Up Bonus)", region lain) adalah
+    // syarat produk dan harus tetap ada supaya tidak dicocokkan dengan nominal biasa.
     const base = spaces(g.replace(/\([^()]*\)/g, ' '));
     if (base.length >= 3) {
-      const re = new RegExp(`^${escapeRe(base).replace(/\s+/g, '\\s+')}(?:\\s*\\([^()]*\\))*\\s*[-–—:]?\\s*`, 'i');
-      const rest = s.replace(re, '');
-      if (rest !== s && rest.trim()) return spaces(rest);
+      const head = new RegExp(`^${escapeRe(base).replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`, 'iu');
+      const m = head.exec(s);
+      if (m) {
+        const own = new Set<string>();
+        for (const x of g.matchAll(/\(([^()]*)\)/g)) { const t = normText(x[1]); own.add(t); if (REGION[t]) own.add(REGION[t]); }
+        let rest = s.slice(m[0].length);
+        for (;;) {
+          const q = /^\s*\(([^()]*)\)/.exec(rest);
+          if (!q) break;
+          const t = normText(q[1]);
+          if (!own.has(t) && !(REGION[t] && own.has(REGION[t]))) break;
+          rest = rest.slice(q[0].length);
+        }
+        rest = rest.replace(/^\s*[-–—:]?\s*/, '');
+        if (rest.trim()) return spaces(rest);
+      }
     }
   }
   return s;

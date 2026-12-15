@@ -32,11 +32,21 @@ async function execute(id: number): Promise<void> {
   if (!job?.id) return;
   const out = await runJob(io, job);
   let result = out.result ?? null;
+  let ok = out.ok;
+  let error = out.ok ? null : out.error ?? 'gagal';
   if (out.ok && out.next) {
-    const nextId = await io.rpc('topup_job_enqueue', { p_parent: job.id, p_type: out.next.type, p_params: out.next.params }).catch(() => null);
-    result = { ...(result as object ?? {}), next_job: nextId };
+    try {
+      // null = tugas induk dibatalkan: rantai berhenti dengan sengaja.
+      const nextId = await io.rpc('topup_job_enqueue', { p_parent: job.id, p_type: out.next.type, p_params: out.next.params });
+      result = { ...(result as object ?? {}), next_job: nextId };
+    } catch (e) {
+      // Langkah berikut gagal diantrekan: tandai gagal supaya rantai yang
+      // terputus terlihat dan bisa diulang dari CMS (langkah ini idempoten).
+      ok = false;
+      error = `Langkah berikut gagal diantrekan: ${String((e as Error)?.message ?? e).slice(0, 200)}`;
+    }
   }
-  await io.rpc('topup_job_finish', { p_id: job.id, p_ok: out.ok, p_result: result, p_error: out.ok ? null : out.error ?? 'gagal' });
+  await io.rpc('topup_job_finish', { p_id: job.id, p_ok: ok, p_result: result, p_error: error });
 }
 
 Deno.serve(async (req) => {
