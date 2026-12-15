@@ -4,6 +4,8 @@
 //  tanpa I/O, sehingga berjalan sama di Deno (Supabase) dan Node (tests/topup-*.test.ts).
 // ════════════════════════════════════════════════════════════════════════════
 
+import { matchKey } from './catalog.ts';
+
 // ─── Hash ────────────────────────────────────────────────────────────────────
 
 /** MD5 hex dari string UTF-8. Duitku memakai MD5; Web Crypto tidak menyediakannya. */
@@ -489,6 +491,7 @@ export function publicOrder(o: Record<string, any>) {
 
 // ─── Katalog Sancay → baris tabel ────────────────────────────────────────────
 
+
 /**
  * Nomor Pack Sancay (penyedia berbeda untuk game yang sama), hanya untuk CMS.
  * Nama kolom di respons Sancay belum terdokumentasi, jadi beberapa nama umum
@@ -574,7 +577,7 @@ export function gameRow(g: Record<string, any>) {
  */
 export function previewGame(slug: string, data: any, rule: PriceRule) {
   const g = gameRow({ ...(data?.game ?? {}), slug });
-  const products = productRows(slug, data?.products, rule)
+  const products = productRows(slug, data?.products, rule, g.name)
     .map((p) => ({ id: p.id, name: p.denom_label ?? p.name, description: p.description, cost: p.cost, price: p.price, in_stock: p.in_stock }))
     .sort((a, b) => a.cost - b.cost || a.id - b.id);
   return {
@@ -583,10 +586,11 @@ export function previewGame(slug: string, data: any, rule: PriceRule) {
   };
 }
 
-export function productRows(gameSlug: string, products: any[], rule: PriceRule) {
+export function productRows(gameSlug: string, products: any[], rule: PriceRule, gameName = '') {
   return (Array.isArray(products) ? products : [])
     .filter((p) => Number.isInteger(p?.id) && Number.isInteger(p?.price) && p.price > 0)
-    .map((p) => ({
+    .map((p) => ({ p, m: matchKey(p.denom_label ?? p.name, gameName) }))
+    .map(({ p, m }) => ({
       id: p.id,
       game_slug: gameSlug,
       code: p.code ? String(p.code).slice(0, 20) : null,
@@ -596,5 +600,8 @@ export function productRows(gameSlug: string, products: any[], rule: PriceRule) 
       cost: p.price,
       price: sellPrice(p.price, rule),
       in_stock: p.stock_status !== 'out',
+      // Kunci pencocokan lintas pack (catalog.ts). match_ok false = perlu dicek di CMS.
+      match_key: m.key.slice(0, 200),
+      match_ok: m.confident,
     }));
 }

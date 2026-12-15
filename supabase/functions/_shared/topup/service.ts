@@ -445,7 +445,7 @@ export async function syncGame(io: IO, slug: string, pack: string | null = null)
   game.slug = slug;
   // Pack dari filter pencarian CMS dipakai bila Sancay tidak menyebutkannya.
   if (!game.sancay_pack && pack) game.sancay_pack = pack;
-  const rows = productRows(slug, data.products, rule);
+  const rows = productRows(slug, data.products, rule, game.name);
   const r = await io.rpc('topup_sync_apply', { p_game: game, p_products: rows });
   return { ok: true, products: r?.products ?? rows.length };
 }

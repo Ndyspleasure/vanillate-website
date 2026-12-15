@@ -144,6 +144,11 @@ echo "✓ Tes SQL Showcase Server lulus."
 (cd "$ROOT" && run "${PSQL[@]}" -t -f "$ROOT/supabase/tests/topup.test.sql" 2>&1 | grep -E "NOTICE|ERROR|GAGAL|LULUS|CONTEXT" | sed -E "s/^psql:[^ ]+ (NOTICE|ERROR): +/  /")
 echo "✓ Tes SQL Top Up lulus."
 
+# Katalog besar Top Up (docs/TOPUP-KATALOG-BESAR.md): Gabung Pack, antrean tugas
+# admin, RPC CMS per halaman, rollback fitur. Setelah suite Top Up (admin sama).
+(cd "$ROOT" && run "${PSQL[@]}" -t -f "$ROOT/supabase/tests/topup-katalog.test.sql" 2>&1 | grep -E "NOTICE|ERROR|GAGAL|LULUS|CONTEXT" | sed -E "s/^psql:[^ ]+ (NOTICE|ERROR): +/  /")
+echo "✓ Tes SQL Katalog besar Top Up lulus."
+
 # Suite kesembilan: Portal Partner (/partnership/masuk). Tesnya menjalankan
 # supabase/partner-portal.sql dua kali (idempoten) lalu rollback.
 run "${PSQL[@]}" -t -f "$ROOT/supabase/tests/partner-portal.test.sql" 2>&1 | grep -E "NOTICE|ERROR|GAGAL|LULUS|CONTEXT" | sed -E "s/^psql:[^ ]+ (NOTICE|ERROR): +/  /"
