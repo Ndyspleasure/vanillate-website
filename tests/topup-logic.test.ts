@@ -208,7 +208,7 @@ test('categoryOf: teks kategori pendek tanpa simbol berbahaya', () => {
 
 test('searchOptions + sancaySearchPath: q, page, pack, kategori', () => {
   const o = searchOptions({ q: ' mobile legends ', page: 3, pack: 'Pack 11', category: 'Mobile Game' });
-  assert.deepEqual(o, { q: 'mobile legends', page: 3, pack: '11', category: 'Mobile Game', localCategory: false });
+  assert.deepEqual(o, { q: 'mobile legends', page: 3, pack: '11', category: 'Mobile Game', localCategory: false, allPacks: false });
   assert.equal(sancaySearchPath(o), '/products?q=mobile+legends&page=3&pack=11&category=Mobile+Game');
   assert.equal(sancaySearchPath(o, false), '/products?q=mobile+legends&page=3&pack=11');
   const local = searchOptions({ category: 'Mobile Game', category_mode: 'local' });
@@ -230,4 +230,10 @@ test('searchGames: hanya kolom ringkas, pack dari respons atau saringan', () => 
   assert.equal(games[1].pack, '3');
   assert.ok(!('secret' in games[0]));
   assert.deepEqual(searchGames(null, null), []);
+});
+
+test('searchOptions pack all: pencarian lintas semua pack Sancay', () => {
+  assert.equal(sancaySearchPath(searchOptions({ q: 'ml', pack: 'all' })), '/products?q=ml&pack=all');
+  assert.equal(sancaySearchPath(searchOptions({ q: 'ml', pack: '7' })), '/products?q=ml&pack=7');
+  assert.equal(sancaySearchPath(searchOptions({ q: 'ml', pack: 'semua' })), '/products?q=ml');
 });

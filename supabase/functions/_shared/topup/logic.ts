@@ -4,6 +4,8 @@
 //  tanpa I/O, sehingga berjalan sama di Deno (Supabase) dan Node (tests/topup-*.test.ts).
 // ════════════════════════════════════════════════════════════════════════════
 
+import { matchKey } from './catalog.ts';
+
 // ─── Hash ────────────────────────────────────────────────────────────────────
 
 /** MD5 hex dari string UTF-8. Duitku memakai MD5; Web Crypto tidak menyediakannya. */
@@ -489,6 +491,7 @@ export function publicOrder(o: Record<string, any>) {
 
 // ─── Katalog Sancay → baris tabel ────────────────────────────────────────────
 
+
 /**
  * Nomor Pack Sancay (penyedia berbeda untuk game yang sama), hanya untuk CMS.
  * Nama kolom di respons Sancay belum terdokumentasi, jadi beberapa nama umum
@@ -515,7 +518,7 @@ export function sameCategory(a: unknown, b: unknown): boolean {
   return n(a) !== '' && n(a) === n(b);
 }
 
-export interface SancaySearch { q: string; page: number; pack: string | null; category: string | null; localCategory: boolean }
+export interface SancaySearch { q: string; page: number; pack: string | null; category: string | null; localCategory: boolean; /** pack=all: semua pack Sancay, termasuk yang tidak tampil di daftar bawaan (mis. pack 16). */ allPacks?: boolean }
 
 /** Opsi pencarian katalog Sancay dari body aksi `sancay_search` (sudah divalidasi). */
 export function searchOptions(body: Record<string, unknown>): SancaySearch {
@@ -526,6 +529,7 @@ export function searchOptions(body: Record<string, unknown>): SancaySearch {
     pack: packOf(body.pack),
     category: categoryOf(body.category),
     localCategory: body.category_mode === 'local',
+    allPacks: body.pack === 'all',
   };
 }
 
@@ -535,6 +539,7 @@ export function sancaySearchPath(o: SancaySearch, withCategory = !o.localCategor
   if (o.q) q.set('q', o.q);
   if (o.page > 1) q.set('page', String(o.page));
   if (o.pack) q.set('pack', o.pack);
+  else if (o.allPacks) q.set('pack', 'all');
   if (withCategory && o.category) q.set('category', o.category);
   const s = q.toString();
   return `/products${s ? `?${s}` : ''}`;
@@ -574,7 +579,7 @@ export function gameRow(g: Record<string, any>) {
  */
 export function previewGame(slug: string, data: any, rule: PriceRule) {
   const g = gameRow({ ...(data?.game ?? {}), slug });
-  const products = productRows(slug, data?.products, rule)
+  const products = productRows(slug, data?.products, rule, g.name)
     .map((p) => ({ id: p.id, name: p.denom_label ?? p.name, description: p.description, cost: p.cost, price: p.price, in_stock: p.in_stock }))
     .sort((a, b) => a.cost - b.cost || a.id - b.id);
   return {
@@ -583,10 +588,11 @@ export function previewGame(slug: string, data: any, rule: PriceRule) {
   };
 }
 
-export function productRows(gameSlug: string, products: any[], rule: PriceRule) {
+export function productRows(gameSlug: string, products: any[], rule: PriceRule, gameName = '') {
   return (Array.isArray(products) ? products : [])
     .filter((p) => Number.isInteger(p?.id) && Number.isInteger(p?.price) && p.price > 0)
-    .map((p) => ({
+    .map((p) => ({ p, m: matchKey(p.denom_label ?? p.name, gameName) }))
+    .map(({ p, m }) => ({
       id: p.id,
       game_slug: gameSlug,
       code: p.code ? String(p.code).slice(0, 20) : null,
@@ -596,5 +602,8 @@ export function productRows(gameSlug: string, products: any[], rule: PriceRule) 
       cost: p.price,
       price: sellPrice(p.price, rule),
       in_stock: p.stock_status !== 'out',
+      // Kunci pencocokan lintas pack (catalog.ts). match_ok false = perlu dicek di CMS.
+      match_key: m.key.slice(0, 200),
+      match_ok: m.confident,
     }));
 }

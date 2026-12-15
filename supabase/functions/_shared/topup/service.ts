@@ -421,7 +421,9 @@ export async function handlePaid(io: IO, invoice: string, gateway: Gateway = 'du
 
 export async function priceRule(io: IO, slug: string): Promise<PriceRule> {
   const [s] = await io.select('topup_settings?id=eq.1&select=markup_pct,markup_flat,round_to');
-  const [g] = await io.select(`topup_games?slug=eq.${encodeURIComponent(slug)}&select=markup_pct,markup_flat`);
+  let [g] = await io.select(`topup_games?slug=eq.${encodeURIComponent(slug)}&select=markup_pct,markup_flat,merge_into`);
+  // Gabung Pack: anggota memakai markup induknya supaya satu halaman satu aturan harga.
+  if (g?.merge_into) [g] = await io.select(`topup_games?slug=eq.${encodeURIComponent(g.merge_into)}&select=markup_pct,markup_flat`);
   return {
     pct: Number(g?.markup_pct ?? s?.markup_pct ?? 0),
     flat: Number(g?.markup_flat ?? s?.markup_flat ?? 0),
@@ -437,7 +439,9 @@ export async function previewSancayGame(io: IO, slug: string): Promise<{ ok: tru
 }
 
 /** Tarik satu game dari Sancay dan simpan (harga jual dihitung ulang dengan markup terbaru). */
-export async function syncGame(io: IO, slug: string, pack: string | null = null): Promise<{ ok: boolean; products?: number; error?: string }> {
+export interface SyncReport { ok: boolean; products?: number; error?: string; name?: string; category?: string | null; new?: number; cost_changed?: number; stock_changed?: number; gone?: number }
+
+export async function syncGame(io: IO, slug: string, pack: string | null = null): Promise<SyncReport> {
   const { status, data } = await io.relay('GET', `/products/${slug}`);
   if (status !== 200 || !data?.game) return { ok: false, error: data?.message ?? data?.error ?? `HTTP ${status}` };
   const rule = await priceRule(io, slug);
@@ -445,9 +449,12 @@ export async function syncGame(io: IO, slug: string, pack: string | null = null)
   game.slug = slug;
   // Pack dari filter pencarian CMS dipakai bila Sancay tidak menyebutkannya.
   if (!game.sancay_pack && pack) game.sancay_pack = pack;
-  const rows = productRows(slug, data.products, rule);
+  const rows = productRows(slug, data.products, rule, game.name);
   const r = await io.rpc('topup_sync_apply', { p_game: game, p_products: rows });
-  return { ok: true, products: r?.products ?? rows.length };
+  return {
+    ok: true, products: r?.products ?? rows.length, name: game.name, category: game.category,
+    new: r?.new, cost_changed: r?.cost_changed, stock_changed: r?.stock_changed, gone: r?.gone,
+  };
 }
 
 // ─── Notifikasi (sekali per pesanan final) ───────────────────────────────────

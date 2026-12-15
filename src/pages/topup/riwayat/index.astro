@@ -129,7 +129,9 @@ const FILTERS = [
   // game yang sama; game tutup berarti katalog pada kategori yang sama.
   function serupa(o: any): string {
     if (o.game_active && o.game_slug) return `/topup/beli/?g=${encodeURIComponent(o.game_slug)}`;
-    return o.game_category ? `/?kat=${encodeURIComponent(o.game_category)}#katalog` : '/#katalog';
+    // Kategori toko lebih dulu (tab beranda), kategori Sancay sebagai cadangan.
+    const kat = o.game_tags?.[0] ?? o.game_category;
+    return kat ? `/?kat=${encodeURIComponent(kat)}#katalog` : '/#katalog';
   }
 
   function kartu(o: any): string {

@@ -41,7 +41,8 @@ async function sancayHint(event: string, raw: string): Promise<Response> {
     if (s?.last_sync_at && Date.now() - new Date(s.last_sync_at).getTime() < 10 * 60_000) return json(200, { ok: true, throttled: true });
     const slugs = [...new Set((Array.isArray(body?.changes) ? body.changes : []).map((c: any) => String(c?.game_slug ?? '')).filter((x: string) => /^[a-z0-9-]{1,100}$/.test(x)))];
     if (!slugs.length) return json(200, { ok: true });
-    const active = await io.select(`topup_games?active=eq.true&slug=in.(${slugs.slice(0, 50).join(',')})&select=slug`);
+    // Game aktif dan anggota Gabung Pack (induknya yang menentukan tampil atau tidak).
+    const active = await io.select(`topup_games?or=(active.eq.true,merge_into.not.is.null)&slug=in.(${slugs.slice(0, 50).join(',')})&select=slug`);
     for (const g of active.slice(0, 5)) await syncGame(io, g.slug);
     return json(200, { ok: true, synced: active.length });
   }

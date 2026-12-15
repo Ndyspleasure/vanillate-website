@@ -2,6 +2,10 @@
 // Sancay dengan nama grup sama (Free Fire Indonesia, Free Fire Brazil, ...)
 // tampil sebagai SATU kartu; pembeli memilih varian di halaman beli.
 // Murni (tanpa DOM dan jaringan) supaya dites di tests/topup-groups.test.ts.
+// Kategori toko (Mobile, PC, Konsol, ...) dan peringkat populer berasal dari
+// logika yang sama dengan impor katalog (supabase/functions/_shared/topup/catalog.ts).
+
+import { STORE_TAGS, STORE_TAG_LABEL, storeTags, type StoreTag } from '../../../supabase/functions/_shared/topup/catalog.ts';
 
 export interface GameKatalog {
   slug: string;
@@ -12,6 +16,8 @@ export interface GameKatalog {
   from_price: number | null;
   group?: string | null;
   variant?: string | null;
+  /** Kategori toko dari topup_catalog() (store_tags). Kosong = ditebak dari nama. */
+  tags?: string[] | null;
 }
 
 export interface KartuGame {
@@ -25,6 +31,8 @@ export interface KartuGame {
   /** Harga termurah di antara semua varian (null = semua habis). */
   from_price: number | null;
   kategori: string[];
+  /** Kategori toko (mobile, pc, konsol, rpg, voucher, aplikasi, lainnya). */
+  tags: StoreTag[];
   varian: number;
   /** Teks pencarian (huruf kecil): nama grup, nama, dan label setiap varian. */
   cari: string;
@@ -57,16 +65,69 @@ export function kelompokkan(games: GameKatalog[]): KartuGame[] {
       popular: list.some((g) => g.popular),
       from_price: harga.length ? Math.min(...harga) : null,
       kategori: [...new Set(list.map((g) => g.category).filter((c): c is string => Boolean(c)))],
+      tags: tagsOf(list),
       varian: list.length,
-      cari: [grup, ...list.flatMap((g) => [g.name, g.variant ?? ''])].join(' ').toLowerCase(),
+      cari: normCari([grup, ...list.flatMap((g) => [g.name, g.variant ?? ''])].join(' ')),
     };
   });
 }
 
-/** Saring kartu menurut kategori (kosong = semua) dan kata kunci. */
+function tagsOf(list: GameKatalog[]): StoreTag[] {
+  const set = new Set<StoreTag>();
+  for (const g of list) {
+    const own = (g.tags ?? []).filter((t): t is StoreTag => (STORE_TAGS as readonly string[]).includes(t));
+    for (const t of own.length ? own : storeTags(g.name, g.category)) set.add(t);
+  }
+  return STORE_TAGS.filter((t) => set.has(t));
+}
+
+/** Huruf kecil, tanpa aksen dan tanda baca, spasi tunggal. */
+export function normCari(s: string): string {
+  return ` ${(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
+}
+
+/** Singkatan yang biasa diketik pembeli. Kunci dan nilai sudah dinormalisasi. */
+export const ALIAS: Record<string, string> = {
+  ml: 'mobile legends', mlbb: 'mobile legends', ff: 'free fire', ffmax: 'free fire max', pubgm: 'pubg mobile',
+  hok: 'honor of kings', gi: 'genshin impact', genshin: 'genshin impact', hsr: 'honkai star rail', zzz: 'zenless zone zero',
+  wuwa: 'wuthering waves', codm: 'call of duty mobile', cod: 'call of duty', wr: 'wild rift', lol: 'league of legends',
+  pb: 'point blank', ro: 'ragnarok', coc: 'clash of clans', cr: 'clash royale', bs: 'brawl stars', valo: 'valorant',
+  gp: 'google play', psn: 'playstation', efootball: 'efootball', fc: 'fc mobile', mc: 'magic chess',
+};
+
+/**
+ * Kata kunci cocok bila SETIAP kata ditemukan di teks kartu (urutan bebas),
+ * atau kata itu singkatan yang dikenal. "ml diamond" tidak memaksa kata
+ * "diamond" ada di nama: kata yang tidak cocok sama sekali menggagalkan.
+ */
+export function cocokCari(cari: string, q: string): boolean {
+  const kata = normCari(q).trim().split(' ').filter(Boolean);
+  if (!kata.length) return true;
+  const teks = cari.startsWith(' ') ? cari : normCari(cari);
+  const utuh = normCari(q);
+  if (teks.includes(utuh)) return true;
+  return kata.every((k) => teks.includes(` ${k}`) || (ALIAS[k] ? teks.includes(` ${ALIAS[k]} `) : false));
+}
+
+/** Tab kategori toko: Populer lalu kategori yang punya game, urutan tetap. */
+export function tabKategori(kartu: KartuGame[]): { key: string; label: string }[] {
+  const tabs: { key: string; label: string }[] = [];
+  if (kartu.some((k) => k.popular)) tabs.push({ key: 'populer', label: 'Populer' });
+  const ada = new Set(kartu.flatMap((k) => k.tags));
+  for (const t of STORE_TAGS) if (ada.has(t)) tabs.push({ key: t, label: STORE_TAG_LABEL[t] });
+  return tabs;
+}
+
+/**
+ * Saring kartu menurut tab (kosong = semua, 'populer', kunci kategori toko,
+ * atau kategori Sancay lama dari tautan ?kat=) dan kata kunci.
+ */
 export function saringKartu(kartu: KartuGame[], kategori: string, q: string): KartuGame[] {
-  const kata = q.trim().toLowerCase();
-  return kartu.filter((k) => (!kategori || k.kategori.includes(kategori)) && (!kata || k.cari.includes(kata)));
+  const isTag = (STORE_TAGS as readonly string[]).includes(kategori);
+  return kartu.filter((k) =>
+    (!kategori
+      || (kategori === 'populer' ? k.popular : isTag ? k.tags.includes(kategori as StoreTag) : k.kategori.includes(kategori)))
+    && cocokCari(k.cari, q));
 }
 
 // ─── Halaman CMS /admin/topup/grup ───────────────────────────────────────────

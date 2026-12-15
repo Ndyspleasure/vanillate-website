@@ -139,9 +139,11 @@ Deno.serve(async (req) => {
           return reply(r.ok ? 200 : 502, r);
         }
         if (action === 'add_game') return reply(400, { error: 'Pilih game.' });
-        const games = await io.select('topup_games?active=eq.true&select=slug&order=slug');
+        // Sinkron cepat: game aktif dan anggota Gabung Pack, maks. 40 per klik.
+        // Seluruh katalog lewat antrean (tugas sync_all), bukan dari sini.
+        const games = await io.select('topup_games?or=(active.eq.true,merge_into.not.is.null)&select=slug&order=slug&limit=40');
         const results = [];
-        for (const g of games.slice(0, 40)) results.push({ slug: g.slug, ...(await syncGame(io, g.slug)) });
+        for (const g of games) results.push({ slug: g.slug, ...(await syncGame(io, g.slug)) });
         return reply(200, { results });
       }
       case 'check':

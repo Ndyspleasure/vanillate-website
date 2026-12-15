@@ -280,6 +280,47 @@ alter table public.topup_games add column if not exists variant_label text
 -- pilihan admin tidak pernah ditimpa. Diisi ulang oleh topup_dedupe().
 alter table public.topup_products add column if not exists dup_of integer;
 
+-- Katalog besar (docs/TOPUP-KATALOG-BESAR.md).
+-- Gabung Pack: game sumber menunjuk game induk lewat merge_into. Nominal semua
+-- anggota keluarga tampil di halaman induk dan bersaing lewat kunci pencocokan
+-- (topup_dedupe). Pesanan tetap memakai ID produk Sancay asli; game sumber
+-- tidak tampil sendiri di katalog.
+alter table public.topup_games add column if not exists merge_into text;
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'topup_games_merge_into_fkey') then
+    alter table public.topup_games add constraint topup_games_merge_into_fkey
+      foreign key (merge_into) references public.topup_games (slug) on update cascade on delete set null;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'topup_games_merge_into_check') then
+    alter table public.topup_games add constraint topup_games_merge_into_check check (merge_into is null or merge_into <> slug);
+  end if;
+end $$;
+create index if not exists topup_games_merge_into_idx on public.topup_games (merge_into) where merge_into is not null;
+-- Harga "mulai dari" keluarga, dihitung saat katalog berubah (bukan saat pembeli membuka toko).
+alter table public.topup_games add column if not exists from_price integer;
+-- Kategori toko (mobile, pc, konsol, rpg, voucher, aplikasi, lainnya). Diisi
+-- otomatis saat impor; tags_locked = admin mengubahnya, impor tidak menimpa.
+alter table public.topup_games add column if not exists store_tags text[] not null default '{}';
+alter table public.topup_games add column if not exists tags_locked boolean not null default false;
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'topup_games_store_tags_check') then
+    alter table public.topup_games add constraint topup_games_store_tags_check
+      check (store_tags <@ array['mobile','pc','konsol','rpg','voucher','aplikasi','lainnya']::text[] and cardinality(store_tags) <= 4);
+  end if;
+end $$;
+-- Peringkat populer Indonesia (1 = teratas, catalog.ts POPULAR_ID). Null = tidak di daftar.
+alter table public.topup_games add column if not exists popular_rank smallint;
+-- Kunci pencocokan nominal lintas pack (catalog.ts matchKey). match_ok false =
+-- pembacaan tidak yakin, nominal itu tidak pernah digabung dengan pack lain
+-- sampai admin mengisi match_override. match_override = keputusan admin
+-- (samakan dengan kunci lain untuk menggabung, isi unik untuk memisah).
+alter table public.topup_products add column if not exists match_key text;
+alter table public.topup_products add column if not exists match_ok boolean;
+alter table public.topup_products add column if not exists match_override text
+  check (match_override is null or char_length(match_override) between 1 and 200);
+
 -- ─── RLS & hak akses ────────────────────────────────────────────────────────
 
 alter table public.topup_settings enable row level security;
@@ -301,10 +342,11 @@ grant select on public.topup_settings, public.topup_games, public.topup_products
   to authenticated;
 grant update (enabled, markup_pct, markup_flat, round_to, fee_by_buyer, pay_expiry_min, notice, updated_at)
   on public.topup_settings to authenticated;
-grant update (nickname_code, active, popular, sort, markup_pct, markup_flat, note, name, image, group_name, variant_label)
+grant update (nickname_code, active, popular, sort, markup_pct, markup_flat, note, name, image, group_name, variant_label,
+              store_tags, tags_locked)
   on public.topup_games to authenticated;
 grant delete on public.topup_games to authenticated;
-grant update (price_override, active, sort) on public.topup_products to authenticated;
+grant update (price_override, active, sort, match_override) on public.topup_products to authenticated;
 grant insert, update, delete on public.topup_vouchers to authenticated;
 grant all on public.topup_settings, public.topup_games, public.topup_products,
              public.topup_vouchers, public.topup_orders, public.topup_events to service_role;
@@ -365,6 +407,17 @@ create policy "editor hapus topup_flash_sales" on public.topup_flash_sales
 
 -- ─── Katalog publik (tanpa modal) ───────────────────────────────────────────
 
+-- Induk Gabung Pack sebuah game (dirinya sendiri bila tidak digabung).
+create or replace function public.topup_root(p_slug text)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(g.merge_into, g.slug) from public.topup_games g where g.slug = p_slug;
+$$;
+
 -- Item flash sale yang berlaku sekarang untuk satu produk: acara aktif dan sedang
 -- berjalan, kuota masih ada, dan memang lebih murah dari harga normal.
 create or replace function public.topup_flash_pick(p_product integer)
@@ -409,12 +462,26 @@ as $$
     'games', case when s.enabled then coalesce((
       select jsonb_agg(jsonb_build_object(
                'slug', g.slug, 'name', g.name, 'category', g.category, 'publisher', g.publisher,
-               'image', g.image, 'popular', g.popular,
+               'image', g.image, 'popular', g.popular or g.popular_rank is not null,
+               'tags', to_jsonb(g.store_tags),
                'group', nullif(btrim(g.group_name), ''), 'variant', nullif(btrim(g.variant_label), ''),
-               'from_price', (select min(public.topup_price_now(p.id)) from public.topup_products p
-                               where p.game_slug = g.slug and p.active and p.dup_of is null and not p.gone and p.in_stock))
-             order by g.popular desc, g.sort, g.name)
-      from public.topup_games g where g.active), '[]'::jsonb) else '[]'::jsonb end,
+               -- Harga mulai dari: cache keluarga (topup_refresh_price) dan flash sale
+               -- yang sedang berjalan. Flash item sedikit, jadi tidak membebani katalog besar.
+               'from_price', case when fl.price is null then g.from_price
+                                  else least(coalesce(g.from_price, fl.price), fl.price) end)
+             order by g.popular desc, g.popular_rank nulls last, g.sort, g.name)
+      from public.topup_games g
+      left join (select coalesce(fg.merge_into, fg.slug) as root, min(greatest(i.price, p.cost)) as price
+                   from public.topup_flash_items i
+                   join public.topup_flash_sales fs on fs.id = i.sale_id
+                   join public.topup_products p on p.id = i.product_id
+                   join public.topup_games fg on fg.slug = p.game_slug
+                  where fs.active and fs.starts_at <= now() and fs.ends_at > now()
+                    and (i.quota is null or i.sold < i.quota)
+                    and p.active and p.dup_of is null and not p.gone and p.in_stock
+                    and i.price < coalesce(p.price_override, p.price)
+                  group by 1) fl on fl.root = g.slug
+      where g.active and g.merge_into is null), '[]'::jsonb) else '[]'::jsonb end,
     -- Banner tampil juga saat toko ditutup (misalnya pengumuman pembukaan). Maks. 8.
     'banners', coalesce((
       select jsonb_agg(jsonb_build_object('id', b.id, 'title', b.title, 'subtitle', b.subtitle, 'image', b.image,
@@ -436,7 +503,8 @@ as $$
                           'quota', i.quota, 'sold', i.sold) order by i.sort, i.id)
                    from public.topup_flash_items i
                    join public.topup_products p on p.id = i.product_id
-                   join public.topup_games g on g.slug = p.game_slug
+                   join public.topup_games sg on sg.slug = p.game_slug
+                   join public.topup_games g on g.slug = coalesce(sg.merge_into, sg.slug)
                   where i.sale_id = fs.id and p.active and p.dup_of is null and not p.gone and p.in_stock and g.active
                     and i.price < coalesce(p.price_override, p.price)), '[]'::jsonb))
         from public.topup_flash_sales fs
@@ -445,7 +513,8 @@ as $$
          -- stok habis, atau tidak lebih murah), supaya acara lain yang berjalan tetap tampil.
          and exists (select 1 from public.topup_flash_items i
                        join public.topup_products p on p.id = i.product_id
-                       join public.topup_games g on g.slug = p.game_slug
+                       join public.topup_games sg on sg.slug = p.game_slug
+                       join public.topup_games g on g.slug = coalesce(sg.merge_into, sg.slug)
                       where i.sale_id = fs.id and p.active and p.dup_of is null and not p.gone and p.in_stock and g.active
                         and i.price < coalesce(p.price_override, p.price))
        order by (fs.starts_at <= now()) desc, fs.starts_at, fs.ends_at
@@ -462,7 +531,9 @@ set search_path = ''
 as $$
   select case when not s.enabled or g.slug is null then null else jsonb_build_object(
     'slug', g.slug, 'name', g.name, 'category', g.category, 'publisher', g.publisher, 'image', g.image,
-    'fields', g.fields, 'nickname', g.nickname_code is not null, 'note', g.note,
+    'fields', g.fields, 'note', g.note,
+    'nickname', g.nickname_code is not null
+                or exists (select 1 from public.topup_games f where f.merge_into = g.slug and f.nickname_code is not null),
     'notice', s.notice, 'fee_by_buyer', s.fee_by_buyer,
     -- Grup game: varian lain yang aktif (termasuk game ini) untuk tombol pilihan.
     'group', nullif(btrim(g.group_name), ''),
@@ -472,6 +543,8 @@ as $$
              order by v.sort, v.name)
         from public.topup_games v
        where v.active and lower(btrim(v.group_name)) = lower(btrim(g.group_name))), '[]'::jsonb) end,
+    -- Game sumber Gabung Pack membuka halaman induknya (tautan lama tetap jalan).
+    'merged_from', case when p_slug <> g.slug then p_slug end,
     'products', coalesce((
       select jsonb_agg(jsonb_build_object(
                'id', x.id, 'name', x.name, 'denom_label', x.denom_label, 'description', x.description,
@@ -485,10 +558,11 @@ as $$
                    (select fs.ends_at from public.topup_flash_sales fs where fs.id = f.sale_id) as flash_ends
               from public.topup_products p
               left join lateral public.topup_flash_pick(p.id) f on true
-             where p.game_slug = g.slug and p.active and p.dup_of is null and not p.gone) x), '[]'::jsonb)
+             where p.game_slug in (select f.slug from public.topup_games f where f.slug = g.slug or f.merge_into = g.slug)
+               and p.active and p.dup_of is null and not p.gone) x), '[]'::jsonb)
   ) end
   from public.topup_settings s
-  left join public.topup_games g on g.slug = p_slug and g.active
+  left join public.topup_games g on g.slug = public.topup_root(p_slug) and g.active
   where s.id = 1;
 $$;
 
@@ -572,8 +646,9 @@ begin
   if not pr.in_stock then
     return jsonb_build_object('ok', false, 'error', 'Stok nominal ini sedang habis.');
   end if;
-  select * into g from public.topup_games where slug = pr.game_slug;
-  if g.slug is null or not g.active then
+  -- Gabung Pack: game pesanan = induk keluarga (yang dibuka pembeli dan diaktifkan admin).
+  select * into g from public.topup_games where slug = public.topup_root(pr.game_slug);
+  if g.slug is null or not g.active or g.merge_into is not null then
     return jsonb_build_object('ok', false, 'error', 'Game ini tidak tersedia.');
   end if;
   if g.fields @> '[{"name":"zone","required":true}]'::jsonb and nullif(p->>'zone', '') is null then
@@ -993,30 +1068,44 @@ begin
 end;
 $$;
 
--- Nominal kembar (docs/TOPUP.md §3c). Kunci = nama nominal tanpa beda huruf
--- besar kecil dan spasi berlebih. Di antara nominal yang dipilih admin (active)
--- dan masih ada di Sancay, yang dijual: ada stok dulu, lalu modal termurah,
--- lalu id terkecil. Yang lain mendapat dup_of. Nominal yang dimatikan admin
--- tidak ikut bersaing, jadi mematikan yang termurah membuat yang berikutnya
--- tampil. Satu UPDATE per game; mengembalikan jumlah nominal yang berubah.
+-- Nominal kembar (docs/TOPUP.md §3c) dan Gabung Pack (docs/TOPUP-KATALOG-BESAR.md).
+-- Dihitung per KELUARGA: induk + semua game yang merge_into-nya induk itu.
+-- Kunci nominal:
+--   1. match_override (keputusan admin) bila diisi;
+--   2. match_key bila pembacaannya yakin (match_ok), sehingga "56 Diamond" dari
+--      pack 16 dan "51 + 5 Diamonds" dari pack 1 bersaing;
+--   3. selain itu nama nominal DI DALAM game-nya sendiri (perilaku lama), jadi
+--      nominal yang tidak terbaca yakin tidak pernah digabung lintas pack.
+-- Di antara nominal yang dipilih admin (active) dan masih ada di Sancay, yang
+-- dijual: ada stok dulu, lalu modal termurah, lalu id terkecil. Yang lain
+-- mendapat dup_of. Satu UPDATE per keluarga, lalu harga "mulai dari" induk
+-- disegarkan. Mengembalikan jumlah nominal yang berubah.
 create or replace function public.topup_dedupe(p_slug text)
 returns integer
 language plpgsql
 security definer
 set search_path = ''
 as $$
-declare n integer;
+declare n integer; v_root text := coalesce(public.topup_root(p_slug), p_slug);
 begin
-  with k as (
+  with fam as (
+    select f.slug from public.topup_games f where f.slug = v_root or f.merge_into = v_root
+    union select p_slug
+  ), k as (
     select p.id,
            case when p.active and not p.gone then
              first_value(p.id) over (
                partition by p.active and not p.gone,
-                            lower(regexp_replace(btrim(coalesce(p.denom_label, p.name)), '\s+', ' ', 'g'))
+                            -- Kunci manual dan kunci otomatis yang yakin berbagi ruang nama:
+                            -- kunci manual "diamond:86" bersaing dengan "diamond:86" otomatis.
+                            case when p.match_override is not null then 'k:' || p.match_override
+                                 when p.match_key is not null and coalesce(p.match_ok, false) then 'k:' || p.match_key
+                                 else 'n:' || p.game_slug || ':' || lower(regexp_replace(btrim(coalesce(p.denom_label, p.name)), '\s+', ' ', 'g'))
+                            end
                order by p.in_stock desc, p.cost, p.id)
            end as menang
       from public.topup_products p
-     where p.game_slug = p_slug
+     where p.game_slug in (select slug from fam)
   )
   update public.topup_products t
      set dup_of = case when k.menang is null or k.menang = t.id then null else k.menang end
@@ -1024,8 +1113,28 @@ begin
    where t.id = k.id
      and t.dup_of is distinct from case when k.menang is null or k.menang = t.id then null else k.menang end;
   get diagnostics n = row_count;
+  perform public.topup_refresh_price(v_root);
   return n;
 end;
+$$;
+
+-- Harga "mulai dari" satu keluarga, disimpan di induk (dan dikosongkan di
+-- anggota). Dipanggil setiap katalog berubah, bukan saat pembeli membuka toko.
+-- Flash sale tidak dihitung di sini; katalog menambahkannya sendiri.
+create or replace function public.topup_refresh_price(p_root text)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  update public.topup_games g
+     set from_price = x.price
+    from (select (select min(greatest(coalesce(p.price_override, p.price), p.cost))
+                    from public.topup_products p
+                   where p.game_slug in (select f.slug from public.topup_games f where f.slug = p_root or f.merge_into = p_root)
+                     and p.active and p.dup_of is null and not p.gone and p.in_stock) as price) x
+   where g.slug = p_root and g.from_price is distinct from x.price;
+  update public.topup_games set from_price = null where merge_into = p_root and from_price is not null;
 $$;
 
 -- Admin menyalakan atau mematikan nominal di CMS: hitung ulang kembarannya.
@@ -1042,8 +1151,10 @@ end;
 $$;
 drop trigger if exists topup_products_dedupe on public.topup_products;
 create trigger topup_products_dedupe
-  after update of active on public.topup_products
-  for each row when (old.active is distinct from new.active)
+  after update of active, match_override, price_override on public.topup_products
+  for each row when (old.active is distinct from new.active
+                     or old.match_override is distinct from new.match_override
+                     or old.price_override is distinct from new.price_override)
   execute function public.topup_products_dedupe_trg();
 
 -- Sinkron katalog satu game dari Sancay. Pilihan admin (active, markup, override) tidak ditimpa.
@@ -1053,8 +1164,17 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
-declare v_slug text := p_game->>'slug'; n integer;
+declare
+  v_slug text := p_game->>'slug'; n integer;
+  v_new integer; v_cost integer; v_stock integer; v_gone integer;
 begin
+  -- Laporan perubahan (untuk antrean sinkron): dihitung sebelum ditulis.
+  select count(*) filter (where t.id is null),
+         count(*) filter (where t.id is not null and t.cost is distinct from (x->>'cost')::integer),
+         count(*) filter (where t.id is not null and t.in_stock is distinct from coalesce((x->>'in_stock')::boolean, true))
+    into v_new, v_cost, v_stock
+    from jsonb_array_elements(coalesce(p_products, '[]'::jsonb)) x
+    left join public.topup_products t on t.id = (x->>'id')::integer;
   insert into public.topup_games (slug, sancay_id, name, category, publisher, image, fields, custom_methods, sancay_pack, synced_at)
   values (v_slug, nullif(p_game->>'sancay_id', '')::integer, p_game->>'name', p_game->>'category',
           p_game->>'publisher', p_game->>'image', coalesce(p_game->'fields', '[]'::jsonb),
@@ -1067,23 +1187,30 @@ begin
          -- Sinkron tanpa info pack tidak menghapus pack yang sudah tercatat.
          sancay_pack = coalesce(excluded.sancay_pack, public.topup_games.sancay_pack);
 
-  insert into public.topup_products (id, game_slug, code, name, denom_label, description, cost, price, in_stock, gone, synced_at)
+  insert into public.topup_products (id, game_slug, code, name, denom_label, description, cost, price, in_stock, gone, synced_at,
+                                     match_key, match_ok)
   select (x->>'id')::integer, v_slug, x->>'code', x->>'name', x->>'denom_label', x->>'description',
-         (x->>'cost')::integer, (x->>'price')::integer, coalesce((x->>'in_stock')::boolean, true), false, now()
+         (x->>'cost')::integer, (x->>'price')::integer, coalesce((x->>'in_stock')::boolean, true), false, now(),
+         left(nullif(x->>'match_key', ''), 200), (x->>'match_ok')::boolean
     from jsonb_array_elements(coalesce(p_products, '[]'::jsonb)) x
   on conflict (id) do update
      set game_slug = excluded.game_slug, code = excluded.code, name = excluded.name,
          denom_label = excluded.denom_label, description = excluded.description,
          cost = excluded.cost, price = excluded.price, in_stock = excluded.in_stock,
-         gone = false, synced_at = now();
+         gone = false, synced_at = now(),
+         -- Pengirim lama tanpa kunci tidak menghapus kunci yang sudah ada.
+         match_key = coalesce(excluded.match_key, public.topup_products.match_key),
+         match_ok = coalesce(excluded.match_ok, public.topup_products.match_ok);
   get diagnostics n = row_count;
 
   update public.topup_products set gone = true
-   where game_slug = v_slug
+   where game_slug = v_slug and not gone
      and id not in (select (x->>'id')::integer from jsonb_array_elements(coalesce(p_products, '[]'::jsonb)) x);
+  get diagnostics v_gone = row_count;
   perform public.topup_dedupe(v_slug);
   update public.topup_settings set last_sync_at = now() where id = 1;
-  return jsonb_build_object('slug', v_slug, 'products', n);
+  return jsonb_build_object('slug', v_slug, 'products', n,
+                            'new', v_new, 'cost_changed', v_cost, 'stock_changed', v_stock, 'gone', v_gone);
 end;
 $$;
 
@@ -1125,14 +1252,14 @@ as $$
            -- Untuk tombol di halaman Transaksi. buy_again: toko buka, game aktif,
            -- dan nominal yang sama masih dijual (Beli lagi). Bila tidak,
            -- game_active dan game_category dipakai tombol Cari produk serupa.
-           'game_slug', o.game_slug, 'game_image', g.image, 'product_id', o.product_id,
-           'game_category', g.category,
+           'game_slug', coalesce(g.slug, o.game_slug), 'game_image', g.image, 'product_id', o.product_id,
+           'game_category', g.category, 'game_tags', to_jsonb(g.store_tags),
            'game_active', coalesce(st.enabled and g.active, false),
            'buy_again', coalesce(st.enabled and g.active and p.active and p.dup_of is null and not p.gone and p.in_stock, false))
            order by o.created_at desc), '[]'::jsonb)
   from (select * from public.topup_orders where user_id = auth.uid() and auth.uid() is not null
         order by created_at desc limit 100) o
-  left join public.topup_games g on g.slug = o.game_slug
+  left join public.topup_games g on g.slug = public.topup_root(o.game_slug)
   left join public.topup_products p on p.id = o.product_id
   left join public.topup_settings st on st.id = 1;
 $$;
@@ -1345,6 +1472,737 @@ begin
 end;
 $$;
 
+-- ─── Katalog besar: Gabung Pack, katalog Sancay, antrean tugas admin ────────
+-- Rancangan dan biaya: docs/TOPUP-KATALOG-BESAR.md. Tidak ada cron atau
+-- polling baru: tugas berjalan karena INSERT ke topup_admin_jobs (pg_net ke
+-- Edge Function topup-jobs), dan tugas besar dipecah menjadi tugas berantai.
+
+-- Tanda isian akun (target/zone wajib atau tidak) dan mode akun. Dua game
+-- hanya boleh digabung bila tandanya sama, supaya formulir pembeli tidak berubah.
+create or replace function public.topup_fields_sig(p_fields jsonb, p_custom boolean)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(p_custom, false)::text || '|' || coalesce((
+    select string_agg((f->>'name') || ':' || coalesce((f->>'required')::boolean, false)::text, ',' order by f->>'name')
+      from jsonb_array_elements(case when jsonb_typeof(p_fields) = 'array' then p_fields else '[]'::jsonb end) f
+     where f->>'name' in ('target', 'zone')), '');
+$$;
+
+-- Hitung ulang harga jual nominal satu game dengan markup game induknya
+-- (rumus sama dengan sellPrice di logic.ts: modal + persen + tetap, dibulatkan
+-- ke atas, tidak di bawah modal). Dipanggil saat game masuk atau keluar dari
+-- Gabung Pack supaya harga tidak memakai markup lama sampai sinkron berikutnya.
+-- price_override admin tidak disentuh.
+create or replace function public.topup_reprice(p_slug text)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_pct numeric; v_flat numeric; v_round integer; n integer;
+begin
+  select coalesce(r.markup_pct, s.markup_pct, 0), coalesce(r.markup_flat, s.markup_flat, 0), greatest(1, coalesce(s.round_to, 100))
+    into v_pct, v_flat, v_round
+    from public.topup_games g
+    join public.topup_games r on r.slug = coalesce(g.merge_into, g.slug)
+    left join public.topup_settings s on s.id = 1
+   where g.slug = p_slug;
+  if v_round is null then return 0; end if;
+  update public.topup_products p
+     set price = greatest(p.cost, (ceil((p.cost * (1 + greatest(0, v_pct) / 100) + greatest(0, v_flat)) / v_round) * v_round)::integer)
+   where p.game_slug = p_slug and p.cost > 0
+     and p.price is distinct from greatest(p.cost, (ceil((p.cost * (1 + greatest(0, v_pct) / 100) + greatest(0, v_flat)) / v_round) * v_round)::integer);
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+
+-- Gabungkan game anggota ke induk. Dipakai antrean (service_role) dan CMS
+-- (lewat topup_merge, editor). Anggota yang tidak sah dilewati dengan alasan.
+create or replace function public.topup_merge_apply(p_root text, p_members text[])
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  r public.topup_games;
+  m public.topup_games;
+  v_slug text;
+  v_merged text[] := '{}';
+  v_skip jsonb := '[]'::jsonb;
+begin
+  select * into r from public.topup_games where slug = p_root for update;
+  if r.slug is null then return jsonb_build_object('ok', false, 'error', 'Game induk tidak ditemukan.'); end if;
+  if r.merge_into is not null then return jsonb_build_object('ok', false, 'error', 'Game induk sudah digabung ke game lain.'); end if;
+  if nullif(btrim(r.group_name), '') is not null then
+    return jsonb_build_object('ok', false, 'error', 'Game induk masuk Grup Game. Keluarkan dulu dari grup.');
+  end if;
+  foreach v_slug in array coalesce(p_members, '{}') loop
+    select * into m from public.topup_games where slug = v_slug for update;
+    if m.slug is null then
+      v_skip := v_skip || jsonb_build_object('slug', v_slug, 'reason', 'tidak ditemukan');
+    elsif m.slug = r.slug then
+      null;
+    elsif m.merge_into = r.slug then
+      null;
+    elsif m.merge_into is not null then
+      v_skip := v_skip || jsonb_build_object('slug', v_slug, 'reason', 'sudah digabung ke game lain');
+    elsif exists (select 1 from public.topup_games x where x.merge_into = m.slug) then
+      v_skip := v_skip || jsonb_build_object('slug', v_slug, 'reason', 'menjadi induk game lain');
+    elsif nullif(btrim(m.group_name), '') is not null then
+      v_skip := v_skip || jsonb_build_object('slug', v_slug, 'reason', 'masuk Grup Game');
+    elsif public.topup_fields_sig(m.fields, m.custom_methods) <> public.topup_fields_sig(r.fields, r.custom_methods) then
+      v_skip := v_skip || jsonb_build_object('slug', v_slug, 'reason', 'isian akun berbeda');
+    else
+      update public.topup_games set merge_into = r.slug, from_price = null where slug = m.slug;
+      perform public.topup_reprice(m.slug);
+      v_merged := v_merged || m.slug;
+    end if;
+  end loop;
+  perform public.topup_dedupe(r.slug);
+  return jsonb_build_object('ok', true, 'root', r.slug, 'merged', to_jsonb(v_merged), 'skipped', v_skip);
+end;
+$$;
+
+-- Pisahkan anggota dari induknya. Slug induk = pisahkan semua anggota. Game
+-- yang dipisah kembali ke keadaan aktif atau matinya sendiri (bawaan impor: mati).
+create or replace function public.topup_split_apply(p_slug text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_root text := public.topup_root(p_slug); v_out text[];
+begin
+  if v_root is null then return jsonb_build_object('ok', false, 'error', 'Game tidak ditemukan.'); end if;
+  with u as (
+    update public.topup_games set merge_into = null
+     where merge_into = v_root and (p_slug = v_root or slug = p_slug)
+    returning slug
+  ) select coalesce(array_agg(slug order by slug), '{}') into v_out from u;
+  perform public.topup_reprice(x) from unnest(v_out) x;
+  perform public.topup_dedupe(v_root);
+  perform public.topup_dedupe(x) from unnest(v_out) x;
+  return jsonb_build_object('ok', true, 'root', v_root, 'split', to_jsonb(v_out));
+end;
+$$;
+
+-- Menghapus game dari toko tidak boleh meninggalkan keluarga yang rusak
+-- (dup_of menunjuk nominal yang ikut terhapus, from_price kosong). Induk yang
+-- dihapus: anggotanya dipisah dulu dan dihitung ulang sebagai game mandiri.
+-- Anggota yang dihapus: keluarga induknya dihitung ulang sesudahnya.
+create or replace function public.topup_games_family_delete()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare x text;
+begin
+  if tg_when = 'BEFORE' then
+    for x in update public.topup_games set merge_into = null where merge_into = old.slug returning slug loop
+      perform public.topup_reprice(x);
+      perform public.topup_dedupe(x);
+    end loop;
+    return old;
+  end if;
+  if old.merge_into is not null and exists (select 1 from public.topup_games where slug = old.merge_into) then
+    perform public.topup_dedupe(old.merge_into);
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists topup_games_family_delete_before on public.topup_games;
+create trigger topup_games_family_delete_before
+  before delete on public.topup_games
+  for each row execute function public.topup_games_family_delete();
+drop trigger if exists topup_games_family_delete_after on public.topup_games;
+create trigger topup_games_family_delete_after
+  after delete on public.topup_games
+  for each row execute function public.topup_games_family_delete();
+
+create or replace function public.topup_merge(p_root text, p_members text[])
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_admin_editor() then raise exception 'khusus editor' using errcode = '42501'; end if;
+  return public.topup_merge_apply(p_root, p_members);
+end;
+$$;
+
+create or replace function public.topup_split(p_slug text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_admin_editor() then raise exception 'khusus editor' using errcode = '42501'; end if;
+  return public.topup_split_apply(p_slug);
+end;
+$$;
+
+-- Kategori toko dan peringkat populer dari impor (catalog.ts). Kategori yang
+-- sudah diubah admin (tags_locked) tidak ditimpa.
+create or replace function public.topup_games_meta_apply(p_items jsonb)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare n integer;
+begin
+  update public.topup_games g
+     set store_tags = case when g.tags_locked then g.store_tags else coalesce(x.tags, g.store_tags) end,
+         popular_rank = x.rank
+    from (select e->>'slug' as slug,
+                 (select array_agg(t) from jsonb_array_elements_text(e->'store_tags') t
+                   where t in ('mobile','pc','konsol','rpg','voucher','aplikasi','lainnya')) as tags,
+                 case when (e->>'popular_rank') ~ '^[0-9]{1,3}$' then (e->>'popular_rank')::smallint end as rank
+            from jsonb_array_elements(coalesce(p_items, '[]'::jsonb)) e) x
+   where g.slug = x.slug
+     and (g.popular_rank is distinct from x.rank
+          or (not g.tags_locked and x.tags is not null and g.store_tags is distinct from x.tags[1:4]));
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+
+-- Daftar game Sancay dari pemindaian katalog (antrean catalog_scan). Hanya
+-- ringkasan per game untuk laporan cakupan; nominal tetap di topup_products
+-- setelah diimpor. Tidak dibaca pembeli.
+create table if not exists public.topup_sancay_catalog (
+  slug         text primary key,
+  name         text not null,
+  category     text,
+  publisher    text,
+  image        text,
+  pack         text,
+  locked       boolean not null default false,
+  from_price   integer,
+  denom_count  integer,
+  family_key   text,
+  popular_rank smallint,
+  store_tags   text[] not null default '{}',
+  scan_id      bigint,
+  seen_at      timestamptz not null default now()
+);
+create index if not exists topup_sancay_catalog_family_idx on public.topup_sancay_catalog (family_key);
+-- Hasil impor per game: root_id tugas impor terakhir yang mencobanya dan
+-- alasannya bila gagal (game itu tidak dicoba lagi di rantai yang sama).
+alter table public.topup_sancay_catalog add column if not exists import_root bigint;
+alter table public.topup_sancay_catalog add column if not exists import_error text;
+alter table public.topup_sancay_catalog enable row level security;
+revoke all on public.topup_sancay_catalog from anon, authenticated;
+grant select on public.topup_sancay_catalog to authenticated;
+grant all on public.topup_sancay_catalog to service_role;
+drop policy if exists "admin baca topup_sancay_catalog" on public.topup_sancay_catalog;
+create policy "admin baca topup_sancay_catalog" on public.topup_sancay_catalog
+  for select to authenticated using (public.is_admin());
+
+create or replace function public.topup_sancay_catalog_upsert(p_rows jsonb, p_scan bigint)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare n integer;
+begin
+  insert into public.topup_sancay_catalog as c (slug, name, category, publisher, image, pack, locked, from_price,
+                                                denom_count, family_key, popular_rank, store_tags, scan_id, seen_at)
+  select left(e->>'slug', 100), left(coalesce(e->>'name', e->>'slug'), 120), left(e->>'category', 40),
+         left(e->>'publisher', 80), case when e->>'image' ~ '^https://' then left(e->>'image', 500) end,
+         case when e->>'pack' ~ '^[0-9]{1,3}$' then e->>'pack' end,
+         coalesce((e->>'locked')::boolean, false),
+         case when e->>'from_price' ~ '^[0-9]{1,9}$' then (e->>'from_price')::integer end,
+         case when e->>'denom_count' ~ '^[0-9]{1,6}$' then (e->>'denom_count')::integer end,
+         left(e->>'family_key', 160),
+         case when e->>'popular_rank' ~ '^[0-9]{1,3}$' then (e->>'popular_rank')::smallint end,
+         coalesce((select array_agg(t) from jsonb_array_elements_text(e->'store_tags') t
+                    where t in ('mobile','pc','konsol','rpg','voucher','aplikasi','lainnya')), '{}'),
+         p_scan, now()
+    from jsonb_array_elements(coalesce(p_rows, '[]'::jsonb)) e
+   where e->>'slug' ~ '^[a-z0-9][a-z0-9-]{0,99}$'
+  on conflict (slug) do update
+     set name = excluded.name, category = excluded.category, publisher = excluded.publisher,
+         image = coalesce(excluded.image, c.image), pack = coalesce(excluded.pack, c.pack), locked = excluded.locked,
+         from_price = excluded.from_price, denom_count = excluded.denom_count, family_key = excluded.family_key,
+         popular_rank = excluded.popular_rank, store_tags = excluded.store_tags,
+         scan_id = excluded.scan_id, seen_at = now();
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+
+-- Antrean tugas admin katalog. Hanya tugas katalog; uang (refund, saldo),
+-- membuka toko, dan menyalakan game tetap di tangan admin lewat CMS.
+create table if not exists public.topup_admin_jobs (
+  id          bigint generated always as identity primary key,
+  type        text not null check (type in ('catalog_scan', 'search', 'preview', 'add_game', 'import', 'sync', 'sync_all', 'auto_merge')),
+  params      jsonb not null default '{}'::jsonb check (jsonb_typeof(params) = 'object' and octet_length(params::text) <= 4000),
+  status      text not null default 'queued' check (status in ('queued', 'running', 'done', 'error', 'cancelled')),
+  result      jsonb,
+  error       text,
+  parent_id   bigint references public.topup_admin_jobs (id) on delete set null,
+  root_id     bigint,
+  attempts    integer not null default 0,
+  created_by  uuid,
+  created_at  timestamptz not null default now(),
+  started_at  timestamptz,
+  finished_at timestamptz
+);
+create index if not exists topup_admin_jobs_created_idx on public.topup_admin_jobs (created_at desc);
+create index if not exists topup_admin_jobs_root_idx on public.topup_admin_jobs (root_id);
+create index if not exists topup_admin_jobs_open_idx on public.topup_admin_jobs (status) where status in ('queued', 'running');
+alter table public.topup_admin_jobs enable row level security;
+revoke all on public.topup_admin_jobs from anon, authenticated;
+grant select on public.topup_admin_jobs to authenticated;
+grant insert (type, params) on public.topup_admin_jobs to authenticated;
+grant all on public.topup_admin_jobs to service_role;
+drop policy if exists "admin baca topup_admin_jobs" on public.topup_admin_jobs;
+create policy "admin baca topup_admin_jobs" on public.topup_admin_jobs
+  for select to authenticated using (public.is_admin());
+drop policy if exists "editor tambah topup_admin_jobs" on public.topup_admin_jobs;
+create policy "editor tambah topup_admin_jobs" on public.topup_admin_jobs
+  for insert to authenticated with check (public.is_admin_editor());
+
+-- Pagar sebelum tugas masuk: pembuat dari JWT, tugas berantai hanya dari
+-- service_role, batas per jam, satu tugas besar sekaligus, dan bersih-bersih
+-- tugas lama (> 30 hari) saat admin membuat tugas baru (tanpa cron).
+create or replace function public.topup_admin_jobs_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_uid uuid := auth.uid();
+begin
+  new.status := 'queued'; new.result := null; new.error := null; new.attempts := 0;
+  new.started_at := null; new.finished_at := null; new.created_at := now();
+  if v_uid is not null then
+    -- Dari CMS (JWT admin): selalu tugas baru, bukan rantai.
+    new.created_by := v_uid; new.parent_id := null;
+    if (select count(*) from public.topup_admin_jobs
+         where created_by = v_uid and parent_id is null and created_at > now() - interval '1 hour') >= 30 then
+      raise exception 'Batas 30 tugas per jam tercapai. Coba lagi nanti.' using errcode = 'P0001';
+    end if;
+  end if;
+  if new.parent_id is null then
+    -- Tugas baru dari CMS atau langsung lewat SQL (pemilik): satu tugas besar sekaligus.
+    new.root_id := null;
+    if new.type in ('catalog_scan', 'import', 'sync_all', 'auto_merge') and exists (
+         select 1 from public.topup_admin_jobs
+          where type in ('catalog_scan', 'import', 'sync_all', 'auto_merge') and status in ('queued', 'running')
+            and created_at > now() - interval '30 minutes') then
+      raise exception 'Masih ada tugas katalog besar yang berjalan. Tunggu sampai selesai.' using errcode = 'P0001';
+    end if;
+    delete from public.topup_admin_jobs where created_at < now() - interval '30 days';
+  else
+    select coalesce(j.root_id, j.id) into new.root_id from public.topup_admin_jobs j where j.id = new.parent_id;
+  end if;
+  -- Rem darurat: rantai yang tak berhenti tidak bisa menghabiskan kuota.
+  if (select count(*) from public.topup_admin_jobs where created_at > now() - interval '1 hour') >= 600 then
+    new.status := 'error';
+    new.error := 'Batas 600 tugas per jam tercapai. Lanjutkan dengan tombol Ulangi setelah satu jam.';
+    new.finished_at := now();
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists topup_admin_jobs_guard on public.topup_admin_jobs;
+create trigger topup_admin_jobs_guard
+  before insert on public.topup_admin_jobs
+  for each row execute function public.topup_admin_jobs_guard();
+
+-- Kirim tugas ke Edge Function topup-jobs lewat pg_net. Rahasia diambil dari
+-- Vault (topup_jobs_secret), sama dengan secret TOPUP_JOBS_SECRET di Edge
+-- Function. Tanpa pg_net atau rahasia, tugas ditandai gagal dengan penjelasan.
+create or replace function public.topup_job_dispatch(p_id bigint)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_secret text;
+  v_url constant text := 'https://lvfwopnvvqncopvathop.supabase.co/functions/v1/topup-jobs';
+begin
+  if to_regnamespace('net') is null or to_regnamespace('vault') is null then
+    update public.topup_admin_jobs set status = 'error', finished_at = now(),
+           error = 'Antrean belum disiapkan: ekstensi pg_net atau Vault tidak tersedia.'
+     where id = p_id and status = 'queued';
+    return false;
+  end if;
+  begin
+    execute $q$select decrypted_secret from vault.decrypted_secrets where name = 'topup_jobs_secret' limit 1$q$ into v_secret;
+  exception when others then v_secret := null;
+  end;
+  if v_secret is null then
+    update public.topup_admin_jobs set status = 'error', finished_at = now(),
+           error = 'Antrean belum disiapkan: rahasia topup_jobs_secret belum ada di Vault.'
+     where id = p_id and status = 'queued';
+    return false;
+  end if;
+  execute $q$select net.http_post(url := $1, headers := $2, body := $3, timeout_milliseconds := 5000)$q$
+    using v_url,
+          jsonb_build_object('Content-Type', 'application/json', 'x-jobs-secret', v_secret),
+          jsonb_build_object('job', p_id);
+  return true;
+end;
+$$;
+
+create or replace function public.topup_admin_jobs_dispatch_trg()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.status = 'queued' then perform public.topup_job_dispatch(new.id); end if;
+  return null;
+end;
+$$;
+drop trigger if exists topup_admin_jobs_dispatch on public.topup_admin_jobs;
+create trigger topup_admin_jobs_dispatch
+  after insert on public.topup_admin_jobs
+  for each row execute function public.topup_admin_jobs_dispatch_trg();
+
+-- Edge Function mengambil tugas (sekali saja) dan menutupnya.
+create or replace function public.topup_job_claim(p_id bigint)
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $$
+  update public.topup_admin_jobs set status = 'running', started_at = now(), attempts = attempts + 1
+   where id = p_id and status = 'queued'
+  returning jsonb_build_object('id', id, 'type', type, 'params', params, 'root_id', coalesce(root_id, id),
+                               'parent_id', parent_id, 'created_by', created_by);
+$$;
+
+create or replace function public.topup_job_finish(p_id bigint, p_ok boolean, p_result jsonb, p_error text)
+returns boolean
+language sql
+security definer
+set search_path = ''
+as $$
+  update public.topup_admin_jobs
+     set status = case when p_ok then 'done' else 'error' end,
+         result = case when octet_length(coalesce(p_result, 'null'::jsonb)::text) <= 200000 then p_result
+                       else jsonb_build_object('truncated', true) end,
+         error = left(p_error, 500), finished_at = now()
+   where id = p_id and status = 'running'
+  returning true;
+$$;
+
+-- Tugas berikut dalam satu rantai (dari Edge Function). Rantai berhenti bila
+-- tugas induknya dibatalkan admin.
+create or replace function public.topup_job_enqueue(p_parent bigint, p_type text, p_params jsonb)
+returns bigint
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_root bigint; v_id bigint;
+begin
+  select coalesce(j.root_id, j.id) into v_root from public.topup_admin_jobs j where j.id = p_parent;
+  if v_root is null or exists (select 1 from public.topup_admin_jobs r where r.id = v_root and r.status = 'cancelled') then
+    return null;
+  end if;
+  insert into public.topup_admin_jobs (type, params, parent_id) values (p_type, coalesce(p_params, '{}'::jsonb), p_parent)
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+-- Game Sancay berikut yang belum ada di toko untuk rantai impor p_root.
+-- Game terkunci di Sancay dan yang sudah dicoba di rantai ini dilewati.
+create or replace function public.topup_import_next(p_root bigint, p_limit integer, p_popular_only boolean default false)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'items', coalesce((select jsonb_agg(jsonb_build_object('slug', c.slug, 'pack', c.pack, 'name', c.name, 'category', c.category))
+                        from (select * from public.topup_sancay_catalog c
+                               where not c.locked and c.import_root is distinct from p_root
+                                 and (not p_popular_only or c.popular_rank is not null)
+                                 and not exists (select 1 from public.topup_games g where g.slug = c.slug)
+                               order by c.popular_rank nulls last, c.slug
+                               limit least(greatest(p_limit, 1), 25)) c), '[]'::jsonb),
+    'left', (select count(*) from public.topup_sancay_catalog c
+              where not c.locked and c.import_root is distinct from p_root
+                and (not p_popular_only or c.popular_rank is not null)
+                and not exists (select 1 from public.topup_games g where g.slug = c.slug)));
+$$;
+
+create or replace function public.topup_import_mark(p_slug text, p_root bigint, p_error text)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  update public.topup_sancay_catalog set import_root = p_root, import_error = left(p_error, 300) where slug = p_slug;
+$$;
+
+-- Bahan rencana Gabung Pack otomatis (catalog.ts planFamilies): semua game
+-- dengan jumlah nominal yang masih ada di Sancay.
+create or replace function public.topup_family_candidates()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'slug', g.slug, 'name', g.name, 'sancay_pack', g.sancay_pack, 'fields', g.fields,
+           'merge_into', g.merge_into, 'group_name', g.group_name, 'active', g.active,
+           'product_count', (select count(*) from public.topup_products p where p.game_slug = g.slug and not p.gone))
+         order by g.slug), '[]'::jsonb)
+    from public.topup_games g;
+$$;
+
+-- Ulangi tugas yang gagal, atau yang macet (antre > 2 menit / berjalan > 10 menit).
+create or replace function public.topup_job_retry(p_id bigint)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare j public.topup_admin_jobs;
+begin
+  if not public.is_admin_editor() then raise exception 'khusus editor' using errcode = '42501'; end if;
+  update public.topup_admin_jobs set status = 'queued', error = null, finished_at = null, started_at = null
+   where id = p_id
+     and (status = 'error'
+          or (status = 'queued' and created_at < now() - interval '2 minutes')
+          or (status = 'running' and started_at < now() - interval '10 minutes'))
+  returning * into j;
+  if j.id is null then return jsonb_build_object('ok', false, 'error', 'Tugas ini tidak perlu diulang.'); end if;
+  perform public.topup_job_dispatch(j.id);
+  return jsonb_build_object('ok', true, 'id', j.id);
+end;
+$$;
+
+create or replace function public.topup_job_cancel(p_id bigint)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_admin_editor() then raise exception 'khusus editor' using errcode = '42501'; end if;
+  -- Membatalkan tugas induk juga menghentikan rantainya: tugas berikut
+  -- memeriksa induknya sebelum berjalan (topup-jobs).
+  -- Induk selalu ditandai batal (walau langkah pertamanya sudah selesai),
+  -- karena topup_job_enqueue memeriksa status induk sebelum menambah langkah.
+  update public.topup_admin_jobs set status = 'cancelled', finished_at = coalesce(finished_at, now())
+   where (id = p_id and ((parent_id is null and status <> 'cancelled') or status in ('queued', 'running', 'error')))
+      or (root_id = p_id and status in ('queued', 'running', 'error'));
+  return found;
+end;
+$$;
+
+-- ─── CMS katalog besar (dibaca sesuai permintaan, per halaman) ──────────────
+
+-- Daftar game untuk CMS dengan saringan dan halaman di server (katalog ribuan
+-- game tidak dimuat sekaligus). Maks. 100 baris per halaman.
+create or replace function public.topup_admin_games(p jsonb default '{}'::jsonb)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_q text := nullif(btrim(coalesce(p->>'q', '')), '');
+  v_tag text := nullif(p->>'tag', '');
+  v_status text := coalesce(nullif(p->>'status', ''), 'all');
+  v_per integer := least(100, greatest(1, coalesce(case when p->>'per' ~ '^[0-9]{1,3}$' then (p->>'per')::integer end, 50)));
+  v_page integer := greatest(1, coalesce(case when p->>'page' ~ '^[0-9]{1,5}$' then (p->>'page')::integer end, 1));
+  v_sort text := coalesce(nullif(p->>'sort', ''), 'popular');
+  v_pop boolean := coalesce((p->>'popular')::boolean, false);
+  v_total integer;
+  v_rows jsonb;
+begin
+  if not public.is_admin() then raise exception 'khusus admin' using errcode = '42501'; end if;
+  with base as (
+    select g.*,
+           (select jsonb_build_object(
+                     'products', count(*),
+                     'sold', count(*) filter (where pr.active and pr.dup_of is null and not pr.gone),
+                     'dup', count(*) filter (where pr.dup_of is not null),
+                     'review', count(*) filter (where pr.active and not pr.gone and pr.match_ok is false and pr.match_override is null),
+                     'out', count(*) filter (where pr.active and not pr.gone and pr.dup_of is null and not pr.in_stock),
+                     'gone', count(*) filter (where pr.gone))
+              from public.topup_products pr where pr.game_slug = g.slug) as stat,
+           (select count(*) from public.topup_games m where m.merge_into = g.slug) as members
+      from public.topup_games g
+     where (v_q is null or g.name ilike '%' || v_q || '%' or g.slug ilike '%' || v_q || '%')
+       and (v_tag is null or v_tag = any (g.store_tags))
+       and (not v_pop or g.popular or g.popular_rank is not null)
+  ), f as (
+    select * from base b
+     where case v_status
+             when 'active' then b.active and b.merge_into is null
+             when 'inactive' then not b.active and b.merge_into is null
+             when 'merged' then b.merge_into is not null
+             when 'roots' then b.members > 0
+             when 'review' then (b.stat->>'review')::integer > 0
+             when 'nostock' then (b.stat->>'sold')::integer > 0 and (b.stat->>'out')::integer >= (b.stat->>'sold')::integer
+             when 'empty' then (b.stat->>'sold')::integer = 0
+             else true end
+  )
+  , o as (
+    select f.*,
+           case v_sort when 'new' then -extract(epoch from f.created_at)
+                       when 'products' then -(f.stat->>'products')::numeric
+                       when 'name' then 0
+                       else (case when f.active and f.merge_into is null then 0 else 1 end) end as o1,
+           case when v_sort = 'popular' then coalesce(f.popular_rank, 999) else 0 end as o2,
+           lower(f.name) as o3
+      from f
+  ), pg as (
+    select * from o order by o1, o2, o3, slug limit v_per offset (v_page - 1) * v_per
+  )
+  select (select count(*) from f),
+         coalesce((select jsonb_agg(jsonb_build_object(
+                    'slug', x.slug, 'name', x.name, 'category', x.category, 'publisher', x.publisher, 'image', x.image,
+                    'pack', x.sancay_pack, 'active', x.active, 'popular', x.popular, 'popular_rank', x.popular_rank,
+                    'store_tags', to_jsonb(x.store_tags), 'tags_locked', x.tags_locked,
+                    'merge_into', x.merge_into, 'members', x.members,
+                    'group_name', x.group_name, 'variant_label', x.variant_label,
+                    'from_price', x.from_price, 'markup_pct', x.markup_pct, 'markup_flat', x.markup_flat,
+                    'nickname_code', x.nickname_code, 'note', x.note, 'sort', x.sort, 'fields', x.fields,
+                    'synced_at', x.synced_at, 'created_at', x.created_at, 'stat', x.stat)
+                    order by x.o1, x.o2, x.o3, x.slug) from pg x), '[]'::jsonb)
+    into v_total, v_rows;
+  return jsonb_build_object('total', v_total, 'page', v_page, 'per', v_per, 'rows', v_rows);
+end;
+$$;
+
+-- Perbandingan satu keluarga Gabung Pack: anggota dan semua nominalnya
+-- (kunci, modal, stok, mana yang dijual). Dibuka admin satu per satu.
+create or replace function public.topup_admin_family(p_slug text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare v_root text := public.topup_root(p_slug);
+begin
+  if not public.is_admin() then raise exception 'khusus admin' using errcode = '42501'; end if;
+  if v_root is null then return null; end if;
+  return jsonb_build_object(
+    'root', v_root,
+    'games', coalesce((
+      select jsonb_agg(jsonb_build_object('slug', g.slug, 'name', g.name, 'pack', g.sancay_pack, 'active', g.active,
+                                          'root', g.slug = v_root, 'fields', g.fields, 'synced_at', g.synced_at)
+                       order by g.slug = v_root desc, g.slug)
+        from public.topup_games g where g.slug = v_root or g.merge_into = v_root), '[]'::jsonb),
+    'products', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'id', p.id, 'game_slug', p.game_slug, 'name', p.name, 'denom_label', p.denom_label,
+               'cost', p.cost, 'price', p.price, 'price_override', p.price_override,
+               'in_stock', p.in_stock, 'active', p.active, 'gone', p.gone, 'dup_of', p.dup_of,
+               'match_key', p.match_key, 'match_ok', p.match_ok, 'match_override', p.match_override, 'sort', p.sort)
+             order by coalesce(p.match_override, p.match_key, lower(coalesce(p.denom_label, p.name))), p.in_stock desc, p.cost, p.id)
+        from public.topup_products p
+       where p.game_slug in (select g.slug from public.topup_games g where g.slug = v_root or g.merge_into = v_root)), '[]'::jsonb));
+end;
+$$;
+
+-- Ringkasan cakupan katalog untuk CMS: isi toko, isi Sancay (hasil pemindaian
+-- terakhir), game populer, dan game Sancay yang belum diimpor.
+create or replace function public.topup_admin_overview()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare v_scan bigint := (select max(scan_id) from public.topup_sancay_catalog);
+begin
+  if not public.is_admin() then raise exception 'khusus admin' using errcode = '42501'; end if;
+  return jsonb_build_object(
+    'store', (select jsonb_build_object(
+                'games', count(*),
+                'active', count(*) filter (where g.active and g.merge_into is null),
+                'merged', count(*) filter (where g.merge_into is not null),
+                'roots', count(*) filter (where exists (select 1 from public.topup_games m where m.merge_into = g.slug)))
+                from public.topup_games g),
+    'products', (select jsonb_build_object(
+                   'total', count(*),
+                   'sold', count(*) filter (where p.active and p.dup_of is null and not p.gone),
+                   'dup', count(*) filter (where p.dup_of is not null),
+                   'review', count(*) filter (where p.active and not p.gone and p.match_ok is false and p.match_override is null),
+                   'out', count(*) filter (where p.active and not p.gone and not p.in_stock),
+                   'gone', count(*) filter (where p.gone))
+                   from public.topup_products p),
+    'sancay', (select jsonb_build_object(
+                 'games', count(*),
+                 'last_scan', v_scan,
+                 'seen_last_scan', count(*) filter (where c.scan_id = v_scan),
+                 'scanned_at', max(c.seen_at),
+                 'locked', count(*) filter (where c.locked),
+                 'imported', count(*) filter (where exists (select 1 from public.topup_games g where g.slug = c.slug)),
+                 'failed', count(*) filter (where c.import_error is not null
+                                              and not exists (select 1 from public.topup_games g where g.slug = c.slug)),
+                 'families', count(distinct c.family_key))
+                 from public.topup_sancay_catalog c),
+    'popular', coalesce((
+      select jsonb_agg(jsonb_build_object('rank', r.rank, 'name', r.name, 'sancay', r.sancay, 'imported', r.imported, 'active', r.active)
+                       order by r.rank)
+        from (select coalesce(c.popular_rank, g.popular_rank) as rank,
+                     min(coalesce(g.name, c.name)) as name,
+                     count(distinct c.slug) as sancay,
+                     count(distinct g.slug) as imported,
+                     count(distinct g.slug) filter (where g.active or exists (
+                       select 1 from public.topup_games r2 where r2.slug = g.merge_into and r2.active)) as active
+                from public.topup_sancay_catalog c
+                full join public.topup_games g on g.slug = c.slug
+               where coalesce(c.popular_rank, g.popular_rank) is not null
+               group by 1) r), '[]'::jsonb),
+    'not_imported', coalesce((
+      select jsonb_agg(jsonb_build_object('slug', c.slug, 'name', c.name, 'pack', c.pack, 'locked', c.locked,
+                                          'category', c.category, 'popular_rank', c.popular_rank, 'denom_count', c.denom_count,
+                                          'import_error', c.import_error)
+                       order by c.popular_rank nulls last, c.name)
+        from (select * from public.topup_sancay_catalog c
+               where not exists (select 1 from public.topup_games g where g.slug = c.slug)
+               order by c.popular_rank nulls last, c.name limit 50) c), '[]'::jsonb));
+end;
+$$;
+
+revoke execute on function public.topup_merge(text, text[]) from public, anon;
+grant execute on function public.topup_merge(text, text[]) to authenticated, service_role;
+revoke execute on function public.topup_split(text) from public, anon;
+grant execute on function public.topup_split(text) to authenticated, service_role;
+revoke execute on function public.topup_job_retry(bigint) from public, anon;
+grant execute on function public.topup_job_retry(bigint) to authenticated;
+revoke execute on function public.topup_job_cancel(bigint) from public, anon;
+grant execute on function public.topup_job_cancel(bigint) to authenticated;
+revoke execute on function public.topup_admin_games(jsonb) from public, anon;
+grant execute on function public.topup_admin_games(jsonb) to authenticated;
+revoke execute on function public.topup_admin_family(text) from public, anon;
+grant execute on function public.topup_admin_family(text) to authenticated;
+revoke execute on function public.topup_admin_overview() from public, anon;
+grant execute on function public.topup_admin_overview() to authenticated;
+revoke execute on function public.topup_root(text) from public, anon;
+grant execute on function public.topup_root(text) to authenticated, service_role;
+
+
 -- ─── Hak eksekusi fungsi ────────────────────────────────────────────────────
 
 do $$
@@ -1376,7 +2234,24 @@ begin
     'public.topup_sync_apply(jsonb, jsonb)',
     'public.topup_price_apply(jsonb)',
     'public.topup_dedupe(text)',
-    'public.topup_products_dedupe_trg()'
+    'public.topup_products_dedupe_trg()',
+    'public.topup_refresh_price(text)',
+    'public.topup_reprice(text)',
+    'public.topup_games_family_delete()',
+    'public.topup_fields_sig(jsonb, boolean)',
+    'public.topup_merge_apply(text, text[])',
+    'public.topup_split_apply(text)',
+    'public.topup_games_meta_apply(jsonb)',
+    'public.topup_sancay_catalog_upsert(jsonb, bigint)',
+    'public.topup_admin_jobs_guard()',
+    'public.topup_job_dispatch(bigint)',
+    'public.topup_admin_jobs_dispatch_trg()',
+    'public.topup_job_claim(bigint)',
+    'public.topup_job_finish(bigint, boolean, jsonb, text)',
+    'public.topup_job_enqueue(bigint, text, jsonb)',
+    'public.topup_import_next(bigint, integer, boolean)',
+    'public.topup_import_mark(text, bigint, text)',
+    'public.topup_family_candidates()'
   ] loop
     execute format('revoke execute on function %s from public, anon, authenticated', f);
     execute format('grant execute on function %s to service_role', f);

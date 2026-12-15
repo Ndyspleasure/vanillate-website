@@ -86,7 +86,11 @@ Deno.serve(async (req) => {
       if (!/^[a-z0-9-]{1,100}$/.test(slug) || !/^[\w.@+-]{1,64}$/.test(target) || (zone && !/^[\w.-]{1,32}$/.test(zone))) {
         return reply(400, { error: 'Data akun tidak valid.' });
       }
-      const [g] = await io.select(`topup_games?slug=eq.${slug}&active=eq.true&select=nickname_code`);
+      // Gabung Pack: kode cek nama dari induk, atau dari anggota bila induk tidak punya.
+      const root = (await io.rpc('topup_root', { p_slug: slug })) || slug;
+      const fam = await io.select(`topup_games?or=(slug.eq.${encodeURIComponent(root)},merge_into.eq.${encodeURIComponent(root)})&select=slug,active,nickname_code`);
+      const top = fam.find((x: any) => x.slug === root);
+      const g = top?.active ? (top.nickname_code ? top : fam.find((x: any) => x.nickname_code)) : null;
       if (!g?.nickname_code) return reply(200, { supported: false });
       const q = new URLSearchParams({ game: g.nickname_code, target });
       if (zone) q.set('zone', zone);
@@ -103,6 +107,8 @@ Deno.serve(async (req) => {
       const [v] = await io.select(`topup_vouchers?code=eq.${code}&select=*`);
       const [p] = await io.select(`topup_products?id=eq.${pid}&select=game_slug,cost`);
       if (!p) return reply(400, { error: 'Nominal tidak ditemukan.' });
+      // Gabung Pack: voucher game berlaku untuk game induk (sama dengan checkout).
+      p.game_slug = (await io.rpc('topup_root', { p_slug: p.game_slug })) || p.game_slug;
       // Harga sekarang dari database (ikut flash sale), sama dengan yang dipakai checkout.
       const price = Number(await io.rpc('topup_price_now', { p_product: pid })) || p.cost;
       const r = voucherDiscount(v ?? null, price, p.cost, p.game_slug);

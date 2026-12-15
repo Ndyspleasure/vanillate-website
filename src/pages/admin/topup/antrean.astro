@@ -1,0 +1,204 @@
+---
+// Top Up: Antrean & Cakupan Katalog (docs/TOPUP-KATALOG-BESAR.md).
+// Cakupan: isi toko dibanding katalog Sancay hasil pemindaian terakhir, game
+// populer Indonesia, game yang belum diimpor. Antrean: tugas katalog besar
+// (pindai, impor, sinkron seluruh katalog, Gabung Pack otomatis) yang
+// dijalankan Edge Function topup-jobs.
+// Biaya: 3 SELECT/RPC saat dibuka dan saat Muat ulang diklik. TIDAK ada
+// polling: halaman tidak memperbarui sendiri.
+import AdminLayout from '@layouts/AdminLayout.astro';
+import AdminPageHeader from '@components/AdminPageHeader.astro';
+const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
+const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 space-y-4';
+---
+
+<AdminLayout title="Top Up: Antrean Katalog" active="topup-antrean">
+  <AdminPageHeader eyebrow="Top Up" title="Antrean & Cakupan Katalog" description="Impor dan sinkron katalog Sancay dalam jumlah besar, lalu cek apa yang sudah ada di toko." />
+  <div class="px-6 lg:px-10 py-8 space-y-6">
+    <p id="gate" class="hidden text-sm text-amber-700 dark:text-amber-400">Peran kamu hanya bisa melihat.</p>
+
+    <section class={CARD}>
+      <div class="flex flex-wrap items-center gap-3">
+        <h2 class="font-display text-lg font-semibold mr-auto">Cakupan katalog</h2>
+        <button type="button" id="b-muat" class={BTN}>Muat ulang</button>
+      </div>
+      <div id="ringkas" class="grid gap-3 sm:grid-cols-3"></div>
+      <p class="text-xs text-ink-500 dark:text-cream-300/60">Angka Sancay berasal dari pemindaian terakhir di antrean, bukan dari halaman pertama pencarian. Selama belum ada pemindaian, cakupan belum bisa dihitung. Game terkunci di Sancay (misalnya menunggu kerja sama resmi) tidak diimpor.</p>
+      <h3 class="font-semibold text-sm">Game populer Indonesia</h3>
+      <div id="populer" class="overflow-x-auto"></div>
+      <h3 class="font-semibold text-sm">Belum ada di toko (50 teratas)</h3>
+      <div id="belum" class="overflow-x-auto"></div>
+    </section>
+
+    <section class={CARD}>
+      <h2 class="font-display text-lg font-semibold">Jalankan tugas</h2>
+      <div id="aksi" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></div>
+      <p class="text-xs text-ink-500 dark:text-cream-300/60">Game hasil impor selalu disembunyikan sampai kamu mencentang Dijual di Katalog. Antrean tidak pernah membuka toko, menyalakan game, atau memproses uang. Hanya satu tugas besar berjalan sekaligus, maksimal 30 tugas per jam per admin.</p>
+      <p id="aksi-msg" class="text-sm" role="status"></p>
+    </section>
+
+    <section class={CARD}>
+      <h2 class="font-display text-lg font-semibold">Riwayat antrean</h2>
+      <p class="text-xs text-ink-500 dark:text-cream-300/60">Halaman ini tidak memperbarui sendiri. Klik Muat ulang untuk melihat kemajuan. Tugas besar dikerjakan bertahap: satu baris di bawah mewakili seluruh tahapnya.</p>
+      <div id="jobs" class="space-y-3"></div>
+    </section>
+  </div>
+</AdminLayout>
+
+<script>
+  import { getSupabase } from '@/lib/supabase';
+  import { esc, stateBlock, pesanError } from '@/lib/admin-ui';
+  import { tgl } from '@/lib/topup/admin';
+  import { JOB_LABEL, JOB_STATUS, bisaUlang, rangkumRantai, ringkasTugas, type JobRow } from '@/lib/topup/katalog-admin';
+  import { POPULAR_ID } from '../../../../supabase/functions/_shared/topup/catalog';
+
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const SBTN = 'rounded-lg border border-ink-900/15 dark:border-cream-100/15 px-3 py-1.5 text-xs hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
+  const TONE: Record<string, string> = {
+    ok: 'bg-teal-500/15 text-teal-700 dark:text-teal-400',
+    run: 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
+    bad: 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
+    muted: 'bg-ink-500/10',
+    warn: 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
+  };
+  const badge = (t: string, tone: string) => `<span class="rounded-full px-2 py-0.5 text-xs font-medium ${TONE[tone] ?? TONE.muted}">${esc(t)}</span>`;
+  let edit = false;
+
+  // Tugas yang bisa dijalankan dari halaman ini. Jenis dan params sama dengan
+  // supabase/functions/_shared/topup/jobs.ts.
+  const AKSI = [
+    { key: 'scan', type: 'catalog_scan', params: { pack: 'all' }, judul: 'Pindai katalog Sancay', teks: 'Membaca semua halaman daftar game Sancay di semua pack. Tidak mengubah toko.' },
+    { key: 'scan_import', type: 'catalog_scan', params: { pack: 'all', then_import: true }, judul: 'Pindai lalu impor semua', teks: 'Pindai, lalu impor setiap game yang belum ada (disembunyikan), lalu Gabung Pack otomatis.' },
+    { key: 'import_pop', type: 'import', params: { popular_only: true }, judul: 'Impor game populer', teks: 'Impor game populer Indonesia dari pemindaian terakhir yang belum ada di toko.' },
+    { key: 'import_all', type: 'import', params: {}, judul: 'Impor semua yang belum ada', teks: 'Impor seluruh game dari pemindaian terakhir yang belum ada di toko.' },
+    { key: 'sync_all', type: 'sync_all', params: {}, judul: 'Sinkron seluruh katalog', teks: 'Perbarui modal, stok, dan nominal semua game di toko, termasuk yang disembunyikan.' },
+    { key: 'merge', type: 'auto_merge', params: {}, judul: 'Gabung Pack otomatis', teks: 'Satukan pack berbeda dari game yang sama. Hanya bila isian akun sama dan tidak masuk Grup Game.' },
+  ] as const;
+
+  document.addEventListener('admin:ready', (e) => {
+    const r = (e as CustomEvent).detail?.role;
+    edit = r === 'owner' || r === 'admin';
+    if (!edit) el('gate').classList.remove('hidden');
+    el('aksi').innerHTML = AKSI.map((a) => `
+      <div class="rounded-xl border border-ink-900/10 dark:border-cream-100/10 p-3 space-y-2">
+        <p class="font-medium text-sm">${esc(a.judul)}</p>
+        <p class="text-xs text-ink-500 dark:text-cream-300/60">${esc(a.teks)}</p>
+        ${edit ? `<button type="button" class="${SBTN}" data-aksi="${a.key}">Jalankan</button>` : ''}
+      </div>`).join('');
+    el('aksi').addEventListener('click', (ev) => void jalankan(ev));
+    el('jobs').addEventListener('click', (ev) => void aksiJob(ev));
+    el('b-muat').addEventListener('click', () => void muat());
+    void muat();
+  });
+
+  async function muat() {
+    await Promise.all([muatRingkas(), muatJobs()]);
+  }
+
+  async function muatRingkas() {
+    const { data, error } = await getSupabase()!.rpc('topup_admin_overview');
+    if (error) { el('ringkas').innerHTML = stateBlock('error', pesanError(error)); return; }
+    const st = data.store ?? {}, pr = data.products ?? {}, sc = data.sancay ?? {};
+    const kotak = (judul: string, baris: [string, unknown][]) => `
+      <div class="rounded-xl bg-ink-900/[0.03] dark:bg-cream-100/[0.03] p-3 text-sm">
+        <p class="font-medium mb-1">${esc(judul)}</p>
+        ${baris.map(([k, v]) => `<p class="flex justify-between gap-2 text-xs"><span>${esc(k)}</span><span class="font-medium">${esc(String(v ?? 0))}</span></p>`).join('')}
+      </div>`;
+    el('ringkas').innerHTML = [
+      kotak('Toko', [['Game', st.games], ['Dijual', st.active], ['Digabung ke game lain', st.merged], ['Induk Gabung Pack', st.roots]]),
+      kotak('Nominal', [['Total', pr.total], ['Dijual', pr.sold], ['Kembar disembunyikan', pr.dup], ['Perlu ditinjau', pr.review], ['Stok habis', pr.out], ['Hilang dari Sancay', pr.gone]]),
+      kotak('Sancay', sc.last_scan
+        ? [['Game terbaca', sc.games], ['Pemindaian terakhir', tgl(sc.scanned_at)], ['Sudah di toko', sc.imported], ['Belum di toko', (sc.games ?? 0) - (sc.imported ?? 0)], ['Gagal diimpor', sc.failed], ['Terkunci di Sancay', sc.locked]]
+        : [['Pemindaian', 'belum pernah']]),
+    ].join('');
+
+    const ada = new Map<number, any>((data.popular ?? []).map((p: any) => [p.rank, p]));
+    el('populer').innerHTML = `<table class="w-full text-xs">
+      <thead><tr class="text-left text-ink-500 dark:text-cream-300/60"><th class="py-1">#</th><th>Game</th><th>Di Sancay</th><th>Di toko</th><th>Status</th></tr></thead>
+      <tbody>${POPULAR_ID.map((p) => {
+        const d = ada.get(p.rank);
+        const status = !d ? (sc.last_scan ? badge('Tidak terlihat di Sancay', 'bad') : badge('Belum dipindai', 'muted'))
+          : d.active ? badge('Dijual', 'ok') : d.imported ? badge('Di toko, disembunyikan', 'warn') : badge('Belum diimpor', 'warn');
+        return `<tr class="border-t border-ink-900/5 dark:border-cream-100/5"><td class="py-1">${p.rank}</td><td>${esc(d?.name ?? p.match[0])}</td><td>${d?.sancay ?? 0} pack</td><td>${d?.imported ?? 0}</td><td>${status}</td></tr>`;
+      }).join('')}</tbody></table>`;
+
+    const belum = data.not_imported ?? [];
+    el('belum').innerHTML = belum.length ? `<table class="w-full text-xs">
+      <thead><tr class="text-left text-ink-500 dark:text-cream-300/60"><th class="py-1">Game</th><th>Pack</th><th>Nominal</th><th>Keterangan</th></tr></thead>
+      <tbody>${belum.map((g: any) => `<tr class="border-t border-ink-900/5 dark:border-cream-100/5">
+        <td class="py-1">${esc(g.name)} <span class="text-ink-500 dark:text-cream-300/60">${esc(g.slug)}</span></td><td>${esc(g.pack ?? 'tidak diketahui')}</td><td>${g.denom_count ?? 'tidak diketahui'}</td>
+        <td>${g.locked ? badge('Terkunci di Sancay', 'muted') : g.import_error ? badge(`Gagal: ${g.import_error}`, 'bad') : g.popular_rank ? badge(`Populer #${g.popular_rank}`, 'warn') : ''}</td></tr>`).join('')}</tbody></table>`
+      : stateBlock('empty', sc.last_scan ? 'Semua game Sancay yang terbaca sudah ada di toko.' : 'Jalankan Pindai katalog Sancay dulu.');
+  }
+
+  async function muatJobs() {
+    const sb = getSupabase()!;
+    const { data: roots, error } = await sb.from('topup_admin_jobs').select('*').is('parent_id', null).order('id', { ascending: false }).limit(15);
+    if (error) { el('jobs').innerHTML = stateBlock('error', pesanError(error)); return; }
+    if (!roots?.length) { el('jobs').innerHTML = stateBlock('empty', 'Belum ada tugas.'); return; }
+    const { data: anak } = await sb.from('topup_admin_jobs')
+      .select('id,type,status,params,result,error,parent_id,root_id,created_at,started_at,finished_at')
+      .in('root_id', roots.map((r: JobRow) => r.id)).order('id', { ascending: false }).limit(1000);
+    el('jobs').innerHTML = rangkumRantai(roots as JobRow[], (anak ?? []) as JobRow[]).map((c) => {
+      const s = JOB_STATUS[c.status] ?? JOB_STATUS.queued;
+      const t = c.total;
+      const jumlah = [
+        t.games ? `${t.games} game Sancay terbaca` : '',
+        t.imported ? `${t.imported} diimpor` : '',
+        t.synced ? `${t.synced} tersinkron` : '',
+        t.cost_changed ? `${t.cost_changed} modal berubah` : '',
+        t.merged ? `${t.merged} digabung` : '',
+        t.failed ? `${t.failed} gagal` : '',
+      ].filter(Boolean).join(', ');
+      const gagalList = c.gagalList;
+      const lewat = Array.isArray(c.terakhir.result?.skipped) ? c.terakhir.result!.skipped.slice(0, 30) : [];
+      const ulang = edit && bisaUlang(c.terakhir);
+      const batal = edit && (c.status === 'queued' || c.status === 'running');
+      return `<details class="rounded-xl border border-ink-900/10 dark:border-cream-100/10 p-3">
+        <summary class="flex flex-wrap items-center gap-2 cursor-pointer text-sm">
+          <span class="font-medium">${esc(JOB_LABEL[c.root.type] ?? c.root.type)}</span>
+          ${badge(s.label, s.tone)}
+          <span class="text-xs text-ink-500 dark:text-cream-300/60">#${c.root.id} · ${esc(tgl(c.root.created_at))} · ${c.langkah} tahap${c.gagal ? `, ${c.gagal} tahap gagal` : ''}</span>
+        </summary>
+        <div class="mt-2 space-y-2 text-xs">
+          <p>${esc(ringkasTugas(c.terakhir))}</p>
+          ${jumlah ? `<p class="text-ink-500 dark:text-cream-300/60">Total: ${esc(jumlah)}.</p>` : ''}
+          ${gagalList.length ? `<p class="font-medium">Gagal</p><ul class="list-disc pl-5">${gagalList.map((f) => `<li>${esc(f.slug)}: ${esc(f.error)}</li>`).join('')}</ul>` : ''}
+          ${lewat.length ? `<p class="font-medium">Dilewati</p><ul class="list-disc pl-5">${lewat.map((f: any) => `<li>${esc(f.slug ?? f.root ?? '')}: ${esc(f.reason ?? '')}</li>`).join('')}</ul>` : ''}
+          <div class="flex gap-2">
+            ${ulang ? `<button type="button" class="${SBTN}" data-ulang="${c.terakhir.id}">Ulangi tahap terakhir</button>` : ''}
+            ${batal ? `<button type="button" class="${SBTN}" data-batal="${c.root.id}">Batalkan</button>` : ''}
+          </div>
+        </div>
+      </details>`;
+    }).join('');
+  }
+
+  async function jalankan(ev: Event) {
+    const b = (ev.target as HTMLElement).closest('button[data-aksi]') as HTMLButtonElement | null;
+    if (!b || !edit) return;
+    const a = AKSI.find((x) => x.key === b.dataset.aksi)!;
+    if (!confirm(`${a.judul}?\n\n${a.teks}`)) return;
+    b.disabled = true;
+    const { error } = await getSupabase()!.from('topup_admin_jobs').insert({ type: a.type, params: a.params });
+    b.disabled = false;
+    el('aksi-msg').textContent = error ? pesanError(error) : `${a.judul} masuk antrean. Klik Muat ulang untuk melihat kemajuan.`;
+    void muatJobs();
+  }
+
+  async function aksiJob(ev: Event) {
+    const b = (ev.target as HTMLElement).closest('button') as HTMLButtonElement | null;
+    if (!b || !edit) return;
+    const sb = getSupabase()!;
+    b.disabled = true;
+    if (b.dataset.ulang) {
+      const { data, error } = await sb.rpc('topup_job_retry', { p_id: Number(b.dataset.ulang) });
+      if (error || !data?.ok) alert(error ? pesanError(error) : data?.error);
+    } else if (b.dataset.batal) {
+      if (!confirm('Batalkan tugas ini? Tahap yang sudah selesai tidak dibatalkan.')) { b.disabled = false; return; }
+      const { error } = await sb.rpc('topup_job_cancel', { p_id: Number(b.dataset.batal) });
+      if (error) alert(pesanError(error));
+    }
+    void muatJobs();
+  }
+</script>

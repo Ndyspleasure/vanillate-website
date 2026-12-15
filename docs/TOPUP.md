@@ -239,6 +239,13 @@ Biaya: satu kolom, nol query tambahan di halaman publik (hanya syarat
 `dup_of is null` pada query yang sudah ada). Tes: `supabase/tests/topup.test.sql`
 (LULUS: nominal kembar).
 
+**Sejak katalog besar (`docs/TOPUP-KATALOG-BESAR.md`)** pencocokan berlaku di
+seluruh keluarga Gabung Pack (game induk dan pack yang digabung ke sana), dan
+kuncinya bertingkat: kunci manual admin (`match_override`), lalu kunci nominal
+otomatis bila namanya terbaca pasti (`match_key`, misalnya `diamond:86`), lalu
+nama seperti di atas di dalam satu game. Nominal yang namanya tidak terbaca
+pasti tidak pernah dicocokkan dengan pack lain.
+
 ## 4. Biaya sumber daya
 
 - **Tanpa polling latar.** Tidak ada cron yang memanggil Sancay atau Duitku.
@@ -316,7 +323,10 @@ Biaya: satu kolom, nol query tambahan di halaman publik (hanya syarat
 | `RESEND_API_KEY`, `TOPUP_MAIL_FROM` | opsional, email pembeli |
 
 7. Di `/admin/topup/katalog`: **Sinkron**, tambah game dari pencarian Sancay,
-   atur markup, lalu nyalakan toko. Relay tetap mode sandbox Sancay
+   atur markup, lalu nyalakan toko. Untuk mengimpor seluruh katalog sekaligus, siapkan
+   antrean (Edge Function `topup-jobs`, rahasia `TOPUP_JOBS_SECRET` dan Vault
+   `topup_jobs_secret`) sesuai `docs/TOPUP-KATALOG-BESAR.md` §5, lalu pakai
+   `/admin/topup/antrean`. Relay tetap mode sandbox Sancay
    (`TOPUP_SANCAY_SANDBOX=1`) sampai uji coba selesai.
 
 ## 7. Kode

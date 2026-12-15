@@ -1,9 +1,10 @@
 ---
 // Top Up: Katalog & Pengaturan. Setelan toko dan markup, game yang dijual,
 // override harga per nominal, tambah game dari katalog Sancay (lewat relay).
-// Biaya: SELECT saat dibuka; panggilan relay hanya saat tombol diklik (Cari,
-// Lihat nominal, Tambah, Sinkron). Lihat nominal tidak menyimpan apa pun.
-// Acuan: docs/TOPUP.md §5.
+// Biaya: satu RPC topup_admin_games per halaman daftar (maks. 50 game) dan
+// satu topup_admin_family saat sebuah game dibuka; panggilan relay hanya saat
+// tombol diklik (Cari, Lihat nominal, Tambah, Sinkron). Lihat nominal tidak
+// menyimpan apa pun. Acuan: docs/TOPUP.md §5, docs/TOPUP-KATALOG-BESAR.md.
 import AdminLayout from '@layouts/AdminLayout.astro';
 import AdminPageHeader from '@components/AdminPageHeader.astro';
 const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500';
@@ -31,7 +32,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
           <button type="button" class={BTN} id="b-sync">Sinkron semua harga dari Sancay</button>
           <span id="set-msg" class="text-sm" role="status"></span>
         </div>
-        <p class="sm:col-span-3 text-xs text-ink-500 dark:text-cream-300/60">Harga jual = modal Sancay + markup, dibulatkan ke atas. Setelah mengubah markup, klik Sinkron supaya harga jual dihitung ulang. Harga juga diperbarui otomatis saat Sancay mengirim kabar perubahan harga.</p>
+        <p class="sm:col-span-3 text-xs text-ink-500 dark:text-cream-300/60">Harga jual = modal Sancay + markup, dibulatkan ke atas. Setelah mengubah markup, klik Sinkron supaya harga jual dihitung ulang. Tombol Sinkron di sini memproses 40 game pertama; untuk seluruh katalog pakai Sinkron seluruh katalog di halaman Antrean. Harga juga diperbarui otomatis saat Sancay mengirim kabar perubahan harga.</p>
       </form>
     </section>
 
@@ -40,7 +41,8 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
       <form id="f-cari" class="flex flex-col gap-3 sm:flex-row" novalidate>
         <input id="q" class={`${INPUT} sm:flex-1`} placeholder="Cari game di katalog Sancay" />
         <select id="pack" class={`${INPUT} sm:w-40`} aria-label="Pack Sancay">
-          <option value="">Semua pack</option>
+          <option value="">Pack bawaan</option>
+          <option value="all">Semua pack (termasuk tersembunyi)</option>
           {Array.from({ length: 30 }, (_, i) => <option value={String(i + 1)}>Pack {i + 1}</option>)}
         </select>
         <select id="kat" class={`${INPUT} sm:w-48`} aria-label="Kategori Sancay">
@@ -48,7 +50,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
         </select>
         <button id="b-cari" class={BTN}>Cari</button>
       </form>
-      <p class="text-xs text-ink-500 dark:text-cream-300/60">Game yang sama bisa muncul beberapa kali karena berasal dari pack (penyedia) berbeda di Sancay. Pack hanya terlihat di CMS, pembeli tidak melihatnya. Klik Lihat nominal untuk mengecek daftar nominal dan modalnya tanpa menambahkan game ke toko. Pilihan kategori diambil dari game di toko dan hasil pencarian sebelumnya.</p>
+      <p class="text-xs text-ink-500 dark:text-cream-300/60">Pack bawaan hanya menampilkan pack yang terlihat di situs Sancay. Pilih Semua pack untuk ikut melihat pack lain (misalnya pack 16). Mengimpor ratusan game sekaligus lebih mudah lewat <a class="underline" href="/admin/topup/antrean">Antrean & Cakupan Katalog</a>. Game yang sama bisa muncul beberapa kali karena berasal dari pack (penyedia) berbeda di Sancay. Pack hanya terlihat di CMS, pembeli tidak melihatnya. Klik Lihat nominal untuk mengecek daftar nominal dan modalnya tanpa menambahkan game ke toko. Pilihan kategori diambil dari game di toko dan hasil pencarian sebelumnya.</p>
       <div id="saring" class="hidden flex-wrap items-end gap-3 rounded-xl bg-ink-900/[0.03] dark:bg-cream-100/[0.03] p-3 text-sm">
         <label class="flex items-center gap-2 self-center"><input type="checkbox" id="f-ada" /> Sembunyikan yang sudah di toko</label>
         <div><label class="block text-xs mb-1" for="f-urut">Urutkan</label><select id="f-urut" class={INPUT}></select></div>
@@ -75,8 +77,34 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
 
     <section class={CARD}>
       <h2 class="font-display text-lg font-semibold">Game di toko</h2>
-      <p class="text-xs text-ink-500 dark:text-cream-300/60">Mau menyatukan beberapa versi game (misalnya Free Fire ID, BR, PH) menjadi satu kartu di toko? Atur di halaman <a class="underline" href="/admin/topup/grup">Grup Game</a>.</p>
+      <form id="f-toko" class="flex flex-wrap items-end gap-3 text-sm" novalidate>
+        <div class="flex-1 min-w-48"><label class="block text-xs mb-1" for="t-q">Cari nama atau slug</label><input id="t-q" class={INPUT} /></div>
+        <div><label class="block text-xs mb-1" for="t-tag">Kategori toko</label><select id="t-tag" class={INPUT}><option value="">Semua</option></select></div>
+        <div><label class="block text-xs mb-1" for="t-status">Status</label>
+          <select id="t-status" class={INPUT}>
+            <option value="all">Semua</option>
+            <option value="active">Dijual</option>
+            <option value="inactive">Disembunyikan</option>
+            <option value="review">Ada nominal perlu ditinjau</option>
+            <option value="nostock">Semua nominal habis</option>
+            <option value="empty">Tanpa nominal dijual</option>
+            <option value="roots">Induk Gabung Pack</option>
+            <option value="merged">Digabung ke game lain</option>
+          </select></div>
+        <div><label class="block text-xs mb-1" for="t-sort">Urutkan</label>
+          <select id="t-sort" class={INPUT}>
+            <option value="popular">Dijual dan populer dulu</option>
+            <option value="name">Nama</option>
+            <option value="new">Terbaru ditambahkan</option>
+            <option value="products">Nominal terbanyak</option>
+          </select></div>
+        <label class="flex items-center gap-2 self-center"><input type="checkbox" id="t-pop" /> Hanya populer</label>
+        <button class={BTN}>Terapkan</button>
+      </form>
+      <p class="text-xs text-ink-500 dark:text-cream-300/60">Buka sebuah game untuk mengatur dan membandingkan nominalnya. Gabung Pack menyatukan pack berbeda dari game yang sama menjadi satu kartu: untuk setiap nominal yang sama, toko menjual yang ada stoknya dengan modal termurah. Menyatukan versi berbeda (misalnya Free Fire ID, BR, PH) diatur di <a class="underline" href="/admin/topup/grup">Grup Game</a>.</p>
+      <p id="t-info" class="text-xs text-ink-500 dark:text-cream-300/60" role="status"></p>
       <div id="games" class="space-y-3"></div>
+      <div class="flex justify-center gap-2"><button type="button" id="t-prev" class={`${BTN} hidden`}>Sebelumnya</button><button type="button" id="t-next" class={`${BTN} hidden`}>Berikutnya</button></div>
     </section>
   </div>
 </AdminLayout>
@@ -86,6 +114,8 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
   import { esc, stateBlock, pesanError } from '@/lib/admin-ui';
   import { adminAction, rp, tgl } from '@/lib/topup/admin';
   import { URUTAN, angkaHarga, daftarKategori, gabungHasil, saringHasil, type HasilGame, type Urutan } from '@/lib/topup/katalog-search';
+  import { kunciNominal, statusNominal, type NominalKeluarga } from '@/lib/topup/katalog-admin';
+  import { STORE_TAGS, STORE_TAG_LABEL } from '../../../../supabase/functions/_shared/topup/catalog';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const BTN = 'rounded-lg border border-ink-900/15 dark:border-cream-100/15 px-3 py-1.5 text-xs hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
@@ -100,9 +130,11 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
   let kategoriLokal = false;
   let mencari = false;
   let diToko = new Map<string, string | null>();
-  let kategoriToko: string[] = [];
   let kategoriHasil: string[] = [];
   let pesanTambah = '';
+  // Daftar game toko: per halaman dari server.
+  let tokoHal = 1;
+  let tokoBaris = new Map<string, any>();
 
   document.addEventListener('admin:ready', (e) => {
     const r = (e as CustomEvent).detail?.role;
@@ -121,11 +153,16 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
     });
     el('dn-tutup').addEventListener('click', () => el<HTMLDialogElement>('dlg-nominal').close());
     el('dn-tambah').addEventListener('click', () => void tambahDariPratinjau());
-    el('games').addEventListener('click', aksiGame);
-    el('games').addEventListener('change', ubahGame);
+    el('games').addEventListener('click', (ev) => void aksiGame(ev));
+    el('games').addEventListener('change', (ev) => void ubahGame(ev));
+    el('games').addEventListener('toggle', (ev) => { const d = ev.target as HTMLDetailsElement; if (d.open && d.dataset.slug) void bukaGame(d.dataset.slug); }, true);
+    el<HTMLSelectElement>('t-tag').innerHTML += STORE_TAGS.map((t) => `<option value="${t}">${esc(STORE_TAG_LABEL[t])}</option>`).join('');
+    el('f-toko').addEventListener('submit', (ev) => { ev.preventDefault(); tokoHal = 1; void muatGame(); });
+    el('t-prev').addEventListener('click', () => { tokoHal = Math.max(1, tokoHal - 1); void muatGame(); });
+    el('t-next').addEventListener('click', () => { tokoHal += 1; void muatGame(); });
     void muatSetelan();
     void muatGame();
-    if (edit) void adminAction('nickname_games').then(({ data }) => { nickCodes = data?.items ?? []; void muatGame(); });
+    if (edit) void adminAction('nickname_games').then(({ data }) => { nickCodes = data?.items ?? []; });
   });
 
   async function muatSetelan() {
@@ -179,7 +216,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
   function isiKategori() {
     const sel = el<HTMLSelectElement>('kat');
     const pilih = sel.value;
-    const list = daftarKategori(kategoriToko, kategoriHasil, pilih ? [pilih] : []);
+    const list = daftarKategori(kategoriHasil, pilih ? [pilih] : []);
     sel.innerHTML = '<option value="">Semua kategori</option>' + list.map((k) => `<option value="${esc(k)}">${esc(k)}</option>`).join('');
     sel.value = pilih;
   }
@@ -218,10 +255,19 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
     halamanAkhir = Math.max(halaman, Number(data.last_page) || 1);
     kategoriLokal = Boolean(data.category_local);
     hasil = gabungHasil(hasil, data.games ?? []);
+    await tandaiDiToko((data.games ?? []).map((g: any) => g.slug));
     kategoriHasil = daftarKategori(kategoriHasil, hasil.map((g) => g.category));
     isiKategori();
     el('saring').classList.replace('hidden', 'flex');
     tampilHasil();
+  }
+
+  // Tanda "Sudah di toko" untuk hasil pencarian: satu SELECT kecil per halaman hasil.
+  async function tandaiDiToko(slugs: string[]) {
+    const list = slugs.filter((x) => typeof x === 'string' && x && !diToko.has(x));
+    if (!list.length) return;
+    const { data } = await getSupabase()!.from('topup_games').select('slug,sancay_pack').in('slug', list.slice(0, 200));
+    for (const g of data ?? []) diToko.set(g.slug, g.sancay_pack ?? null);
   }
 
   function tampilHasil() {
@@ -264,6 +310,8 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
     const { data, error } = await adminAction('add_game', { slug: b.dataset.tambah, pack: b.dataset.pack || undefined });
     if (error) { b.disabled = false; b.textContent = 'Gagal'; alert(error); return; }
     pesanTambah = `${b.dataset.tambah} tersimpan di toko (${data.products} nominal).`;
+    diToko.set(b.dataset.tambah!, b.dataset.pack || null);
+    tampilHasil();
     void muatGame();
   }
 
@@ -336,6 +384,8 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
       return;
     }
     pratinjau.delete(slug);
+    diToko.set(slug, pack);
+    tampilHasil();
     pesanTambah = `${slug} ${sudahAda ? 'tersinkron' : 'tersimpan di toko'} (${data.products} nominal).`;
     if (masihSama) {
       b.textContent = sudahAda ? 'Tersinkron' : 'Tersimpan';
@@ -346,90 +396,229 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
     void muatGame();
   }
 
+  const TAG_CLS = 'rounded-full bg-sky-500/15 px-2 py-0.5 text-xs font-medium text-sky-700 dark:text-sky-300';
+  const TONE: Record<string, string> = {
+    ok: 'bg-teal-500/15 text-teal-700 dark:text-teal-400',
+    warn: 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
+    bad: 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
+    muted: 'bg-ink-500/10',
+  };
+  const badge = (t: string, tone: string) => `<span class="rounded-full px-2 py-0.5 text-xs ${TONE[tone] ?? TONE.muted}">${esc(t)}</span>`;
+
   async function muatGame() {
-    const sb = getSupabase()!;
     const box = el('games');
-    const [{ data: games, error }, { data: prods }] = await Promise.all([
-      sb.from('topup_games').select('*').order('active', { ascending: false }).order('sort').order('name'),
-      sb.from('topup_products').select('id,game_slug,name,denom_label,cost,price,price_override,in_stock,active,gone,dup_of').order('cost'),
-    ]);
+    const { data, error } = await getSupabase()!.rpc('topup_admin_games', {
+      p: {
+        q: el<HTMLInputElement>('t-q').value.trim(),
+        tag: el<HTMLSelectElement>('t-tag').value,
+        status: el<HTMLSelectElement>('t-status').value,
+        sort: el<HTMLSelectElement>('t-sort').value,
+        popular: el<HTMLInputElement>('t-pop').checked,
+        page: tokoHal,
+        per: 50,
+      },
+    });
     if (error) { box.innerHTML = stateBlock('error', pesanError(error)); return; }
-    diToko = new Map((games ?? []).map((g: any) => [g.slug, g.sancay_pack ?? null]));
-    kategoriToko = daftarKategori((games ?? []).map((g: any) => g.category));
-    isiKategori();
-    tampilHasil();
-    if (!games?.length) { box.innerHTML = stateBlock('empty', 'Belum ada game. Tambahkan dari katalog Sancay di atas.'); return; }
+    const rows: any[] = data.rows ?? [];
+    tokoBaris = new Map(rows.map((g) => [g.slug, g]));
+    for (const g of rows) diToko.set(g.slug, g.pack ?? null);
+    const akhir = Math.max(1, Math.ceil((data.total ?? 0) / (data.per || 50)));
+    el('t-info').textContent = data.total ? `${data.total} game cocok. Halaman ${data.page} dari ${akhir}.` : '';
+    el('t-prev').classList.toggle('hidden', tokoHal <= 1);
+    el('t-next').classList.toggle('hidden', tokoHal >= akhir);
+    if (!rows.length) {
+      box.innerHTML = stateBlock('empty', data.total === 0 && tokoHal === 1 ? 'Tidak ada game yang cocok. Tambahkan dari katalog Sancay di atas atau lewat Antrean.' : 'Halaman ini kosong.');
+      return;
+    }
+    box.innerHTML = rows.map((g) => {
+      const st = g.stat ?? {};
+      const status = g.merge_into ? badge(`Digabung ke ${g.merge_into}`, 'muted') : g.active ? badge('Dijual', 'ok') : badge('Disembunyikan', 'muted');
+      const info = [
+        `${st.sold ?? 0} dari ${st.products ?? 0} nominal dijual`,
+        st.dup ? `${st.dup} kembar disembunyikan` : '',
+        st.out ? `${st.out} stok habis` : '',
+        g.from_price ? `mulai ${rp(g.from_price)}` : '',
+      ].filter(Boolean).join(', ');
+      return `<details class="rounded-xl border border-ink-900/10 dark:border-cream-100/10 p-3" data-slug="${esc(g.slug)}">
+        <summary class="flex flex-wrap items-center gap-2 cursor-pointer">
+          ${g.image ? `<img src="${esc(g.image)}" alt="" class="h-8 w-8 rounded-lg object-cover" loading="lazy" />` : ''}
+          <span class="font-medium">${esc(g.name)}</span>
+          ${packBadge(g.pack)}
+          ${(g.store_tags ?? []).map((t: string) => `<span class="${TAG_CLS}">${esc(STORE_TAG_LABEL[t as keyof typeof STORE_TAG_LABEL] ?? t)}</span>`).join('')}
+          ${g.popular || g.popular_rank ? badge(g.popular_rank ? `Populer #${g.popular_rank}` : 'Populer', 'warn') : ''}
+          ${g.members ? badge(`Induk ${g.members + 1} pack`, 'ok') : ''}
+          ${g.group_name ? `<span class="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300">${esc(teksGrup(g.group_name, g.variant_label))}</span>` : ''}
+          ${st.review ? badge(`${st.review} perlu ditinjau`, 'warn') : ''}
+          <span class="text-xs">${esc(info)}</span>
+          ${status}
+        </summary>
+        <div class="mt-3" data-isi>${stateBlock('loading', 'Memuat…')}</div>
+      </details>`;
+    }).join('');
+  }
+
+  // Isi satu game dimuat saat dibuka (satu RPC). Dimuat ulang setelah perubahan.
+  async function bukaGame(slug: string) {
+    const det = el('games').querySelector<HTMLDetailsElement>(`details[data-slug="${CSS.escape(slug)}"]`);
+    const isi = det?.querySelector<HTMLElement>('[data-isi]');
+    if (!det || !isi) return;
+    const { data, error } = await getSupabase()!.rpc('topup_admin_family', { p_slug: slug });
+    if (error) { isi.innerHTML = stateBlock('error', pesanError(error)); return; }
+    if (!data) { isi.innerHTML = stateBlock('empty', 'Game ini sudah tidak ada.'); return; }
+    isi.innerHTML = isiGame(tokoBaris.get(slug), data);
+  }
+
+  function isiGame(g: any, fam: any): string {
+    if (!g) return '';
+    const dis = edit ? '' : 'disabled';
     const opsi = (cur: string | null) => `<option value="">Tanpa cek nama</option>` + nickCodes.map((n) => `<option value="${esc(n.code)}" ${n.code === cur ? 'selected' : ''}>${esc(n.label)}</option>`).join('')
       + (cur && !nickCodes.some((n) => n.code === cur) ? `<option value="${esc(cur)}" selected>${esc(cur)}</option>` : '');
-    const dis = edit ? '' : 'disabled';
-    box.innerHTML = games.map((g: any) => {
-      const p = (prods ?? []).filter((x: any) => x.game_slug === g.slug && !x.gone);
-      const kembar = p.filter((x: any) => x.dup_of != null).length;
-      return `<details class="rounded-xl border border-ink-900/10 dark:border-cream-100/10 p-3">
-        <summary class="flex flex-wrap items-center gap-3 cursor-pointer">
-          <span class="font-medium">${esc(g.name)}</span>
-          ${packBadge(g.sancay_pack)}
-          ${g.group_name ? `<span class="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300">${esc(teksGrup(g.group_name, g.variant_label))}</span>` : ''}
-          <span class="text-xs">${p.length} nominal${kembar ? `, ${kembar} kembar disembunyikan` : ''} · sinkron ${esc(tgl(g.synced_at))}</span>
-          <span class="rounded-full px-2 py-0.5 text-xs ${g.active ? 'bg-teal-500/15 text-teal-700 dark:text-teal-400' : 'bg-ink-500/10'}">${g.active ? 'Dijual' : 'Disembunyikan'}</span>
-        </summary>
-        <div class="mt-3 grid gap-3 text-xs sm:grid-cols-6 items-end" data-game="${esc(g.slug)}">
+    const games: any[] = fam.games ?? [];
+    const prods: NominalKeluarga[] = (fam.products ?? []) as any[];
+    const byId = new Map(prods.map((p) => [p.id, p]));
+    const anggota = games.filter((x) => !x.root);
+    const keluarga = games.length > 1;
+    const tags: string[] = g.store_tags ?? [];
+
+    const pengaturan = g.merge_into
+      ? `<p class="text-xs">Game ini digabung ke <strong>${esc(g.merge_into)}</strong>. Nominalnya dijual lewat kartu game itu dengan markup, catatan, dan cek nama milik game itu. Pisahkan bila ingin menjualnya sendiri.</p>
+         ${edit ? `<button type="button" class="${BTN}" data-pisah="${esc(g.slug)}">Pisahkan dari ${esc(g.merge_into)}</button>` : ''}`
+      : `<div class="grid gap-3 text-xs sm:grid-cols-6 items-end" data-game="${esc(g.slug)}">
           <label class="flex items-center gap-1"><input type="checkbox" data-f="active" ${g.active ? 'checked' : ''} ${dis} /> Dijual</label>
           <label class="flex items-center gap-1"><input type="checkbox" data-f="popular" ${g.popular ? 'checked' : ''} ${dis} /> Populer</label>
           <label>Markup %<br><input class="${INP}" type="number" step="0.1" data-f="markup_pct" value="${g.markup_pct ?? ''}" placeholder="bawaan" ${dis} /></label>
           <label>Markup Rp<br><input class="${INP}" type="number" data-f="markup_flat" value="${g.markup_flat ?? ''}" placeholder="bawaan" ${dis} /></label>
-          <label>Urutan<br><input class="${INP}" type="number" data-f="sort" value="${g.sort}" ${dis} /></label>
+          <label>Urutan<br><input class="${INP}" type="number" data-f="sort" value="${g.sort ?? 0}" ${dis} /></label>
           <label>Cek nama<br><select class="${INP} w-36" data-f="nickname_code" ${dis}>${opsi(g.nickname_code)}</select></label>
+          <fieldset class="sm:col-span-6 flex flex-wrap items-center gap-3">
+            <legend class="mb-1">Kategori di toko (maks. 4)</legend>
+            ${STORE_TAGS.map((t) => `<label class="flex items-center gap-1"><input type="checkbox" data-tag="${t}" ${tags.includes(t) ? 'checked' : ''} ${dis} /> ${esc(STORE_TAG_LABEL[t])}</label>`).join('')}
+            <span class="text-ink-500 dark:text-cream-300/60">${g.tags_locked ? 'Diatur admin, tidak ditimpa impor atau sinkron.' : 'Ditebak otomatis dari nama dan kategori Sancay. Mengubahnya mengunci pilihan kamu.'}</span>
+            ${edit && g.tags_locked ? `<button type="button" class="${BTN}" data-buka-tag="${esc(g.slug)}">Kembalikan ke otomatis</button>` : ''}
+          </fieldset>
           <p class="sm:col-span-6 text-ink-500 dark:text-cream-300/60">${g.group_name ? `Masuk ${esc(teksGrup(g.group_name, g.variant_label))}.` : 'Tidak masuk grup.'} Atur grup di <a class="underline" href="/admin/topup/grup">Grup Game</a>.</p>
           <label class="sm:col-span-6">Catatan untuk pembeli<br><input class="${INP} w-full" maxlength="500" data-f="note" value="${esc(g.note ?? '')}" ${dis} /></label>
-          ${edit ? `<div class="sm:col-span-6 flex gap-2"><button type="button" class="${BTN}" data-sync="${esc(g.slug)}">Sinkron game ini</button><button type="button" class="${BTN}" data-hapus="${esc(g.slug)}">Hapus dari toko</button></div>` : ''}
-        </div>
-        ${kembar ? `<p class="mt-3 text-xs text-ink-500 dark:text-cream-300/60">${kembar} nominal punya nama yang sama dengan nominal lain di game ini. Yang dijual hanya yang ada stoknya dengan modal termurah; sisanya disembunyikan otomatis dan muncul lagi bila kembarannya habis atau kamu matikan.</p>` : ''}
-        <table class="mt-3 w-full text-xs"><thead><tr class="text-left text-ink-500 dark:text-cream-300/60"><th class="py-1">Nominal</th><th>Modal</th><th>Harga jual</th><th>Override</th><th>Laba</th><th>Dijual</th></tr></thead><tbody>
-        ${p.map((x: any) => { const jual = x.price_override ?? x.price; return `<tr class="border-t border-ink-900/5 dark:border-cream-100/5" data-prod="${x.id}">
-          <td class="py-1">${esc(x.denom_label ?? x.name)}${x.in_stock ? '' : ' <span class="text-rose-600">(stok habis)</span>'}${x.dup_of != null ? ' <span class="rounded-full bg-ink-500/10 px-2 py-0.5">Kembar, disembunyikan otomatis</span>' : ''}</td>
-          <td>${rp(x.cost)}</td><td>${rp(x.price)}</td>
+        </div>`;
+
+    const gabung = g.merge_into ? '' : `
+      <div class="mt-4 space-y-2 text-xs">
+        <p class="font-medium">Gabung Pack</p>
+        ${anggota.length
+          ? `<ul class="space-y-1">${anggota.map((m) => `<li class="flex flex-wrap items-center gap-2">${esc(m.name)} ${packBadge(m.pack)} <span class="text-ink-500 dark:text-cream-300/60">${esc(m.slug)}</span>
+              ${edit ? `<button type="button" class="${BTN}" data-pisah="${esc(m.slug)}">Pisahkan</button>` : ''}</li>`).join('')}</ul>`
+          : '<p class="text-ink-500 dark:text-cream-300/60">Belum ada pack lain yang digabung ke game ini.</p>'}
+        ${edit ? `<div class="flex flex-wrap items-center gap-2"><input class="${INP} w-64" data-gabung-input placeholder="slug game lain, pisahkan dengan koma" />
+          <button type="button" class="${BTN}" data-gabung="${esc(g.slug)}">Gabungkan ke game ini</button></div>
+          <p class="text-ink-500 dark:text-cream-300/60">Hanya bisa bila isian akunnya sama dan game itu tidak masuk Grup Game. Nominal yang namanya tidak terbaca pasti tidak pernah dicocokkan antar pack.</p>` : ''}
+      </div>`;
+
+    const tabel = prods.length ? `
+      <table class="mt-4 w-full text-xs"><thead><tr class="text-left text-ink-500 dark:text-cream-300/60">
+        <th class="py-1">Nominal</th>${keluarga ? '<th>Pack</th>' : ''}<th>Kunci pencocokan</th><th>Modal</th><th>Harga jual</th><th>Override</th><th>Laba</th><th>Status</th><th>Aktif</th></tr></thead><tbody>
+      ${prods.map((x: any) => {
+        const jual = x.price_override ?? x.price;
+        const s = statusNominal(x, byId);
+        const sumber = games.find((m) => m.slug === x.game_slug);
+        return `<tr class="border-t border-ink-900/5 dark:border-cream-100/5 align-top ${x.gone ? 'opacity-50' : ''}" data-prod="${x.id}">
+          <td class="py-1 pr-2">${esc(x.denom_label ?? x.name)}<span class="block text-ink-500 dark:text-cream-300/60">#${x.id}</span></td>
+          ${keluarga ? `<td class="pr-2">${packBadge(sumber?.pack) || esc(x.game_slug)}</td>` : ''}
+          <td class="pr-2"><span class="block break-all">${esc(kunciNominal(x))}</span>
+            <input class="${INP} w-40 mt-1" maxlength="200" data-pf="match_override" value="${esc(x.match_override ?? '')}" placeholder="kunci manual" ${dis} /></td>
+          <td class="pr-2 whitespace-nowrap">${rp(x.cost)}</td><td class="pr-2 whitespace-nowrap">${rp(x.price)}</td>
           <td><input class="${INP}" type="number" data-pf="price_override" value="${x.price_override ?? ''}" placeholder="tidak ada" ${dis} /></td>
-          <td class="${jual < x.cost ? 'text-rose-600' : ''}">${rp(jual - x.cost)}</td>
-          <td><input type="checkbox" data-pf="active" ${x.active ? 'checked' : ''} ${dis} /></td></tr>`; }).join('')}
-        </tbody></table></details>`;
-    }).join('');
+          <td class="pr-2 whitespace-nowrap ${jual < x.cost ? 'text-rose-600' : ''}">${rp(jual - x.cost)}</td>
+          <td class="pr-2">${badge(s.label, s.tone)}</td>
+          <td><input type="checkbox" data-pf="active" ${x.active ? 'checked' : ''} ${dis} /></td></tr>`;
+      }).join('')}
+      </tbody></table>
+      <p class="mt-2 text-xs text-ink-500 dark:text-cream-300/60">Nominal dengan kunci yang sama dianggap barang yang sama: yang dijual hanya satu, yang ada stoknya dengan modal termurah, sisanya cadangan dan muncul lagi bila yang dijual habis atau dimatikan. Perlu ditinjau berarti nama nominal tidak terbaca pasti, jadi hanya dicocokkan dengan nama persis di pack yang sama. Isi kunci manual (misalnya <code>diamond:86</code>) untuk menyamakan dua nominal yang kamu yakini sama; kosongkan untuk kembali ke otomatis.</p>`
+      : stateBlock('empty', 'Belum ada nominal. Klik Sinkron game ini.');
+
+    const tombol = edit ? `<div class="mt-4 flex flex-wrap gap-2">
+        ${games.map((m) => `<button type="button" class="${BTN}" data-sync="${esc(m.slug)}">Sinkron ${esc(games.length > 1 ? m.slug : 'game ini')}</button>`).join('')}
+        <button type="button" class="${BTN}" data-hapus="${esc(g.slug)}">Hapus dari toko</button></div>` : '';
+
+    return `${pengaturan}${gabung}${tabel}${tombol}
+      <p class="mt-2 text-xs text-ink-500 dark:text-cream-300/60">Sinkron terakhir ${esc(tgl(g.synced_at))}.</p>`;
   }
+
+  const slugDari = (t: HTMLElement) => (t.closest('details[data-slug]') as HTMLElement | null)?.dataset.slug ?? '';
 
   async function ubahGame(e: Event) {
     if (!edit) return;
     const t = e.target as HTMLInputElement;
+    if (t.dataset.gabungInput !== undefined) return;
     const sb = getSupabase()!;
     const num = (v: string) => (v === '' ? null : Number(v));
+    const slug = slugDari(t);
     if (t.dataset.f) {
-      const slug = (t.closest('[data-game]') as HTMLElement).dataset.game!;
       const f = t.dataset.f;
       const v = t.type === 'checkbox' ? t.checked : f === 'markup_pct' || f === 'markup_flat' ? num(t.value) : f === 'sort' ? Number(t.value) || 0 : (t.value.trim() || null);
       const { error } = await sb.from('topup_games').update({ [f]: v }).eq('slug', slug);
-      if (error) alert(pesanError(error));
-      else if (f === 'markup_pct' || f === 'markup_flat') { pratinjau.delete(slug); alert('Markup tersimpan. Klik "Sinkron game ini" supaya harga jual dihitung ulang.'); }
+      if (error) { alert(pesanError(error)); return; }
+      const row = tokoBaris.get(slug);
+      if (row) row[f] = v;
+      if (f === 'markup_pct' || f === 'markup_flat') { pratinjau.delete(slug); alert('Markup tersimpan. Klik Sinkron supaya harga jual dihitung ulang.'); }
+    } else if (t.dataset.tag) {
+      const box = t.closest('fieldset')!;
+      const tags = [...box.querySelectorAll<HTMLInputElement>('input[data-tag]:checked')].map((x) => x.dataset.tag!);
+      if (tags.length > 4) { t.checked = false; alert('Maksimal 4 kategori per game.'); return; }
+      const { error } = await sb.from('topup_games').update({ store_tags: tags, tags_locked: true }).eq('slug', slug);
+      if (error) { alert(pesanError(error)); return; }
+      const row = tokoBaris.get(slug);
+      if (row) { row.store_tags = tags; row.tags_locked = true; }
+      void bukaGame(slug);
     } else if (t.dataset.pf) {
       const id = Number((t.closest('[data-prod]') as HTMLElement).dataset.prod);
-      const v = t.type === 'checkbox' ? t.checked : num(t.value);
-      const { error } = await sb.from('topup_products').update({ [t.dataset.pf]: v }).eq('id', id);
+      const f = t.dataset.pf;
+      const v = t.type === 'checkbox' ? t.checked : f === 'match_override' ? (t.value.trim().toLowerCase() || null) : num(t.value);
+      const { error } = await sb.from('topup_products').update({ [f]: v }).eq('id', id);
       if (error) alert(pesanError(error));
-      void muatGame();
+      void bukaGame(slug);
     }
   }
 
   async function aksiGame(e: Event) {
     const b = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
-    if (!b) return;
+    if (!b || !edit) return;
+    const sb = getSupabase()!;
+    const slug = slugDari(b);
     if (b.dataset.sync) {
       b.disabled = true; b.textContent = 'Menyinkron…';
       const { data, error } = await adminAction('sync', { slug: b.dataset.sync });
+      b.disabled = false;
       b.textContent = error ? `Gagal: ${error}` : `Tersinkron (${data.products})`;
-      void muatGame();
+      void bukaGame(slug);
     } else if (b.dataset.hapus) {
-      if (!confirm('Hapus game ini dari toko? Riwayat pesanan tetap ada.')) return;
-      const { error } = await getSupabase()!.from('topup_games').delete().eq('slug', b.dataset.hapus);
+      if (!confirm('Hapus game ini dari toko? Riwayat pesanan tetap ada. Pack yang digabung ke game ini kembali berdiri sendiri.')) return;
+      const { error } = await sb.from('topup_games').delete().eq('slug', b.dataset.hapus);
       if (error) alert(pesanError(error));
+      else diToko.delete(b.dataset.hapus);
       void muatGame();
+    } else if (b.dataset.pisah) {
+      if (!confirm(`Pisahkan ${b.dataset.pisah}? Game itu kembali berdiri sendiri dengan status Dijual miliknya sendiri (game hasil impor tersembunyi).`)) return;
+      b.disabled = true;
+      const { data, error } = await sb.rpc('topup_split', { p_slug: b.dataset.pisah });
+      if (error || data?.ok === false) alert(error ? pesanError(error) : data?.error);
+      void muatGame();
+    } else if (b.dataset.gabung) {
+      const inp = b.parentElement?.querySelector<HTMLInputElement>('[data-gabung-input]');
+      const members = (inp?.value ?? '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 20);
+      if (!members.length) { alert('Isi slug game yang mau digabung.'); return; }
+      b.disabled = true;
+      const { data, error } = await sb.rpc('topup_merge', { p_root: b.dataset.gabung, p_members: members });
+      b.disabled = false;
+      if (error) { alert(pesanError(error)); return; }
+      const lewat = (data?.skipped ?? []).map((x: any) => `${x.slug}: ${x.reason}`);
+      alert(data?.ok === false ? data.error : `${(data?.merged ?? []).length} game digabung.${lewat.length ? `\nDilewati:\n${lewat.join('\n')}` : ''}`);
+      void muatGame();
+    } else if (b.dataset.bukaTag) {
+      const { error } = await sb.from('topup_games').update({ tags_locked: false }).eq('slug', b.dataset.bukaTag);
+      if (error) { alert(pesanError(error)); return; }
+      const row = tokoBaris.get(slug);
+      if (row) row.tags_locked = false;
+      alert('Kategori akan ditebak ulang otomatis saat game ini disinkron lewat Antrean.');
+      void bukaGame(slug);
     }
   }
 </script>

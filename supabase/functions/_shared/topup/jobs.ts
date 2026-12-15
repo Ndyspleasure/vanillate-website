@@ -1,0 +1,215 @@
+// Antrean tugas admin katalog (docs/TOPUP-KATALOG-BESAR.md §4). Dijalankan
+// Edge Function topup-jobs untuk satu baris topup_admin_jobs. Tugas besar
+// dipecah: satu panggilan mengerjakan satu potong (beberapa halaman Sancay
+// atau beberapa game), lalu mengantrekan potongan berikutnya. Tidak ada
+// polling: potongan berikut berjalan karena INSERT-nya memicu pg_net.
+//
+// Yang TIDAK pernah dilakukan antrean: uang (refund, saldo), membuka toko,
+// menyalakan game, atau mengubah harga di luar aturan markup yang sudah ada.
+// Game hasil impor selalu MATI sampai admin menyalakannya di CMS.
+
+import { familyKey, planFamilies, popularRank, storeTags, type GameLite } from './catalog.ts';
+import { packOf, sancaySearchPath, searchGames, searchOptions } from './logic.ts';
+import { previewSancayGame, syncGame, type IO } from './service.ts';
+
+export const JOB_TYPES = ['catalog_scan', 'search', 'preview', 'add_game', 'import', 'sync', 'sync_all', 'auto_merge'] as const;
+export type JobType = typeof JOB_TYPES[number];
+
+export interface Job { id: number; type: JobType; params: Record<string, any>; root_id: number; parent_id: number | null }
+export interface JobOutcome { ok: boolean; result?: unknown; error?: string; next?: { type: JobType; params: Record<string, unknown> } | null }
+
+/** Batas per potongan supaya satu panggilan Edge Function selesai jauh di bawah batas waktunya. */
+export const LIMITS = { scanPages: 5, importGames: 8, syncGames: 10, maxSteps: 1000 } as const;
+
+const SLUG = /^[a-z0-9][a-z0-9-]{0,99}$/;
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Langkah ke berapa dalam rantai (dibawa di params.step). */
+function stepOf(p: Record<string, any>): number {
+  const n = Number(p?.step);
+  return Number.isInteger(n) && n >= 0 ? n : 0;
+}
+
+function chain(type: JobType, params: Record<string, any>, extra: Record<string, unknown>) {
+  const step = stepOf(params) + 1;
+  if (step > LIMITS.maxSteps) return null;
+  return { type, params: { ...params, ...extra, step } };
+}
+
+/** Baris katalog Sancay (topup_sancay_catalog) dari satu game hasil daftar /products. */
+export function scanRow(g: any) {
+  const name = String(g?.name ?? g?.slug ?? '').slice(0, 120);
+  const count = Number.isInteger(g?.denom_count) ? g.denom_count : null;
+  return {
+    slug: String(g?.slug ?? ''),
+    name,
+    category: g?.category ? String(g.category).slice(0, 40) : null,
+    publisher: g?.publisher ? String(g.publisher).slice(0, 80) : null,
+    image: typeof g?.image === 'string' && /^https:\/\//.test(g.image) ? g.image : null,
+    pack: packOf(g?.pack, g?.pack_id, g?.pack_name, g?.pack_no),
+    locked: Boolean(g?.locked ?? g?.is_locked ?? false),
+    from_price: Number.isInteger(g?.from_price) ? g.from_price : null,
+    denom_count: count,
+    family_key: familyKey(name),
+    popular_rank: popularRank(name),
+    store_tags: storeTags(name, g?.category, count ?? 0),
+  };
+}
+
+/** Kategori toko dan peringkat populer untuk satu game yang baru disinkron. */
+function metaOf(slug: string, name: string, category: unknown, products: number) {
+  return { slug, store_tags: storeTags(name, category, products), popular_rank: popularRank(name) };
+}
+
+async function runSearch(io: IO, p: Record<string, any>): Promise<JobOutcome> {
+  const o = searchOptions({ q: p.q, page: p.page, pack: p.pack, category: p.category });
+  // pack 'all' (lewat searchOptions) = lintas semua pack, supaya pack di luar 1 dan 7 ikut terlihat.
+  const r = await io.relay('GET', sancaySearchPath(o));
+  if (r.status !== 200) return { ok: false, error: r.data?.message ?? r.data?.error ?? `Relay ${r.status}` };
+  const games = searchGames(r.data, o.pack).slice(0, 100);
+  const slugs = games.map((g: any) => g.slug).filter((s: unknown) => typeof s === 'string' && SLUG.test(s));
+  const have = slugs.length ? await io.select(`topup_games?slug=in.(${slugs.join(',')})&select=slug,active,merge_into`) : [];
+  const bySlug = new Map(have.map((g: any) => [g.slug, g]));
+  return {
+    ok: true,
+    result: {
+      q: o.q, page: r.data?.page ?? o.page, last_page: r.data?.last_page ?? 1,
+      games: games.map((g: any) => ({ ...g, in_store: bySlug.has(g.slug), active: Boolean((bySlug.get(g.slug) as any)?.active), merge_into: (bySlug.get(g.slug) as any)?.merge_into ?? null })),
+    },
+  };
+}
+
+async function runScan(io: IO, job: Job): Promise<JobOutcome> {
+  const p = job.params;
+  let page = Number.isInteger(p.page) && p.page > 0 ? p.page : 1;
+  const pack = p.pack === undefined || p.pack === 'all' ? 'all' : packOf(p.pack) ?? 'all';
+  let seen = Number(p.seen) || 0;
+  let last = 1;
+  for (let i = 0; i < LIMITS.scanPages; i++) {
+    const r = await io.relay('GET', `/products?pack=${pack}&page=${page}`);
+    if (r.status !== 200) return { ok: false, error: `Halaman ${page}: ${r.data?.message ?? r.data?.error ?? `Relay ${r.status}`}` };
+    const rows = (Array.isArray(r.data?.games) ? r.data.games : []).map(scanRow).filter((g: any) => SLUG.test(g.slug));
+    if (rows.length) await io.rpc('topup_sancay_catalog_upsert', { p_rows: rows, p_scan: job.root_id });
+    seen += rows.length;
+    last = Number.isInteger(r.data?.last_page) ? r.data.last_page : (rows.length ? page + 1 : page);
+    // Jangan menganggap halaman pertama sebagai seluruh katalog: lanjut sampai
+    // halaman terakhir yang disebut Sancay, atau sampai halaman kosong.
+    if (!rows.length || page >= last) {
+      const next = p.then_import ? { type: 'import' as const, params: { popular_only: Boolean(p.popular_only), merge: p.merge !== false } } : null;
+      return { ok: true, result: { done: true, pages: page, games: seen, pack }, next };
+    }
+    page += 1;
+    await pause(300);
+  }
+  return { ok: true, result: { done: false, next_page: page, last_page: last, games: seen }, next: chain('catalog_scan', p, { page, seen }) };
+}
+
+async function runImport(io: IO, job: Job): Promise<JobOutcome> {
+  const p = job.params;
+  const explicit: string[] = Array.isArray(p.slugs) ? p.slugs.filter((s: unknown) => typeof s === 'string' && SLUG.test(s)).slice(0, 200) : [];
+  let items: { slug: string; pack: string | null }[];
+  let left = 0;
+  let offset = Number(p.offset) || 0;
+  if (explicit.length) {
+    items = explicit.slice(offset, offset + LIMITS.importGames).map((slug) => ({ slug, pack: null }));
+    offset += items.length;
+    left = Math.max(0, explicit.length - offset);
+  } else {
+    const r = await io.rpc('topup_import_next', { p_root: job.root_id, p_limit: LIMITS.importGames, p_popular_only: Boolean(p.popular_only) });
+    items = Array.isArray(r?.items) ? r.items : [];
+    left = Math.max(0, Number(r?.left ?? 0) - items.length);
+  }
+  const done: unknown[] = [];
+  const failed: unknown[] = [];
+  const meta: unknown[] = [];
+  for (const it of items) {
+    const r = await syncGame(io, it.slug, packOf(it.pack));
+    if (r.ok) {
+      done.push({ slug: it.slug, products: r.products });
+      meta.push(metaOf(it.slug, r.name ?? it.slug, r.category, r.products ?? 0));
+      if (!explicit.length) await io.rpc('topup_import_mark', { p_slug: it.slug, p_root: job.root_id, p_error: null });
+    } else {
+      failed.push({ slug: it.slug, error: r.error });
+      if (!explicit.length) await io.rpc('topup_import_mark', { p_slug: it.slug, p_root: job.root_id, p_error: r.error ?? 'gagal' });
+    }
+    await pause(250);
+  }
+  if (meta.length) await io.rpc('topup_games_meta_apply', { p_items: meta });
+  const result = { imported: done.length, failed, left };
+  if (left > 0 && items.length) return { ok: true, result, next: chain('import', p, { offset }) };
+  return { ok: true, result: { ...result, done: true }, next: p.merge === false ? null : chain('auto_merge', {}, {}) };
+}
+
+async function runSyncAll(io: IO, p: Record<string, any>): Promise<JobOutcome> {
+  const offset = Number(p.offset) || 0;
+  const filter = p.only_active ? '&active=eq.true' : '';
+  const games = await io.select(`topup_games?select=slug${filter}&order=slug&offset=${offset}&limit=${LIMITS.syncGames}`);
+  const report = { synced: 0, failed: [] as unknown[], new: 0, cost_changed: 0, stock_changed: 0, gone: 0 };
+  for (const g of games) {
+    const r = await syncGame(io, g.slug);
+    if (!r.ok) { report.failed.push({ slug: g.slug, error: r.error }); continue; }
+    report.synced += 1;
+    report.new += r.new ?? 0;
+    report.cost_changed += r.cost_changed ?? 0;
+    report.stock_changed += r.stock_changed ?? 0;
+    report.gone += r.gone ?? 0;
+    await pause(250);
+  }
+  if (games.length === LIMITS.syncGames) return { ok: true, result: report, next: chain('sync_all', p, { offset: offset + games.length }) };
+  return { ok: true, result: { ...report, done: true } };
+}
+
+async function runAutoMerge(io: IO): Promise<JobOutcome> {
+  const games: GameLite[] = (await io.rpc('topup_family_candidates', {})) ?? [];
+  const plans = planFamilies(games);
+  let merged = 0;
+  const skipped: unknown[] = [];
+  for (const pl of plans) {
+    for (const s of pl.skipped) skipped.push({ root: pl.root, ...s });
+    if (!pl.members.length) continue;
+    const r = await io.rpc('topup_merge_apply', { p_root: pl.root, p_members: pl.members });
+    if (r?.ok) {
+      merged += Array.isArray(r.merged) ? r.merged.length : 0;
+      for (const s of Array.isArray(r.skipped) ? r.skipped : []) skipped.push({ root: pl.root, ...s });
+    } else skipped.push({ root: pl.root, reason: r?.error ?? 'gagal' });
+  }
+  return { ok: true, result: { families: plans.length, merged, skipped: skipped.slice(0, 300) } };
+}
+
+/** Jalankan satu tugas. Tidak melempar: kegagalan dikembalikan sebagai ok false. */
+export async function runJob(io: IO, job: Job): Promise<JobOutcome> {
+  const p = job.params ?? {};
+  try {
+    switch (job.type) {
+      case 'search':
+        return await runSearch(io, p);
+      case 'preview': {
+        const slug = String(p.slug ?? '');
+        if (!SLUG.test(slug)) return { ok: false, error: 'Slug game tidak valid.' };
+        const r = await previewSancayGame(io, slug);
+        return r.ok ? { ok: true, result: r.preview } : { ok: false, error: r.error };
+      }
+      case 'add_game':
+      case 'sync': {
+        const slug = String(p.slug ?? '');
+        if (!SLUG.test(slug)) return { ok: false, error: 'Slug game tidak valid.' };
+        const r = await syncGame(io, slug, job.type === 'add_game' ? packOf(p.pack) : null);
+        if (!r.ok) return { ok: false, error: r.error };
+        await io.rpc('topup_games_meta_apply', { p_items: [metaOf(slug, r.name ?? slug, r.category, r.products ?? 0)] });
+        return { ok: true, result: r, next: job.type === 'add_game' && p.merge !== false ? chain('auto_merge', {}, {}) : null };
+      }
+      case 'catalog_scan':
+        return await runScan(io, job);
+      case 'import':
+        return await runImport(io, job);
+      case 'sync_all':
+        return await runSyncAll(io, p);
+      case 'auto_merge':
+        return await runAutoMerge(io);
+      default:
+        return { ok: false, error: 'Jenis tugas tidak dikenal.' };
+    }
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message ?? e).slice(0, 300) };
+  }
+}
