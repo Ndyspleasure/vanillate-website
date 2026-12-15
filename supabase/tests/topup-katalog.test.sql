@@ -400,7 +400,9 @@ begin
   if (select count(*) from jsonb_array_elements(public.topup_catalog()->'games') x where x->>'group' = 'Grup Game') <> 2 then
     raise exception 'GAGAL: pack cadangan tampil sebagai kartu sendiri'; end if;
   delete from public.topup_products where game_slug in ('gg-vn', 'gg-vn-cad', 'gg-br');
-  delete from public.topup_games where slug in ('gg-vn', 'gg-vn-cad', 'gg-br');
+  -- Anggota dulu, baru induk (trigger keluarga menyentuh baris anggota saat induk dihapus).
+  delete from public.topup_games where slug = 'gg-vn-cad';
+  delete from public.topup_games where slug in ('gg-vn', 'gg-br');
   update public.topup_settings set enabled = false where id = 1;
   raise notice 'LULUS: gabung pack cadangan ke varian Grup Game';
 end $$;
