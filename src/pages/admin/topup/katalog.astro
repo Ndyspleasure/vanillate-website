@@ -351,7 +351,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
     const box = el('games');
     const [{ data: games, error }, { data: prods }] = await Promise.all([
       sb.from('topup_games').select('*').order('active', { ascending: false }).order('sort').order('name'),
-      sb.from('topup_products').select('id,game_slug,name,denom_label,cost,price,price_override,in_stock,active,gone').order('cost'),
+      sb.from('topup_products').select('id,game_slug,name,denom_label,cost,price,price_override,in_stock,active,gone,dup_of').order('cost'),
     ]);
     if (error) { box.innerHTML = stateBlock('error', pesanError(error)); return; }
     diToko = new Map((games ?? []).map((g: any) => [g.slug, g.sancay_pack ?? null]));
@@ -364,12 +364,13 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
     const dis = edit ? '' : 'disabled';
     box.innerHTML = games.map((g: any) => {
       const p = (prods ?? []).filter((x: any) => x.game_slug === g.slug && !x.gone);
+      const kembar = p.filter((x: any) => x.dup_of != null).length;
       return `<details class="rounded-xl border border-ink-900/10 dark:border-cream-100/10 p-3">
         <summary class="flex flex-wrap items-center gap-3 cursor-pointer">
           <span class="font-medium">${esc(g.name)}</span>
           ${packBadge(g.sancay_pack)}
           ${g.group_name ? `<span class="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300">${esc(teksGrup(g.group_name, g.variant_label))}</span>` : ''}
-          <span class="text-xs">${p.length} nominal · sinkron ${esc(tgl(g.synced_at))}</span>
+          <span class="text-xs">${p.length} nominal${kembar ? `, ${kembar} kembar disembunyikan` : ''} · sinkron ${esc(tgl(g.synced_at))}</span>
           <span class="rounded-full px-2 py-0.5 text-xs ${g.active ? 'bg-teal-500/15 text-teal-700 dark:text-teal-400' : 'bg-ink-500/10'}">${g.active ? 'Dijual' : 'Disembunyikan'}</span>
         </summary>
         <div class="mt-3 grid gap-3 text-xs sm:grid-cols-6 items-end" data-game="${esc(g.slug)}">
@@ -383,9 +384,10 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
           <label class="sm:col-span-6">Catatan untuk pembeli<br><input class="${INP} w-full" maxlength="500" data-f="note" value="${esc(g.note ?? '')}" ${dis} /></label>
           ${edit ? `<div class="sm:col-span-6 flex gap-2"><button type="button" class="${BTN}" data-sync="${esc(g.slug)}">Sinkron game ini</button><button type="button" class="${BTN}" data-hapus="${esc(g.slug)}">Hapus dari toko</button></div>` : ''}
         </div>
+        ${kembar ? `<p class="mt-3 text-xs text-ink-500 dark:text-cream-300/60">${kembar} nominal punya nama yang sama dengan nominal lain di game ini. Yang dijual hanya yang ada stoknya dengan modal termurah; sisanya disembunyikan otomatis dan muncul lagi bila kembarannya habis atau kamu matikan.</p>` : ''}
         <table class="mt-3 w-full text-xs"><thead><tr class="text-left text-ink-500 dark:text-cream-300/60"><th class="py-1">Nominal</th><th>Modal</th><th>Harga jual</th><th>Override</th><th>Laba</th><th>Dijual</th></tr></thead><tbody>
         ${p.map((x: any) => { const jual = x.price_override ?? x.price; return `<tr class="border-t border-ink-900/5 dark:border-cream-100/5" data-prod="${x.id}">
-          <td class="py-1">${esc(x.denom_label ?? x.name)}${x.in_stock ? '' : ' <span class="text-rose-600">(stok habis)</span>'}</td>
+          <td class="py-1">${esc(x.denom_label ?? x.name)}${x.in_stock ? '' : ' <span class="text-rose-600">(stok habis)</span>'}${x.dup_of != null ? ' <span class="rounded-full bg-ink-500/10 px-2 py-0.5">Kembar, disembunyikan otomatis</span>' : ''}</td>
           <td>${rp(x.cost)}</td><td>${rp(x.price)}</td>
           <td><input class="${INP}" type="number" data-pf="price_override" value="${x.price_override ?? ''}" placeholder="tidak ada" ${dis} /></td>
           <td class="${jual < x.cost ? 'text-rose-600' : ''}">${rp(jual - x.cost)}</td>

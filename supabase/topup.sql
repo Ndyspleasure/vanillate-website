@@ -273,6 +273,12 @@ alter table public.topup_games add column if not exists group_name text
   check (group_name is null or char_length(group_name) between 1 and 60);
 alter table public.topup_games add column if not exists variant_label text
   check (variant_label is null or char_length(variant_label) between 1 and 40);
+-- Nominal kembar otomatis (docs/TOPUP.md §3c): Sancay kadang punya dua kode
+-- untuk nominal yang sama persis (contoh "MOBILE LEGENDS 12 Diamond") dengan
+-- modal berbeda. dup_of = id nominal kembar yang dijual; terisi berarti nominal
+-- ini disembunyikan otomatis. Terpisah dari `active` (pilihan admin) supaya
+-- pilihan admin tidak pernah ditimpa. Diisi ulang oleh topup_dedupe().
+alter table public.topup_products add column if not exists dup_of integer;
 
 -- ─── RLS & hak akses ────────────────────────────────────────────────────────
 
@@ -406,7 +412,7 @@ as $$
                'image', g.image, 'popular', g.popular,
                'group', nullif(btrim(g.group_name), ''), 'variant', nullif(btrim(g.variant_label), ''),
                'from_price', (select min(public.topup_price_now(p.id)) from public.topup_products p
-                               where p.game_slug = g.slug and p.active and not p.gone and p.in_stock))
+                               where p.game_slug = g.slug and p.active and p.dup_of is null and not p.gone and p.in_stock))
              order by g.popular desc, g.sort, g.name)
       from public.topup_games g where g.active), '[]'::jsonb) else '[]'::jsonb end,
     -- Banner tampil juga saat toko ditutup (misalnya pengumuman pembukaan). Maks. 8.
@@ -431,7 +437,7 @@ as $$
                    from public.topup_flash_items i
                    join public.topup_products p on p.id = i.product_id
                    join public.topup_games g on g.slug = p.game_slug
-                  where i.sale_id = fs.id and p.active and not p.gone and p.in_stock and g.active
+                  where i.sale_id = fs.id and p.active and p.dup_of is null and not p.gone and p.in_stock and g.active
                     and i.price < coalesce(p.price_override, p.price)), '[]'::jsonb))
         from public.topup_flash_sales fs
        where fs.active and fs.ends_at > now() and fs.starts_at <= now() + interval '2 days'
@@ -440,7 +446,7 @@ as $$
          and exists (select 1 from public.topup_flash_items i
                        join public.topup_products p on p.id = i.product_id
                        join public.topup_games g on g.slug = p.game_slug
-                      where i.sale_id = fs.id and p.active and not p.gone and p.in_stock and g.active
+                      where i.sale_id = fs.id and p.active and p.dup_of is null and not p.gone and p.in_stock and g.active
                         and i.price < coalesce(p.price_override, p.price))
        order by (fs.starts_at <= now()) desc, fs.starts_at, fs.ends_at
        limit 1) end)
@@ -479,7 +485,7 @@ as $$
                    (select fs.ends_at from public.topup_flash_sales fs where fs.id = f.sale_id) as flash_ends
               from public.topup_products p
               left join lateral public.topup_flash_pick(p.id) f on true
-             where p.game_slug = g.slug and p.active and not p.gone) x), '[]'::jsonb)
+             where p.game_slug = g.slug and p.active and p.dup_of is null and not p.gone) x), '[]'::jsonb)
   ) end
   from public.topup_settings s
   left join public.topup_games g on g.slug = p_slug and g.active
@@ -560,7 +566,7 @@ begin
     return jsonb_build_object('ok', false, 'error', 'Toko top up sedang ditutup sementara.');
   end if;
   select * into pr from public.topup_products where id = (p->>'product_id')::integer;
-  if pr.id is null or not pr.active or pr.gone then
+  if pr.id is null or not pr.active or pr.dup_of is not null or pr.gone then
     return jsonb_build_object('ok', false, 'error', 'Nominal ini tidak tersedia.');
   end if;
   if not pr.in_stock then
@@ -987,6 +993,59 @@ begin
 end;
 $$;
 
+-- Nominal kembar (docs/TOPUP.md §3c). Kunci = nama nominal tanpa beda huruf
+-- besar kecil dan spasi berlebih. Di antara nominal yang dipilih admin (active)
+-- dan masih ada di Sancay, yang dijual: ada stok dulu, lalu modal termurah,
+-- lalu id terkecil. Yang lain mendapat dup_of. Nominal yang dimatikan admin
+-- tidak ikut bersaing, jadi mematikan yang termurah membuat yang berikutnya
+-- tampil. Satu UPDATE per game; mengembalikan jumlah nominal yang berubah.
+create or replace function public.topup_dedupe(p_slug text)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare n integer;
+begin
+  with k as (
+    select p.id,
+           case when p.active and not p.gone then
+             first_value(p.id) over (
+               partition by p.active and not p.gone,
+                            lower(regexp_replace(btrim(coalesce(p.denom_label, p.name)), '\s+', ' ', 'g'))
+               order by p.in_stock desc, p.cost, p.id)
+           end as menang
+      from public.topup_products p
+     where p.game_slug = p_slug
+  )
+  update public.topup_products t
+     set dup_of = case when k.menang is null or k.menang = t.id then null else k.menang end
+    from k
+   where t.id = k.id
+     and t.dup_of is distinct from case when k.menang is null or k.menang = t.id then null else k.menang end;
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+
+-- Admin menyalakan atau mematikan nominal di CMS: hitung ulang kembarannya.
+create or replace function public.topup_products_dedupe_trg()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform public.topup_dedupe(new.game_slug);
+  return null;
+end;
+$$;
+drop trigger if exists topup_products_dedupe on public.topup_products;
+create trigger topup_products_dedupe
+  after update of active on public.topup_products
+  for each row when (old.active is distinct from new.active)
+  execute function public.topup_products_dedupe_trg();
+
 -- Sinkron katalog satu game dari Sancay. Pilihan admin (active, markup, override) tidak ditimpa.
 create or replace function public.topup_sync_apply(p_game jsonb, p_products jsonb)
 returns jsonb
@@ -1022,6 +1081,7 @@ begin
   update public.topup_products set gone = true
    where game_slug = v_slug
      and id not in (select (x->>'id')::integer from jsonb_array_elements(coalesce(p_products, '[]'::jsonb)) x);
+  perform public.topup_dedupe(v_slug);
   update public.topup_settings set last_sync_at = now() where id = 1;
   return jsonb_build_object('slug', v_slug, 'products', n);
 end;
@@ -1041,6 +1101,10 @@ begin
     from jsonb_array_elements(coalesce(p_items, '[]'::jsonb)) x
    where t.id = (x->>'id')::integer and (x->>'cost')::integer > 0 and (x->>'price')::integer >= (x->>'cost')::integer;
   get diagnostics n = row_count;
+  -- Modal berubah bisa mengubah kembaran termurah.
+  perform public.topup_dedupe(g.game_slug)
+     from (select distinct t.game_slug from public.topup_products t
+            join jsonb_array_elements(coalesce(p_items, '[]'::jsonb)) x on t.id = (x->>'id')::integer) g;
   return n;
 end;
 $$;
@@ -1064,7 +1128,7 @@ as $$
            'game_slug', o.game_slug, 'game_image', g.image, 'product_id', o.product_id,
            'game_category', g.category,
            'game_active', coalesce(st.enabled and g.active, false),
-           'buy_again', coalesce(st.enabled and g.active and p.active and not p.gone and p.in_stock, false))
+           'buy_again', coalesce(st.enabled and g.active and p.active and p.dup_of is null and not p.gone and p.in_stock, false))
            order by o.created_at desc), '[]'::jsonb)
   from (select * from public.topup_orders where user_id = auth.uid() and auth.uid() is not null
         order by created_at desc limit 100) o
@@ -1310,12 +1374,17 @@ begin
     'public.topup_credit_append_only()',
     'public.topup_expire_unpaid()',
     'public.topup_sync_apply(jsonb, jsonb)',
-    'public.topup_price_apply(jsonb)'
+    'public.topup_price_apply(jsonb)',
+    'public.topup_dedupe(text)',
+    'public.topup_products_dedupe_trg()'
   ] loop
     execute format('revoke execute on function %s from public, anon, authenticated', f);
     execute format('grant execute on function %s to service_role', f);
   end loop;
 end $$;
+
+-- Tandai nominal kembar yang sudah ada (idempoten: hanya baris yang berubah ditulis).
+select public.topup_dedupe(slug) from public.topup_games;
 
 revoke execute on function public.topup_catalog() from public;
 revoke execute on function public.topup_game(text) from public;
