@@ -51,6 +51,20 @@ export function busyWait(status: number | null, message: unknown): number | null
  * tanpa pack ini; baris pack ini juga dibuang bila tetap terbawa.
  */
 export const EXCLUDED_PACKS = ['10'] as const;
+/**
+ * Kategori Sancay yang tidak dijual di Vanillate Store (keputusan pemilik
+ * 2026-12-16): Game Keys dan Software adalah kode lisensi, bukan top up ke ID
+ * akun, sama seperti pack 10. Pindai katalog membuang barisnya, dan sinkron
+ * semua game melewatinya. Game lama dari kategori ini tetap ada (tidak
+ * dihapus), disembunyikan dan diberi catatan.
+ */
+export const EXCLUDED_CATEGORIES = ['Game Keys', 'Software'] as const;
+export function excludedCategory(c: unknown): boolean {
+  const v = String(c ?? '').trim().toLowerCase();
+  return (EXCLUDED_CATEGORIES as readonly string[]).some((x) => x.toLowerCase() === v);
+}
+/** Saringan PostgREST: kategori kosong tetap ikut, kategori di atas tidak. */
+const CATEGORY_FILTER = `&or=(category.is.null,category.not.in.(${EXCLUDED_CATEGORIES.map((c) => encodeURIComponent(`"${c}"`)).join(',')}))`;
 export const SCAN_PACKS: string[] = Array.from({ length: 20 }, (_, i) => String(i + 1)).filter((x) => !(EXCLUDED_PACKS as readonly string[]).includes(x));
 
 /** Berapa kali satu permintaan yang sibuk dicoba lagi dalam satu langkah. */
@@ -158,10 +172,10 @@ async function runScan(io: IO, job: Job): Promise<JobOutcome> {
     // tidak ditolak: Sancay mengabaikan filter dan mengembalikan seluruh
     // katalog (1.308 halaman, terlihat 2026-12-15). Halaman berisi tanpa satu
     // pun baris pack ini = filter tidak berlaku, pack dianggap selesai.
-    const rows = all.filter((g: any) => (g.pack ?? pack) === pack && !(EXCLUDED_PACKS as readonly string[]).includes(g.pack ?? pack));
+    const rows = all.filter((g: any) => (g.pack ?? pack) === pack && !(EXCLUDED_PACKS as readonly string[]).includes(g.pack ?? pack) && !excludedCategory(g.category));
     if (rows.length) await io.rpc('topup_sancay_catalog_upsert', { p_rows: rows, p_scan: job.root_id });
     seen += rows.length;
-    const ignored = all.length > 0 && rows.length === 0;
+    const ignored = all.length > 0 && !all.some((g: any) => (g.pack ?? pack) === pack);
     last = Number.isInteger(r.data?.last_page) ? r.data.last_page : (all.length ? page + 1 : page);
     // Jangan menganggap halaman pertama sebagai seluruh katalog: lanjut sampai
     // halaman terakhir yang disebut Sancay, atau sampai halaman kosong.
@@ -247,7 +261,7 @@ async function runImport(io: IO, job: Job): Promise<JobOutcome> {
 
 async function runSyncAll(io: IO, p: Record<string, any>): Promise<JobOutcome> {
   const offset = Number(p.offset) || 0;
-  const filter = p.only_active ? '&active=eq.true' : '';
+  const filter = (p.only_active ? '&active=eq.true' : '') + CATEGORY_FILTER;
   const games = await io.select(`topup_games?select=slug${filter}&order=slug&offset=${offset}&limit=${LIMITS.syncGames}`);
   const report = { synced: 0, failed: [] as unknown[], new: 0, cost_changed: 0, stock_changed: 0, gone: 0 };
   for (const g of games) {

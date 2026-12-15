@@ -3,7 +3,7 @@
 // berantai, dan Gabung Pack otomatis.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EXCLUDED_PACKS, LIMITS, MAX_STALLS, SCAN_PACKS, busyWait, runJob, scanRow, timing, type Job } from '../supabase/functions/_shared/topup/jobs.ts';
+import { EXCLUDED_CATEGORIES, EXCLUDED_PACKS, excludedCategory, LIMITS, MAX_STALLS, SCAN_PACKS, busyWait, runJob, scanRow, timing, type Job } from '../supabase/functions/_shared/topup/jobs.ts';
 import type { IO } from '../supabase/functions/_shared/topup/service.ts';
 
 type Call = { kind: string; name: string; args?: any };
@@ -351,4 +351,28 @@ test('catalog_scan: pack yang tidak ada (Sancay mengabaikan filter) dilewati, ti
   assert.equal(calls.filter((c) => c.name === 'topup_sancay_catalog_upsert').length, 0);
   assert.equal((r.result as any).pack_done, true);
   assert.equal((r.next!.params as any).pack, '4');
+});
+
+test('Game Keys dan Software tidak dijual: dibuang saat pindai, dilewati sinkron semua', async () => {
+  assert.deepEqual([...EXCLUDED_CATEGORIES], ['Game Keys', 'Software']);
+  assert.ok(excludedCategory('Game Keys') && excludedCategory(' software ') && !excludedCategory('Game') && !excludedCategory(null));
+  // Halaman pack yang benar tetapi seluruhnya Game Keys: baris dibuang, pack TIDAK
+  // dianggap tidak ada (halaman berikut tetap dibaca).
+  const { io, calls } = fakeIO({ relay: (_m, path) => {
+    const page = Number(new URLSearchParams(path.split('?')[1]).get('page'));
+    const games = page === 1
+      ? [{ slug: 'kunci-a', name: 'Kunci A', category: 'Game Keys', pack: '1' }, { slug: 'lisensi-b', name: 'Lisensi B', category: 'Software', pack: '1' }]
+      : [{ slug: 'game-c', name: 'Game C', category: 'Game', pack: '1' }];
+    return { status: 200, data: { games, page, last_page: 2 } };
+  } });
+  const r = await runJob(io, job('catalog_scan', { pack: '1', packs: ['1'] }));
+  assert.equal(r.ok, true);
+  const rows = calls.filter((c) => c.name === 'topup_sancay_catalog_upsert').flatMap((u) => u.args.p_rows);
+  assert.deepEqual(rows.map((x: any) => x.slug), ['game-c']);
+  assert.equal(calls.filter((c) => c.kind === 'relay').length, 2);
+  // Sinkron semua game menyaring kategori di query, kategori kosong tetap ikut.
+  const s = fakeIO({});
+  await runJob(s.io, job('sync_all'));
+  const q = s.calls.find((c) => c.kind === 'select')!.name;
+  assert.ok(q.includes('or=(category.is.null,category.not.in.(%22Game%20Keys%22,%22Software%22))'), q);
 });
