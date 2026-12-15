@@ -11,7 +11,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 
 import { CORS, json, readEnv } from '../_shared/topup/env.ts';
-import { INVOICE_RE, packOf } from '../_shared/topup/logic.ts';
+import { INVOICE_RE, packOf, sameCategory, sancaySearchPath, searchGames, searchOptions } from '../_shared/topup/logic.ts';
 import { advance, createIO, dispatch, refresh, syncGame } from '../_shared/topup/service.ts';
 
 const env = readEnv();
@@ -69,20 +69,22 @@ Deno.serve(async (req) => {
         return reply(r.status === 200 ? 200 : 502, r.status === 200 ? { items: r.data?.items ?? [] } : { error: r.data?.error ?? `Relay ${r.status}` });
       }
       case 'sancay_search': {
-        const q = new URLSearchParams();
-        const text = String(body.q ?? '').trim().slice(0, 60);
-        if (text) q.set('q', text);
-        const page = Number(body.page);
-        if (Number.isInteger(page) && page > 1) q.set('page', String(page));
-        const pack = packOf(body.pack);
-        if (pack) q.set('pack', pack);
-        const r = await io.relay('GET', `/products${q.size ? `?${q}` : ''}`);
-        if (r.status !== 200) return reply(502, { error: r.data?.message ?? r.data?.error ?? `Relay ${r.status}` });
-        const games = (r.data?.games ?? []).map((g: any) => ({
-          slug: g.slug, name: g.name, category: g.category, image: g.image, from_price: g.from_price, denom_count: g.denom_count,
-          pack: packOf(g.pack, g.pack_id, g.pack_name, g.pack_no) ?? pack,
-        }));
-        return reply(200, { games, page: r.data?.page ?? 1, last_page: r.data?.last_page ?? 1 });
+        // Kategori dikirim ke Sancay. Bila Sancay tidak mengenali nilainya (hasil
+        // kosong), satu permintaan ulang tanpa kategori lalu disaring di sini;
+        // `category_local` memberi tahu CMS supaya halaman berikutnya langsung
+        // memakai cara itu (tanpa permintaan ganda).
+        const o = searchOptions(body);
+        const fail = (r: any) => reply(502, { error: r.data?.message ?? r.data?.error ?? `Relay ${r.status}` });
+        let local = Boolean(o.category && o.localCategory);
+        let r = await io.relay('GET', sancaySearchPath(o));
+        if (r.status !== 200) return fail(r);
+        let games = searchGames(r.data, o.pack);
+        if (o.category && !local && games.length === 0) {
+          const again = await io.relay('GET', sancaySearchPath(o, false));
+          if (again.status === 200) { r = again; games = searchGames(r.data, o.pack); local = true; }
+        }
+        if (local) games = games.filter((g: any) => sameCategory(g.category, o.category));
+        return reply(200, { games, page: r.data?.page ?? o.page, last_page: r.data?.last_page ?? 1, category_local: local });
       }
       case 'add_game':
       case 'sync': {

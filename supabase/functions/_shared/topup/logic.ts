@@ -365,6 +365,52 @@ export function packOf(...vals: unknown[]): string | null {
   return null;
 }
 
+/** Kategori Sancay untuk saringan pencarian CMS: teks pendek tanpa simbol aneh, atau null. */
+export function categoryOf(v: unknown): string | null {
+  const s = String(v ?? '').replace(/\s+/g, ' ').trim();
+  if (!s || s.length > 40) return null;
+  return /^[\p{L}\p{N} &'().,+/-]+$/u.test(s) ? s : null;
+}
+
+/** Kategori sama tanpa melihat huruf besar kecil dan spasi berlebih. */
+export function sameCategory(a: unknown, b: unknown): boolean {
+  const n = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+  return n(a) !== '' && n(a) === n(b);
+}
+
+export interface SancaySearch { q: string; page: number; pack: string | null; category: string | null; localCategory: boolean }
+
+/** Opsi pencarian katalog Sancay dari body aksi `sancay_search` (sudah divalidasi). */
+export function searchOptions(body: Record<string, unknown>): SancaySearch {
+  const page = Number(body.page);
+  return {
+    q: String(body.q ?? '').trim().slice(0, 60),
+    page: Number.isInteger(page) && page > 1 && page < 100000 ? page : 1,
+    pack: packOf(body.pack),
+    category: categoryOf(body.category),
+    localCategory: body.category_mode === 'local',
+  };
+}
+
+/** Path relay `/products` untuk opsi pencarian. `withCategory` false = kategori disaring sendiri. */
+export function sancaySearchPath(o: SancaySearch, withCategory = !o.localCategory): string {
+  const q = new URLSearchParams();
+  if (o.q) q.set('q', o.q);
+  if (o.page > 1) q.set('page', String(o.page));
+  if (o.pack) q.set('pack', o.pack);
+  if (withCategory && o.category) q.set('category', o.category);
+  const s = q.toString();
+  return `/products${s ? `?${s}` : ''}`;
+}
+
+/** Ringkasan game hasil pencarian Sancay untuk CMS (tanpa data lain dari respons). */
+export function searchGames(data: any, pack: string | null) {
+  return (Array.isArray(data?.games) ? data.games : []).map((g: any) => ({
+    slug: g.slug, name: g.name, category: g.category, image: g.image, from_price: g.from_price, denom_count: g.denom_count,
+    pack: packOf(g.pack, g.pack_id, g.pack_name, g.pack_no) ?? pack,
+  }));
+}
+
 export function gameRow(g: Record<string, any>) {
   const fields = Array.isArray(g.fields)
     ? g.fields

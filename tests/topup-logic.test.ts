@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
 import { duitkuMethodMinimum,
   duitkuCallbackSignature, duitkuDatetime, duitkuInquirySignature, duitkuMethodsSignature, duitkuStatusSignature,
-  gameRow, packOf, INVOICE_RE, md5, newInvoice, newLookupKey, normalizeWa, parseCheckout, parseDuitkuCallback,
+  categoryOf, gameRow, packOf, sameCategory, sancaySearchPath, searchGames, searchOptions, INVOICE_RE, md5, newInvoice, newLookupKey, normalizeWa, parseCheckout, parseDuitkuCallback,
   productRows, publicOrder, relayHeaders, relaySigningString, sellPrice, verifyDuitkuCallback, voucherDiscount, voucherInfo,
   type Voucher,
 } from '../supabase/functions/_shared/topup/logic.ts';
@@ -174,4 +174,43 @@ test('duitkuMethodMinimum: VA minimal Rp10.000, QRIS tidak dibatasi', () => {
   assert.equal(duitkuMethodMinimum('XX', 'Bank Baru VA'), 10_000);
   assert.equal(duitkuMethodMinimum('NQ', 'Nobu QRIS'), 0);
   assert.equal(duitkuMethodMinimum('SP', 'ShopeePay QRIS'), 0);
+});
+
+test('categoryOf: teks kategori pendek tanpa simbol berbahaya', () => {
+  assert.equal(categoryOf('  Mobile   Game '), 'Mobile Game');
+  assert.equal(categoryOf('Voucher & Gift Card'), 'Voucher & Gift Card');
+  assert.equal(categoryOf('PC/Console'), 'PC/Console');
+  assert.equal(categoryOf(''), null);
+  assert.equal(categoryOf('x'.repeat(41)), null);
+  assert.equal(categoryOf('game"><script>'), null);
+  assert.equal(categoryOf('a;drop'), null);
+  assert.ok(sameCategory('Mobile  Game', 'mobile game'));
+  assert.ok(!sameCategory('', ''));
+  assert.ok(!sameCategory('Mobile', 'PC'));
+});
+
+test('searchOptions + sancaySearchPath: q, page, pack, kategori', () => {
+  const o = searchOptions({ q: ' mobile legends ', page: 3, pack: 'Pack 11', category: 'Mobile Game' });
+  assert.deepEqual(o, { q: 'mobile legends', page: 3, pack: '11', category: 'Mobile Game', localCategory: false });
+  assert.equal(sancaySearchPath(o), '/products?q=mobile+legends&page=3&pack=11&category=Mobile+Game');
+  assert.equal(sancaySearchPath(o, false), '/products?q=mobile+legends&page=3&pack=11');
+  const local = searchOptions({ category: 'Mobile Game', category_mode: 'local' });
+  assert.equal(local.localCategory, true);
+  assert.equal(sancaySearchPath(local), '/products');
+  assert.equal(sancaySearchPath(searchOptions({})), '/products');
+  assert.equal(searchOptions({ page: 1.5 }).page, 1);
+  assert.equal(searchOptions({ page: -2 }).page, 1);
+  assert.equal(searchOptions({ category: 'x<y' }).category, null);
+  assert.equal(searchOptions({ q: 'x'.repeat(80) }).q.length, 60);
+});
+
+test('searchGames: hanya kolom ringkas, pack dari respons atau saringan', () => {
+  const games = searchGames({ games: [
+    { slug: 'ml', name: 'ML', category: 'Mobile', image: 'i', from_price: 1000, denom_count: 5, pack_id: 11, secret: 'x' },
+    { slug: 'ff', name: 'FF' },
+  ] }, '3');
+  assert.equal(games[0].pack, '11');
+  assert.equal(games[1].pack, '3');
+  assert.ok(!('secret' in games[0]));
+  assert.deepEqual(searchGames(null, null), []);
 });
