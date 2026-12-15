@@ -291,10 +291,11 @@ reset role;
 reset request.jwt.claims;
 
 -- Editor CMS boleh mengatur grup game (kolom group_name dan variant_label).
-insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000a0e1', 'editor-topup@contoh.id') on conflict do nothing;
-insert into public.admin_users (id, username, role) values ('00000000-0000-0000-0000-00000000a0e1', 'editortopup', 'admin') on conflict do nothing;
+-- Memakai pengguna editor yang sama dengan tes banner di bawah.
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000a0ed', 'editor-topup@contoh.id') on conflict do nothing;
+insert into public.admin_users (id, username, role) values ('00000000-0000-0000-0000-00000000a0ed', 'editortopup', 'admin') on conflict do nothing;
 set role authenticated;
-set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000a0e1"}';
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000a0ed"}';
 do $$
 begin
   update public.topup_games set group_name = 'Mobile Legends', variant_label = 'Indonesia' where slug = 'mobile-legends';
