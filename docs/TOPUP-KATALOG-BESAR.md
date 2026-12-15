@@ -164,6 +164,12 @@ masih menunggu). Pack kosong selesai di halaman 1. Baris pack 10 yang terselip
 tidak disimpan, dan permintaan `pack: "10"` ditolak tanpa memanggil Sancay.
 Semua hasil impor tetap tersembunyi sampai pemilik memilih yang dijual.
 
+Nomor pack yang tidak ada (mis. pack 3) tidak ditolak Sancay: filternya
+diabaikan dan yang kembali seluruh katalog (1.308 halaman). Pemindai hanya
+menyimpan baris yang pack-nya sama dengan yang diminta; halaman pertama yang
+berisi tetapi tanpa satu pun baris pack itu berarti pack tidak ada, dan
+pemindai langsung pindah ke pack berikutnya.
+
 ## 7. Kode dan tes
 
 | Berkas | Isi |

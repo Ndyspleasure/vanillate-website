@@ -154,13 +154,18 @@ async function runScan(io: IO, job: Job): Promise<JobOutcome> {
     }
     if (r.status !== 200) return { ok: false, error: `Halaman ${page}: ${r.data?.message ?? r.data?.error ?? `Relay ${r.status}`}` };
     const all = (Array.isArray(r.data?.games) ? r.data.games : []).map(scanRow).filter((g: any) => SLUG.test(g.slug));
-    const rows = all.filter((g: any) => !(EXCLUDED_PACKS as readonly string[]).includes(g.pack ?? pack));
+    // Hanya baris pack yang diminta. Pack yang tidak ada di Sancay (mis. 3)
+    // tidak ditolak: Sancay mengabaikan filter dan mengembalikan seluruh
+    // katalog (1.308 halaman, terlihat 2026-12-15). Halaman berisi tanpa satu
+    // pun baris pack ini = filter tidak berlaku, pack dianggap selesai.
+    const rows = all.filter((g: any) => (g.pack ?? pack) === pack && !(EXCLUDED_PACKS as readonly string[]).includes(g.pack ?? pack));
     if (rows.length) await io.rpc('topup_sancay_catalog_upsert', { p_rows: rows, p_scan: job.root_id });
     seen += rows.length;
+    const ignored = all.length > 0 && rows.length === 0;
     last = Number.isInteger(r.data?.last_page) ? r.data.last_page : (all.length ? page + 1 : page);
     // Jangan menganggap halaman pertama sebagai seluruh katalog: lanjut sampai
     // halaman terakhir yang disebut Sancay, atau sampai halaman kosong.
-    if (!all.length || page >= last) {
+    if (!all.length || ignored || page >= last) {
       if (rest.length) {
         return { ok: true, result: { done: false, pack, pack_done: true, games: seen, next_pack: rest[0] },
                  next: chain('catalog_scan', noStall(p), { pack: rest[0], packs: rest, page: 1, seen }) };

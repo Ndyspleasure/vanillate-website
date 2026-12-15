@@ -335,3 +335,20 @@ test('import: game yang terus lambat dicatat gagal setelah MAX_STALLS langkah, i
   assert.equal(r.next?.type, 'import');
   assert.equal((r.next!.params as any).stall, undefined);
 });
+
+test('catalog_scan: pack yang tidak ada (Sancay mengabaikan filter) dilewati, tidak dibaca 1.308 halaman', async () => {
+  const { io, calls } = fakeIO({ relay: (_m, path) => {
+    const page = Number(new URLSearchParams(path.split('?')[1]).get('page'));
+    // Isi campuran pack lain, seperti seluruh katalog.
+    const games = [
+      { slug: `lain-${page}-a`, name: 'A', category: 'Game', pack: '1' },
+      { slug: `lain-${page}-b`, name: 'B', category: 'Game Keys', pack: '10' },
+    ];
+    return { status: 200, data: { games, page, last_page: 1308 } };
+  } });
+  const r = await runJob(io, job('catalog_scan', { pack: 'all', packs: ['3', '4'], page: 1 }));
+  assert.equal(calls.filter((c) => c.kind === 'relay').length, 1);
+  assert.equal(calls.filter((c) => c.name === 'topup_sancay_catalog_upsert').length, 0);
+  assert.equal((r.result as any).pack_done, true);
+  assert.equal((r.next!.params as any).pack, '4');
+});
