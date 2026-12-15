@@ -168,7 +168,7 @@ export const pageDefaults: Record<string, Record<string, any>> = {
   },
   support: {
     heroLead:
-      'Ceritakan kendalamu lewat formulir singkat, lalu lanjutkan ke WhatsApp atau email dengan pesan yang sudah tersusun rapi. Atau langsung gabung ke Discord dan tanya ke pengurus serta anggota yang siap membantu.',
+      'Masalah dengan pesanan top up? Pilih pesananmu lalu kirim laporannya lewat WhatsApp. Untuk bot Discord Vanillate.ID dan hal lain, pakai formulir di bagian bawah.',
   },
   global: {
     tagline: 'Top up game cepat, aman, dan otomatis.',

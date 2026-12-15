@@ -85,6 +85,11 @@ alasan di deskripsi PR. Setelah itu ambil tangkapan layar ponsel dan desktop
   - Beli: kolom isian punya cincin fokus, lencana "Flash sale" dan "Populer" tidak lagi huruf kapital, ruang atas halaman dikurangi di ponsel.
   - Bilah bayar di layar kecil (`#bar`): total dan tombol Bayar selalu terlihat setelah nominal dipilih. Bila ada yang kurang, pesannya tampil di bilah dan bagian yang kurang digulir ke tengah layar.
   - Kelas global `.eyebrow` masih dipakai halaman lama (bot, blog, kerja sama). Dibereskan saat halaman itu dirombak.
+- **Bantuan `/support` (dirombak):**
+  - Judul satu warna tanpa label di atasnya, aurora dan animasi masuk dihapus.
+  - Urutan mengikuti tugas: lapor pesanan top up dulu, FAQ toko, lalu bot Discord dan lainnya.
+  - Kotak klaim yang tidak bisa dibuktikan ("< 24 jam", "Manusia", "Gratis", "Aktif") dan kartu kanal komunitas dihapus.
+  - Formulir bantuan: label opsional dan langkah tanpa huruf kapital mono, tombol tidak bergeser saat disentuh, sudut turun satu tingkat. Font mono tetap untuk nomor WhatsApp, email, Support ID, dan isi pesan.
 - **Belum diubah, dengan alasan:**
   - Palet krem, hitam, dan kuning adalah warna merek Vanillate.
   - Font isi Inter dipakai di seluruh situs, jadi menggantinya perlu keputusan terpisah.

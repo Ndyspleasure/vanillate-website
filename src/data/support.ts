@@ -77,13 +77,10 @@ export type SupportOption = {
   icon: IconName;
 };
 
+// Masalah pesanan top up TIDAK lewat wizard ini: halaman /support punya
+// formulir Lapor pesanan sendiri (WhatsApp saja, pilih pesanan),
+// src/components/topup/StoreOrderReport.astro.
 export const supportProducts: SupportOption[] = [
-  {
-    id: 'topup',
-    label: 'Vanillate Store (Top Up)',
-    desc: 'Pesanan top up belum masuk, gagal, atau pengembalian dana. Sertakan nomor invoice.',
-    icon: 'store',
-  },
   {
     id: 'vanillateID',
     label: 'Vanillate.ID (Discord Bot)',
