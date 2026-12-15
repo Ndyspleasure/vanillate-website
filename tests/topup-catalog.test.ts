@@ -171,3 +171,22 @@ test('matchKey tidak membuang syarat atau region lain yang ditulis sesudah nama 
   assert.notEqual(matchKey('Mobile Legends (Philippines) - 5 Diamonds', 'Mobile Legends (Indonesia)').key, 'diamond:5');
   assert.equal(matchKey('Steam Wallet (US) 10 USD', 'Steam Wallet').key, 'usd:10|us');
 });
+
+test('matchKey membuang nama game yang disingkat di depan tanda pisah', () => {
+  assert.equal(key('Mobile Legends - 51 + 5 Diamonds', 'Mobile Legends Global'), 'diamond:56');
+  assert.equal(key('Mobile Legends - 500 + 65 Diamonds (First Top-Up Bonus)', 'Mobile Legends Global'), 'diamond:565|first top-up bonus');
+  // Awalan dengan region atau syarat dalam kurung tidak dibuang lewat jalur ini.
+  assert.notEqual(key('Mobile Legends (Philippines) - 5 Diamonds', 'Mobile Legends Global'), 'diamond:5');
+  // Kata awalan yang bukan bagian nama game tetap ikut.
+  assert.notEqual(key('Weekly Pass - 5 Diamonds', 'Mobile Legends Global'), 'diamond:5');
+});
+
+test('matchKey mengenali dua satuan tanpa menjumlahkannya', () => {
+  const a = matchKey('1.980 Crystals + 360 Diamonds', 'Love and Deepspace');
+  assert.equal(a.confident, true);
+  assert.equal(a.key, key('1980 Crystals+360 Diamonds', 'Love and Deepspace'));
+  assert.notEqual(a.key, key('1980 Crystals + 300 Diamonds', 'Love and Deepspace'));
+  // Kuota "2 GB + 1 GB" tidak disamakan dengan "3 GB".
+  assert.notEqual(key('2 GB + 1 GB'), key('3 GB'));
+  assert.equal(key('1.000 Goldstar + 60 Extra Goldstar'), key('1000 goldstar + 60 extra goldstar'));
+});
