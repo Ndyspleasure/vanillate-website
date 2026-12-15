@@ -94,6 +94,33 @@ begin
   raise notice 'LULUS: harga katalog tidak di bawah modal';
 end $$;
 
+-- Grup game: varian aktif satu grup tampil di topup_game, katalog membawa nama grup.
+do $$
+declare r jsonb;
+begin
+  insert into public.topup_games (slug, name, active, sort) values ('ml-global', 'Mobile Legends Global', true, 1),
+    ('ml-off', 'Mobile Legends Mati', false, 2);
+  update public.topup_games set group_name = 'Mobile Legends', variant_label = 'Indonesia' where slug = 'mobile-legends';
+  update public.topup_games set group_name = ' mobile legends ', variant_label = 'Global' where slug = 'ml-global';
+  update public.topup_games set group_name = 'Mobile Legends' where slug = 'ml-off';
+  r := public.topup_game('ml-global');
+  if r->>'group' <> 'mobile legends' or jsonb_array_length(r->'variants') <> 2 then raise exception 'GAGAL: varian grup salah (%)', r->'variants'; end if;
+  if (r->'variants')::text like '%ml-off%' then raise exception 'GAGAL: varian nonaktif ikut tampil'; end if;
+  if r->'variants'->0->>'label' <> 'Indonesia' then raise exception 'GAGAL: label varian atau urutan salah (%)', r->'variants'; end if;
+  r := public.topup_catalog();
+  if not exists (select 1 from jsonb_array_elements(r->'games') x where x->>'slug' = 'mobile-legends' and x->>'group' = 'Mobile Legends' and x->>'variant' = 'Indonesia')
+    then raise exception 'GAGAL: katalog tanpa grup (%)', r->'games'; end if;
+  begin
+    update public.topup_games set group_name = repeat('x', 61) where slug = 'ml-global';
+    raise exception 'GAGAL: nama grup terlalu panjang diterima';
+  exception when check_violation then null;
+  end;
+  update public.topup_games set group_name = null, variant_label = null where slug = 'mobile-legends';
+  if jsonb_array_length(public.topup_game('mobile-legends')->'variants') <> 0 then raise exception 'GAGAL: game tanpa grup punya varian'; end if;
+  delete from public.topup_games where slug in ('ml-global', 'ml-off');
+  raise notice 'LULUS: grup game';
+end $$;
+
 -- Pesanan + voucher + alur status.
 do $$
 declare r jsonb; ok boolean; o public.topup_orders;
@@ -259,6 +286,21 @@ begin
     raise exception 'GAGAL: statistik voucher batal/menunggu salah: %', x; end if;
   if r::text ~ 'contoh\.id|777' then raise exception 'GAGAL: statistik membocorkan data pembeli'; end if;
   raise notice 'LULUS: statistik voucher (agregat, viewer)';
+end $$;
+reset role;
+reset request.jwt.claims;
+
+-- Editor CMS boleh mengatur grup game (kolom group_name dan variant_label).
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000a0e1', 'editor-topup@contoh.id') on conflict do nothing;
+insert into public.admin_users (id, username, role) values ('00000000-0000-0000-0000-00000000a0e1', 'editortopup', 'admin') on conflict do nothing;
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000a0e1"}';
+do $$
+begin
+  update public.topup_games set group_name = 'Mobile Legends', variant_label = 'Indonesia' where slug = 'mobile-legends';
+  if not found then raise exception 'GAGAL: editor tidak bisa mengatur grup'; end if;
+  update public.topup_games set group_name = null, variant_label = null where slug = 'mobile-legends';
+  raise notice 'LULUS: editor mengatur grup game';
 end $$;
 reset role;
 reset request.jwt.claims;

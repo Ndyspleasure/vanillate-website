@@ -10,7 +10,9 @@ export function topupClient(): SupabaseClient | null {
   return getChatSupabase() ?? getSupabase();
 }
 
-export interface CatalogGame { slug: string; name: string; category: string | null; publisher: string | null; image: string | null; popular: boolean; from_price: number | null }
+export interface CatalogGame { slug: string; name: string; category: string | null; publisher: string | null; image: string | null; popular: boolean; from_price: number | null;
+  /** Grup game (Free Fire untuk Free Fire Indonesia, Brazil, ...), docs/TOPUP.md §3b. */
+  group?: string | null; variant?: string | null }
 export interface Banner { id: number; title: string; subtitle: string | null; image: string | null; link: string | null; cta_label: string | null; theme: 'amber' | 'teal' | 'violet' | 'rose' | 'ink' }
 export interface FlashItem { product_id: number; game_slug: string; game_name: string; image: string | null; name: string; price: number; normal_price: number; quota: number | null; sold: number }
 export interface FlashSale { id: number; title: string; starts_at: string; ends_at: string; live: boolean; items: FlashItem[] }
@@ -21,7 +23,9 @@ export interface Product {
   /** Ada bila nominal ini sedang flash sale: harga normal (dicoret) dan sisa kuota (null = tanpa batas). */
   normal_price?: number | null; flash?: { ends_at: string; left: number | null } | null;
 }
-export interface GameDetail { slug: string; name: string; category: string | null; publisher: string | null; image: string | null; fields: Field[]; nickname: boolean; note: string | null; notice: string | null; fee_by_buyer: boolean; products: Product[] }
+export interface GameDetail { slug: string; name: string; category: string | null; publisher: string | null; image: string | null; fields: Field[]; nickname: boolean; note: string | null; notice: string | null; fee_by_buyer: boolean; products: Product[];
+  /** Varian aktif satu grup (termasuk game ini). Kosong bila game tidak masuk grup. */
+  group?: string | null; variants?: { slug: string; name: string; label: string }[] }
 /** Satu metode untuk pembeli (gateway sudah dipilih server: yang termurah). */
 export interface PayMethod { code: string; name: string; kind?: string; image: string | null; fee: number; min?: number }
 

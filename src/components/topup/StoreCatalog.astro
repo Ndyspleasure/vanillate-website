@@ -3,6 +3,8 @@
 // Tab kategori + grid ikon game ala aplikasi. Kolom cari ada di pita atas
 // beranda (#toko-cari). Data dari RPC publik topup_catalog(): SATU panggilan
 // saat halaman dibuka, tanpa polling dan tanpa modal atau data pembeli.
+// Game satu grup (Free Fire Indonesia, Brazil, ...) tampil sebagai satu kartu
+// (src/lib/topup/groups.ts, docs/TOPUP.md §3b).
 import Vani from '@components/mascot/Vani.astro';
 ---
 
@@ -37,14 +39,15 @@ import Vani from '@components/mascot/Vani.astro';
 
 <script>
   import { esc } from '@/lib/admin-ui';
-  import { loadCatalog, rupiah, type CatalogGame } from '@/lib/topup/client';
+  import { loadCatalog, rupiah } from '@/lib/topup/client';
+  import { kelompokkan, saringKartu, type KartuGame } from '@/lib/topup/groups';
 
   const grid = document.getElementById('toko-grid')!;
   const kosong = document.getElementById('toko-kosong')!;
   const cari = document.getElementById('toko-cari') as HTMLInputElement | null;
   const tabsWrap = document.getElementById('toko-tabs-wrap')!;
   const tabs = document.getElementById('toko-tabs')!;
-  let games: CatalogGame[] = [];
+  let games: KartuGame[] = [];
   let aktif = '';
   let tutup = false;
 
@@ -64,26 +67,26 @@ import Vani from '@components/mascot/Vani.astro';
     return nama.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   }
 
-  function tile(g: CatalogGame): string {
+  function tile(g: KartuGame): string {
     const habis = !g.from_price;
     const gambar = g.image
       ? `<img src="${esc(g.image)}" alt="" loading="lazy" class="h-full w-full object-cover ${habis ? 'grayscale' : ''}" />`
       : `<span class="flex h-full w-full items-center justify-center bg-amber-400 font-display text-xl font-semibold text-ink-950">${esc(inisial(g.name))}</span>`;
     const label = habis ? 'Stok habis' : `Mulai ${rupiah(g.from_price)}`;
+    const varian = g.varian > 1 ? `<span class="absolute right-1 bottom-1 rounded-md bg-ink-950/75 px-1.5 py-0.5 text-[10px] font-medium text-cream-50">${g.varian} pilihan</span>` : '';
     return `
       <a href="/topup/beli/?g=${encodeURIComponent(g.slug)}" class="group flex flex-col items-center text-center" title="${esc(g.name)}. ${esc(label)}">
         <span class="relative block w-full max-w-[96px] aspect-square overflow-hidden rounded-2xl bg-ink-900/5 dark:bg-cream-100/5 shadow-sm ring-1 ring-ink-900/5 dark:ring-cream-100/10 group-hover:ring-amber-500/60 transition">
           ${gambar}
           ${g.popular && !habis ? '<span class="absolute left-1 top-1 rounded-md bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">Populer</span>' : ''}
-          ${habis ? '<span class="absolute inset-x-0 bottom-0 bg-ink-950/70 py-0.5 text-[10px] font-medium text-cream-50">Habis</span>' : ''}
+          ${habis ? '<span class="absolute inset-x-0 bottom-0 bg-ink-950/70 py-0.5 text-[10px] font-medium text-cream-50">Habis</span>' : varian}
         </span>
         <span class="mt-2 text-[12px] sm:text-sm leading-tight line-clamp-2 text-ink-800 dark:text-cream-100">${esc(g.name)}</span>
       </a>`;
   }
 
   function render() {
-    const q = (cari?.value ?? '').trim().toLowerCase();
-    const list = games.filter((g) => (!aktif || g.category === aktif) && (!q || g.name.toLowerCase().includes(q)));
+    const list = saringKartu(games, aktif, cari?.value ?? '');
     if (tutup) return tampilKosong('Toko sedang disiapkan', 'Daftar game akan tampil di sini begitu Vanillate Store dibuka. Silakan kembali lagi nanti.');
     if (!games.length) return tampilKosong('Belum ada game', 'Game yang bisa di-top up akan segera ditambahkan.');
     if (!list.length) return tampilKosong('Game tidak ditemukan', 'Coba kata lain atau pilih kategori Semua.');
@@ -124,8 +127,8 @@ import Vani from '@components/mascot/Vani.astro';
       notice.textContent = data.notice;
       notice.classList.remove('hidden');
     }
-    games = data.games ?? [];
-    const cats = [...new Set(games.map((g) => g.category).filter(Boolean))] as string[];
+    games = kelompokkan(data.games ?? []);
+    const cats = [...new Set(games.flatMap((g) => g.kategori))];
     // ?kat= dari tombol "Cari produk serupa" di halaman Transaksi.
     const kat = new URLSearchParams(location.search).get('kat') ?? '';
     if (kat && cats.includes(kat)) aktif = kat;

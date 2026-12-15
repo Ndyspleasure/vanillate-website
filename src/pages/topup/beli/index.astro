@@ -22,6 +22,10 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
             <p id="g-pub" class="text-sm text-ink-500 dark:text-cream-300/60"></p>
           </div>
         </header>
+        <nav id="varian-wrap" class="hidden" aria-labelledby="varian-judul">
+          <p id="varian-judul" class="text-sm font-medium mb-2">Pilih region atau versi</p>
+          <div id="varian" class="flex flex-wrap gap-2"></div>
+        </nav>
         <p id="g-note" class="hidden rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm whitespace-pre-line"></p>
 
         <section class={CARD}>
@@ -207,6 +211,30 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     }).join('') || '<p class="text-sm">Belum ada nominal yang dijual.</p>';
   }
 
+  // Grup game (docs/TOPUP.md §3b): tombol varian lain satu grup. Pindah varian
+  // membuka halaman varian itu; ID akun yang sudah diketik ikut dibawa lewat
+  // sessionStorage (jalur yang sama dengan Beli lagi).
+  function renderVarian() {
+    const list = game?.variants ?? [];
+    if (list.length < 2) return;
+    $('varian').innerHTML = list.map((v) => {
+      const on = v.slug === game!.slug;
+      return `<a href="/topup/beli/?g=${encodeURIComponent(v.slug)}" data-varian="${esc(v.slug)}" ${on ? 'aria-current="page"' : ''} title="${esc(v.name)}"
+        class="rounded-full border px-4 py-1.5 text-sm transition-colors ${on ? 'border-amber-500 bg-amber-500/15 font-semibold text-amber-800 dark:text-amber-300' : 'border-ink-900/15 dark:border-cream-100/15 hover:border-amber-500/60'}">${esc(v.label)}</a>`;
+    }).join('');
+    $('varian-wrap').classList.remove('hidden');
+  }
+
+  $('varian').addEventListener('click', (e) => {
+    const a = (e.target as HTMLElement).closest('a[data-varian]') as HTMLAnchorElement | null;
+    if (!a || a.dataset.varian === slug) { if (a) e.preventDefault(); return; }
+    const t = val('f-target');
+    const z = val('f-zone');
+    if (t || z) {
+      try { sessionStorage.setItem('vanillate-beli-lagi', JSON.stringify({ g: a.dataset.varian, t, z })); } catch { /* abaikan */ }
+    }
+  });
+
   // Harga berubah saat checkout (flash sale mulai, selesai, atau habis): muat ulang daftar nominal.
   async function segarkanProduk() {
     const { data } = await loadGame(slug);
@@ -231,7 +259,8 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     }
     game = data;
     document.title = `Top Up ${game.name} | Vanillate`;
-    $('g-nama').textContent = game.name;
+    $('g-nama').textContent = game.group ?? game.name;
+    renderVarian();
     $('g-pub').textContent = game.publisher ?? '';
     if (game.image) { (($('g-img')) as HTMLImageElement).src = game.image; $('g-img').classList.remove('hidden'); }
     const note = [game.notice, game.note].filter(Boolean).join('\n');
