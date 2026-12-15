@@ -5,7 +5,7 @@ import { createHash, createHmac } from 'node:crypto';
 import { duitkuMethodMinimum,
   duitkuCallbackSignature, duitkuDatetime, duitkuInquirySignature, duitkuMethodsSignature, duitkuStatusSignature,
   gameRow, packOf, INVOICE_RE, md5, newInvoice, newLookupKey, normalizeWa, parseCheckout, parseDuitkuCallback,
-  productRows, publicOrder, relayHeaders, relaySigningString, sellPrice, verifyDuitkuCallback, voucherDiscount,
+  productRows, publicOrder, relayHeaders, relaySigningString, sellPrice, verifyDuitkuCallback, voucherDiscount, voucherInfo,
   type Voucher,
 } from '../supabase/functions/_shared/topup/logic.ts';
 
@@ -74,6 +74,24 @@ test('voucher: persen, batas, kuota, game, masa berlaku, tidak di bawah modal', 
   assert.equal(voucherDiscount(V({ min_amount: 50000 }), 20000, 10000, 'ml').ok, false);
   assert.equal(voucherDiscount(V({}), 20000, 20000, 'ml').ok, false);
   assert.equal(voucherDiscount(null, 20000, 10000, 'ml').ok, false);
+});
+
+test('detail voucher: manfaat, syarat, deskripsi dipangkas, tanpa tanda pisah', () => {
+  const a = voucherInfo(V({ max_discount: 5000, min_amount: 20000, game_slug: 'ml', per_user_limit: 1, ends_at: '2026-12-31T16:59:00Z', description: '  Promo akhir tahun.  ' }), 'Mobile Legends');
+  assert.equal(a.benefit, 'Potongan 10%, maksimal Rp5.000');
+  assert.equal(a.description, 'Promo akhir tahun.');
+  assert.ok(a.terms.includes('Minimal pembelian Rp20.000.'));
+  assert.ok(a.terms.includes('Hanya untuk Mobile Legends.'));
+  assert.ok(a.terms.includes('Bisa dipakai 1 kali per pembeli.'));
+  assert.ok(a.terms.some((t) => t.startsWith('Berlaku sampai') && t.includes('2026') && t.endsWith('WIB.')));
+  const b = voucherInfo(V({ kind: 'flat', value: 2000, description: '' }));
+  assert.equal(b.benefit, 'Potongan Rp2.000');
+  // Voucher nominal dengan batas: yang tampil sama dengan yang dipotong checkout.
+  assert.equal(voucherInfo(V({ kind: 'flat', value: 10000, max_discount: 2000 })).benefit, 'Potongan Rp2.000');
+  assert.equal(b.description, null);
+  assert.ok(b.terms.includes('Berlaku untuk semua game.'));
+  assert.equal(voucherInfo(V({ description: 'x'.repeat(400) })).description!.length, 300);
+  for (const t of [a.benefit, ...a.terms, b.benefit, ...b.terms]) assert.doesNotMatch(t, /—|–| - /);
 });
 
 test('invoice & kunci: format tetap, cocok dengan pola ref_id relay', () => {

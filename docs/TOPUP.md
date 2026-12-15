@@ -107,6 +107,16 @@ bawah modal.
   email, atau ID game (game + target + zone). Pesanan yang batal sebelum
   dibayar tidak dihitung. Pratinjau voucher di halaman beli tidak tahu siapa
   pembelinya, jadi penolakan batas per pembeli baru muncul saat checkout.
+- **Deskripsi dan Detail voucher** (`topup_vouchers.description`, maks. 300
+  karakter, diisi di CMS): setelah pembeli menekan Pakai di halaman beli, aksi
+  `voucher` Edge Function `topup` ikut mengirim `info` (kode, manfaat, deskripsi,
+  dan syarat yang disusun `voucherInfo()` di `logic.ts`: minimal belanja, game,
+  batas per pembeli, masa berlaku). Tampil di lipatan **Detail voucher**, juga
+  saat voucher tidak cocok supaya pembeli tahu syaratnya. Kode yang tidak ada
+  atau mati tidak mendapat detail. Kuota dan jumlah terpakai tidak dikirim.
+  Teks dimasukkan dengan `textContent`. Biaya: nol query tambahan kecuali satu
+  baca nama game untuk voucher khusus game, hanya saat tombol Pakai ditekan.
+  Kolom `note` tetap catatan internal dan tidak ditampilkan.
 - **Statistik** (`topup_voucher_stats()`, admin CMS termasuk viewer): agregat
   per kode, yaitu berhasil, menunggu, gagal setelah bayar, batal sebelum bayar,
   perkiraan jumlah pembeli, total potongan, dan omzet pesanan berhasil. Tanpa email,

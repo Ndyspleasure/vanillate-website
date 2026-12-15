@@ -174,6 +174,7 @@ export interface Voucher {
   code: string; kind: 'percent' | 'flat'; value: number; max_discount: number | null; min_amount: number;
   quota: number | null; used: number; game_slug: string | null; active: boolean;
   starts_at: string | null; ends_at: string | null;
+  description?: string | null; per_user_limit?: number | null;
 }
 
 export type VoucherCheck = { ok: true; discount: number } | { ok: false; reason: string };
@@ -191,6 +192,28 @@ export function voucherDiscount(v: Voucher | null, price: number, cost: number, 
   d = Math.max(0, Math.min(d, price - cost));
   if (d <= 0) return { ok: false, reason: 'Voucher tidak memberi potongan untuk produk ini.' };
   return { ok: true, discount: d };
+}
+
+/** Detail voucher untuk pembeli (tombol Detail voucher di halaman beli). Tanpa kuota/terpakai. */
+export interface VoucherInfo { code: string; description: string | null; benefit: string; terms: string[] }
+
+export function voucherInfo(v: Voucher, gameName: string | null = null): VoucherInfo {
+  const benefit = v.kind === 'percent'
+    ? `Potongan ${v.value}%${v.max_discount ? `, maksimal Rp${rupiah(v.max_discount)}` : ''}`
+    : `Potongan Rp${rupiah(v.max_discount ? Math.min(v.value, v.max_discount) : v.value)}`;
+  const terms: string[] = [];
+  terms.push(v.min_amount > 0 ? `Minimal pembelian Rp${rupiah(v.min_amount)}.` : 'Tanpa minimal pembelian.');
+  terms.push(v.game_slug ? `Hanya untuk ${gameName || 'game tertentu'}.` : 'Berlaku untuk semua game.');
+  if (v.per_user_limit) terms.push(`Bisa dipakai ${v.per_user_limit} kali per pembeli.`);
+  if (v.starts_at && new Date(v.starts_at) > new Date()) terms.push(`Mulai berlaku ${tanggalWib(v.starts_at)} WIB.`);
+  terms.push(v.ends_at ? `Berlaku sampai ${tanggalWib(v.ends_at)} WIB.` : 'Tanpa batas waktu, selama kuota masih ada.');
+  terms.push('Potongan tidak membuat harga di bawah harga modal, jadi di nominal tertentu potongannya bisa lebih kecil.');
+  const d = (v.description ?? '').trim();
+  return { code: v.code, description: d ? d.slice(0, 300) : null, benefit, terms };
+}
+
+export function tanggalWib(iso: string): string {
+  return new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' }).format(new Date(iso));
 }
 
 export function rupiah(n: number): string {
