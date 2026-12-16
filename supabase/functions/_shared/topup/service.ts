@@ -6,6 +6,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 
 import {
+  dokuBase, dokuHeaders, dokuPaid, dokuStatusPath, DOKU_CHECKOUT_PATH,
   duitkuBase, duitkuDatetime, duitkuInquirySignature, duitkuMethodMinimum, duitkuMethodsSignature, duitkuStatusSignature,
   fromSancayState, gameRow, midtransApiBase, midtransAuth, midtransPaid, midtransSnapUrl, payTotal, previewGame, productRows,
   relayHeaders, resolveRoutes, retryableSancayError, rupiah,
@@ -22,6 +23,9 @@ export interface TopupEnv {
   duitkuSandbox: boolean;
   midtransServerKey: string;
   midtransSandbox: boolean;
+  dokuClientId: string;
+  dokuSecretKey: string;
+  dokuSandbox: boolean;
   siteUrl: string;
   callbackUrl: string;
   discordWebhook: string;
@@ -38,6 +42,8 @@ export interface IO {
   duitku(path: string, body: Record<string, unknown>): Promise<any>;
   /** Midtrans: path '/snap' = buat transaksi Snap, selain itu Core API (mis. '/v2/<id>/status'). */
   midtrans(method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ status: number; data: any }>;
+  /** DOKU: permintaan bertanda tangan (path = Request-Target, mis. '/checkout/v1/payment'). */
+  doku(method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ status: number; data: any }>;
   discord(payload: Record<string, unknown>): Promise<void>;
   email(to: string, subject: string, html: string): Promise<void>;
   env: TopupEnv;
@@ -96,6 +102,23 @@ export function createIO(env: TopupEnv, fetchImpl: typeof fetch = fetch): IO {
       const data = await res.json().catch(() => ({}));
       return { status: res.status, data };
     },
+    async doku(method, path, body) {
+      // Body diserialisasi SEKALI: Digest harus dihitung dari byte yang sama dengan yang dikirim.
+      const raw = body === undefined ? null : JSON.stringify(body);
+      const headers = await dokuHeaders(env.dokuClientId, env.dokuSecretKey, path, method === 'POST' ? (raw ?? '') : null, crypto.randomUUID());
+      try {
+        const res = await fetchImpl(`${dokuBase(env.dokuSandbox)}${path}`, {
+          method,
+          headers: { ...headers, ...(raw ? JSON_HEADERS : {}), Accept: 'application/json' },
+          body: raw ?? undefined,
+          signal: AbortSignal.timeout(20_000),
+        });
+        const data = await res.json().catch(() => ({}));
+        return { status: res.status, data };
+      } catch (err) {
+        return { status: 504, data: { error_messages: [`doku_unreachable: ${String(err).slice(0, 120)}`] } };
+      }
+    },
     async discord(payload) {
       if (!env.discordWebhook) return;
       await fetchImpl(env.discordWebhook, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(payload) }).catch(() => {});
@@ -117,6 +140,10 @@ export type PayMethod = GatewayMethod;
 
 export const duitkuEnabled = (env: TopupEnv) => Boolean(env.duitkuMerchant && env.duitkuKey);
 export const midtransEnabled = (env: TopupEnv) => Boolean(env.midtransServerKey);
+export const dokuEnabled = (env: TopupEnv) => Boolean(env.dokuClientId && env.dokuSecretKey);
+/** Toko bisa menerima pembayaran bila minimal satu gateway terpasang. */
+export const anyGateway = (env: TopupEnv) => duitkuEnabled(env) || midtransEnabled(env) || dokuEnabled(env);
+export const gatewaysOn = (env: TopupEnv) => ({ duitku: duitkuEnabled(env), midtrans: midtransEnabled(env), doku: dokuEnabled(env) });
 
 /** Metode aktif di akun Duitku beserta biaya nyata untuk nominal ini (API getpaymentmethod). */
 export async function paymentMethods(io: IO, amount: number): Promise<PayMethod[]> {
@@ -161,12 +188,35 @@ export async function midtransStatus(io: IO, invoice: string): Promise<{ paid: b
   };
 }
 
-// ─── Rute metode (dua gateway) ───────────────────────────────────────────────
+// ─── DOKU ────────────────────────────────────────────────────────────────────
+
+/**
+ * Status pesanan langsung dari DOKU (GET /orders/v1/status/{invoice}). Notifikasi
+ * hanya pemicu. Jawaban bisa berbentuk objek langsung atau dibungkus "response".
+ */
+export async function dokuStatus(io: IO, invoice: string): Promise<{ paid: boolean; amount: number; reference: string }> {
+  const { status, data } = await io.doku('GET', dokuStatusPath(invoice));
+  const d = data?.order ? data : (data?.response ?? {});
+  if (status !== 200 || d?.order?.invoice_number !== invoice) return { paid: false, amount: 0, reference: '' };
+  return {
+    paid: dokuPaid(d?.transaction?.status),
+    amount: Math.round(Number(d.order.amount) || 0),
+    reference: String(d?.transaction?.original_request_id ?? d?.order?.session_id ?? '').slice(0, 128),
+  };
+}
+
+// ─── Rute metode (beberapa gateway) ──────────────────────────────────────────
 
 /** Rute metode dari CMS (/admin/topup/pembayaran). Satu SELECT kecil. */
 export async function loadRoutes(io: IO): Promise<PayRoute[]> {
-  const rows = await io.select('topup_pay_methods?select=code,name,kind,sort,mode,duitku_codes,midtrans_code,mt_fee_pct,mt_fee_flat,mt_min,mt_fee_checked_at');
-  return rows.map((r: any) => ({ ...r, mt_fee_pct: Number(r.mt_fee_pct) || 0, mt_fee_flat: Number(r.mt_fee_flat) || 0, mt_min: Number(r.mt_min) || 0, duitku_codes: r.duitku_codes ?? [] }));
+  const rows = await io.select('topup_pay_methods?select=*');
+  return rows.map((r: any) => ({
+    ...r,
+    mt_fee_pct: Number(r.mt_fee_pct) || 0, mt_fee_flat: Number(r.mt_fee_flat) || 0, mt_min: Number(r.mt_min) || 0,
+    doku_code: r.doku_code ?? null, doku_fee_pct: Number(r.doku_fee_pct) || 0, doku_fee_flat: Number(r.doku_fee_flat) || 0,
+    doku_min: Number(r.doku_min) || 0, doku_fee_checked_at: r.doku_fee_checked_at ?? null,
+    duitku_codes: r.duitku_codes ?? [],
+  }));
 }
 
 /**
@@ -178,9 +228,9 @@ export async function loadRoutes(io: IO): Promise<PayRoute[]> {
  */
 export async function resolvePayment(io: IO, amount: number, feeByBuyer: boolean, routes?: PayRoute[], duitkuList?: PayMethod[]): Promise<ResolvedRoute[]> {
   const rs = routes ?? (await loadRoutes(io));
-  const enabled = { duitku: duitkuEnabled(io.env), midtrans: midtransEnabled(io.env) };
+  const enabled = gatewaysOn(io.env);
   let dk = duitkuList ?? [];
-  if (!duitkuList && enabled.duitku && rs.some((r) => r.mode !== 'off' && r.mode !== 'midtrans' && r.duitku_codes?.length)) {
+  if (!duitkuList && enabled.duitku && rs.some((r) => (r.mode === 'auto' || r.mode === 'duitku') && r.duitku_codes?.length)) {
     try {
       dk = await paymentMethods(io, amount);
     } catch (err) {
@@ -265,7 +315,30 @@ export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult>
   const productDetails = `${created.game_name} ${created.product_name}`;
 
   let pay: { ref: string; url: string | null; code: string | null; qr: string | null };
-  if (pick.gateway === 'midtrans') {
+  if (pick.gateway === 'doku') {
+    const res = await io.doku('POST', DOKU_CHECKOUT_PATH, {
+      order: {
+        amount: total,
+        invoice_number: a.invoice,
+        currency: 'IDR',
+        callback_url: returnUrl,
+        callback_url_result: returnUrl,
+        auto_redirect: true,
+        line_items: [{ id: String(a.input.product_id), name: productDetails.slice(0, 50), price: total, quantity: 1 }],
+      },
+      payment: { payment_due_date: created.expiry_min, payment_method_types: [pick.gatewayCode] },
+      customer: { name: 'Vanillate Top Up', email: a.input.email ?? 'topup@vanillate.id', ...(a.input.wa ? { phone: a.input.wa } : {}) },
+      // Notifikasi pesanan ini selalu ke topup-webhook, tidak bergantung setelan per channel di Back Office.
+      additional_info: { override_notification_url: io.env.callbackUrl },
+    });
+    const url = res.data?.response?.payment?.url;
+    const token = res.data?.response?.payment?.token_id;
+    if (res.status >= 300 || typeof url !== 'string' || !url.startsWith('https://')) {
+      const why = Array.isArray(res.data?.error_messages) ? res.data.error_messages.join('; ') : `HTTP ${res.status}`;
+      return fail('Tagihan pembayaran gagal dibuat. Coba lagi atau pilih metode lain.', `doku: ${String(why).slice(0, 200)}`);
+    }
+    pay = { ref: typeof token === 'string' && token ? token.slice(0, 200) : a.invoice, url, code: null, qr: null };
+  } else if (pick.gateway === 'midtrans') {
     let res: { status: number; data: any };
     try {
       res = await io.midtrans('POST', '/snap', {
@@ -408,7 +481,9 @@ export async function handlePaid(io: IO, invoice: string, gateway: Gateway = 'du
     console.error(`[topup] kabar lunas ${invoice} dari ${gateway}, padahal pesanan ditagih di ${row.pay_gateway}`);
     return 'wrong_gateway';
   }
-  const st = gateway === 'midtrans' ? await midtransStatus(io, invoice) : await duitkuStatus(io, invoice);
+  const st = gateway === 'midtrans' ? await midtransStatus(io, invoice)
+    : gateway === 'doku' ? await dokuStatus(io, invoice)
+    : await duitkuStatus(io, invoice);
   if (!st.paid) return 'not_paid';
   const o = await io.rpc('topup_order_mark_paid', { p_invoice: invoice, p_amount: st.amount, p_ref: st.reference });
   if (!o) return 'ignored';

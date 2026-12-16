@@ -1393,7 +1393,7 @@ create table if not exists public.topup_pay_methods (
   name              text not null check (char_length(name) between 1 and 60),
   kind              text not null default 'other' check (kind in ('qris', 'va', 'ewallet', 'retail', 'other')),
   sort              integer not null default 100,
-  mode              text not null default 'auto' check (mode in ('auto', 'duitku', 'midtrans', 'off')),
+  mode              text not null default 'auto' check (mode in ('auto', 'duitku', 'midtrans', 'doku', 'off')),
   duitku_codes      text[] not null default '{}'
                       check (cardinality(duitku_codes) <= 8 and array_to_string(duitku_codes, ',') ~ '^([A-Z0-9]{2,4}(,[A-Z0-9]{2,4})*)?$'),
   midtrans_code     text check (midtrans_code is null or midtrans_code ~ '^[a-z][a-z0-9_]{1,31}$'),
@@ -1408,7 +1408,7 @@ alter table public.topup_orders add column if not exists pay_gateway text not nu
 do $$
 begin
   if not exists (select 1 from pg_constraint where conname = 'topup_orders_pay_gateway_check') then
-    alter table public.topup_orders add constraint topup_orders_pay_gateway_check check (pay_gateway in ('duitku', 'midtrans'));
+    alter table public.topup_orders add constraint topup_orders_pay_gateway_check check (pay_gateway in ('duitku', 'midtrans', 'doku'));
   end if;
 end $$;
 
@@ -1436,10 +1436,61 @@ insert into public.topup_pay_methods (code, name, kind, sort, duitku_codes, midt
   ('INDOMARET',   'Indomaret',           'retail',  61, '{IR}', 'indomaret')
 on conflict (code) do nothing;
 
+-- Gateway ketiga: DOKU Checkout (keputusan pemilik 2026-12-16). Sama seperti
+-- Midtrans, DOKU tidak punya API biaya: tarif diisi admin, dan selama
+-- doku_fee_checked_at kosong DOKU tidak dipakai untuk metode itu. Constraint mode
+-- dan pay_gateway diperlebar (nilai lama tetap sah, tidak ada baris yang diubah).
+do $$
+begin
+  if exists (select 1 from pg_constraint where conname = 'topup_pay_methods_mode_check'
+              and pg_get_constraintdef(oid) not like '%doku%') then
+    alter table public.topup_pay_methods drop constraint topup_pay_methods_mode_check;
+    alter table public.topup_pay_methods add constraint topup_pay_methods_mode_check
+      check (mode in ('auto', 'duitku', 'midtrans', 'doku', 'off'));
+  end if;
+  if exists (select 1 from pg_constraint where conname = 'topup_orders_pay_gateway_check'
+              and pg_get_constraintdef(oid) not like '%doku%') then
+    alter table public.topup_orders drop constraint topup_orders_pay_gateway_check;
+    alter table public.topup_orders add constraint topup_orders_pay_gateway_check
+      check (pay_gateway in ('duitku', 'midtrans', 'doku'));
+  end if;
+  -- Kolom DOKU dan isi awal kode payment_method_types dijalankan sekali, saat
+  -- kolom ditambahkan, supaya kode yang dikosongkan admin tidak terisi lagi.
+  if not exists (select 1 from information_schema.columns
+                  where table_schema = 'public' and table_name = 'topup_pay_methods' and column_name = 'doku_code') then
+    alter table public.topup_pay_methods
+      add column doku_code text check (doku_code is null or doku_code ~ '^[A-Z][A-Za-z0-9_]{1,47}$'),
+      add column doku_fee_pct numeric(5,2) not null default 0 check (doku_fee_pct between 0 and 20),
+      add column doku_fee_flat integer not null default 0 check (doku_fee_flat between 0 and 100000),
+      add column doku_min integer not null default 0 check (doku_min between 0 and 10000000),
+      add column doku_fee_checked_at timestamptz;
+    update public.topup_pay_methods m set doku_code = v.dc
+      from (values
+        ('QRIS', 'QRIS'),
+        ('BCA_VA', 'VIRTUAL_ACCOUNT_BCA'),
+        ('BRI_VA', 'VIRTUAL_ACCOUNT_BRI'),
+        ('BNI_VA', 'VIRTUAL_ACCOUNT_BNI'),
+        ('MANDIRI_VA', 'VIRTUAL_ACCOUNT_BANK_MANDIRI'),
+        ('PERMATA_VA', 'VIRTUAL_ACCOUNT_BANK_PERMATA'),
+        ('CIMB_VA', 'VIRTUAL_ACCOUNT_BANK_CIMB'),
+        ('BSI_VA', 'VIRTUAL_ACCOUNT_BANK_SYARIAH_MANDIRI'),
+        ('DANAMON_VA', 'VIRTUAL_ACCOUNT_BANK_DANAMON'),
+        ('SHOPEEPAY', 'EMONEY_SHOPEE_PAY'),
+        ('DANA', 'EMONEY_DANA'),
+        ('OVO', 'EMONEY_OVO'),
+        ('LINKAJA', 'EMONEY_LINKAJA'),
+        ('ALFAMART', 'ONLINE_TO_OFFLINE_ALFA'),
+        ('INDOMARET', 'ONLINE_TO_OFFLINE_INDOMARET')
+      ) as v(code, dc)
+     where m.code = v.code;
+  end if;
+end $$;
+
 alter table public.topup_pay_methods enable row level security;
 revoke all on public.topup_pay_methods from anon, authenticated;
 grant select, insert, delete on public.topup_pay_methods to authenticated;
-grant update (name, kind, sort, mode, duitku_codes, midtrans_code, mt_fee_pct, mt_fee_flat, mt_min, mt_fee_checked_at, updated_at)
+grant update (name, kind, sort, mode, duitku_codes, midtrans_code, mt_fee_pct, mt_fee_flat, mt_min, mt_fee_checked_at,
+              doku_code, doku_fee_pct, doku_fee_flat, doku_min, doku_fee_checked_at, updated_at)
   on public.topup_pay_methods to authenticated;
 grant all on public.topup_pay_methods to service_role;
 drop policy if exists "admin baca topup_pay_methods" on public.topup_pay_methods;
@@ -1465,7 +1516,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if p_gateway not in ('duitku', 'midtrans') then raise exception 'gateway tidak valid'; end if;
+  if p_gateway not in ('duitku', 'midtrans', 'doku') then raise exception 'gateway tidak valid'; end if;
   update public.topup_orders set pay_gateway = p_gateway, updated_at = now()
    where invoice = p_invoice and status = 'unpaid' and pay_ref is null;
   return found;

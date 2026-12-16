@@ -25,6 +25,7 @@ function fakeIO(o: {
     async relay(method: string, path: string) { calls.push({ kind: 'relay', name: `${method} ${path}` }); return o.relay?.(method, path) ?? { status: 504, data: {} }; },
     async duitku() { return {}; },
     async midtrans() { return { status: 500, data: {} }; },
+    async doku() { return { status: 500, data: {} }; },
     async discord() {},
     async email() {},
   } as unknown as IO;

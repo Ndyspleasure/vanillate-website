@@ -4,7 +4,7 @@
 //
 //  Aksi (body JSON { action, ... }):
 //    methods   { amount }                       → metode bayar (satu per metode, gateway termurah) + biaya
-//              Duitku dan Midtrans: docs/TOPUP-PEMBAYARAN.md
+//              Duitku, Midtrans, dan DOKU: docs/TOPUP-PEMBAYARAN.md
 //    nickname  { game, target, zone? }          → cek nama akun lewat relay VPS
 //    voucher   { code, product_id }             → pratinjau potongan + detail voucher (info)
 //    checkout  { product_id, target, zone, email, wa, method, voucher, nickname, use_credit }
@@ -19,7 +19,7 @@
 
 import { CORS, json, rateLimited, readEnv, userFromRequest } from '../_shared/topup/env.ts';
 import { INVOICE_RE, newInvoice, newLookupKey, normalizeWa, parseCheckout, publicOrder, safeEqual, voucherDiscount, voucherInfo } from '../_shared/topup/logic.ts';
-import { advance, checkout, createIO, duitkuEnabled, loadRoutes, midtransEnabled, paymentMethods, resolvePayment, type PayMethod } from '../_shared/topup/service.ts';
+import { advance, anyGateway, checkout, createIO, duitkuEnabled, loadRoutes, paymentMethods, resolvePayment, type PayMethod } from '../_shared/topup/service.ts';
 import type { PayRoute } from '../_shared/topup/logic.ts';
 
 const env = readEnv();
@@ -46,7 +46,7 @@ async function loadOrder(invoice: string) {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return reply(405, { error: 'METHOD_NOT_ALLOWED' });
-  if (!env.serviceKey || (!duitkuEnabled(env) && !midtransEnabled(env))) return reply(503, { error: 'Toko top up belum dikonfigurasi.' });
+  if (!env.serviceKey || !anyGateway(env)) return reply(503, { error: 'Toko top up belum dikonfigurasi.' });
 
   let body: Record<string, unknown>;
   try {
@@ -70,7 +70,7 @@ Deno.serve(async (req) => {
             duitkuCache = { at: Date.now(), amount, data: dk };
           } catch (err) {
             console.error('[topup] getpaymentmethod:', String(err).slice(0, 200));
-            dk = undefined; // resolvePayment mencoba sekali lagi, lalu jalan dengan Midtrans saja
+            dk = undefined; // resolvePayment mencoba sekali lagi, lalu jalan dengan gateway lain
           }
         }
       }

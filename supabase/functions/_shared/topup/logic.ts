@@ -219,18 +219,123 @@ export function midtransPaid(transactionStatus: unknown, fraudStatus: unknown): 
   return transactionStatus === 'capture' && (fraudStatus === 'accept' || !fraudStatus);
 }
 
+// ─── DOKU Checkout (Non-SNAP) ────────────────────────────────────────────────
+// developers.doku.com › Accept Payments › DOKU Checkout dan Signature Component
+// (Non-SNAP). Setiap permintaan ditandatangani HMAC-SHA256 dengan Secret Key:
+// baris "Client-Id:", "Request-Id:", "Request-Timestamp:", "Request-Target:" dan
+// (khusus POST) "Digest:" digabung dengan "\n", hasilnya base64 dengan awalan
+// "HMACSHA256=". Notifikasi DOKU memakai rumus yang sama dengan Request-Target =
+// path URL notifikasi kita.
+
+export function dokuBase(sandbox: boolean): string {
+  return sandbox ? 'https://api-sandbox.doku.com' : 'https://api.doku.com';
+}
+
+export const DOKU_CHECKOUT_PATH = '/checkout/v1/payment';
+export const dokuStatusPath = (invoice: string) => `/orders/v1/status/${encodeURIComponent(invoice)}`;
+
+function toBase64(buf: ArrayBuffer): string {
+  let bin = '';
+  for (const b of new Uint8Array(buf)) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+/** Digest = base64(SHA-256(body mentah)). */
+export async function dokuDigest(body: string): Promise<string> {
+  return toBase64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body)));
+}
+
+/** Request-Timestamp DOKU: ISO 8601 UTC tanpa milidetik, mis. 2026-12-16T03:04:05Z. */
+export function dokuTimestamp(now = new Date()): string {
+  return now.toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+export interface DokuSignParts { clientId: string; requestId: string; timestamp: string; target: string; digest?: string | null }
+
+export function dokuComponent(p: DokuSignParts): string {
+  const lines = [`Client-Id:${p.clientId}`, `Request-Id:${p.requestId}`, `Request-Timestamp:${p.timestamp}`, `Request-Target:${p.target}`];
+  if (p.digest) lines.push(`Digest:${p.digest}`);
+  return lines.join('\n');
+}
+
+export async function dokuSignature(secret: string, p: DokuSignParts): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return `HMACSHA256=${toBase64(await crypto.subtle.sign('HMAC', key, enc.encode(dokuComponent(p))))}`;
+}
+
+/** Header lengkap untuk satu permintaan ke DOKU. body = string JSON yang benar-benar dikirim (POST). */
+export async function dokuHeaders(clientId: string, secret: string, target: string, body: string | null, requestId: string, now = new Date()): Promise<Record<string, string>> {
+  const timestamp = dokuTimestamp(now);
+  const digest = body === null ? null : await dokuDigest(body);
+  return {
+    'Client-Id': clientId,
+    'Request-Id': requestId,
+    'Request-Timestamp': timestamp,
+    Signature: await dokuSignature(secret, { clientId, requestId, timestamp, target, digest }),
+  };
+}
+
+export interface DokuNotification { invoice: string; amount: number; status: string; channel: string }
+
+/** Isi notifikasi DOKU (JSON). null bila bukan bentuk notifikasi DOKU. */
+export function parseDokuNotification(raw: string): DokuNotification | null {
+  let b: any;
+  try {
+    b = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const invoice = b?.order?.invoice_number;
+  const status = b?.transaction?.status;
+  if (typeof invoice !== 'string' || typeof status !== 'string') return null;
+  return {
+    invoice,
+    amount: Math.round(Number(b.order.amount) || 0),
+    status: status.toUpperCase(),
+    channel: String(b?.channel?.id ?? b?.service?.id ?? '').slice(0, 60),
+  };
+}
+
+/**
+ * Verifikasi notifikasi DOKU: Client-Id harus milik kita, tanda tangan dihitung
+ * ulang dari header + Digest body mentah. targets = path URL notifikasi yang mungkin
+ * (path publik Supabase dan path yang dilihat fungsi), salah satu harus cocok.
+ */
+export async function verifyDokuNotification(
+  headers: { clientId: string | null; requestId: string | null; timestamp: string | null; signature: string | null },
+  raw: string, targets: string[], clientId: string, secret: string,
+): Promise<boolean> {
+  if (!clientId || !secret || headers.clientId !== clientId || !headers.requestId || !headers.timestamp || !headers.signature) return false;
+  const digest = await dokuDigest(raw);
+  for (const target of [...new Set(targets.filter(Boolean))]) {
+    const want = await dokuSignature(secret, { clientId, requestId: headers.requestId, timestamp: headers.timestamp, target, digest });
+    if (safeEqual(headers.signature.trim(), want)) return true;
+  }
+  return false;
+}
+
+/** Lunas hanya bila transaction.status = SUCCESS (FAILED di Checkout wajib diabaikan). */
+export function dokuPaid(status: unknown): boolean {
+  return String(status ?? '').toUpperCase() === 'SUCCESS';
+}
+
 // ─── Rute metode pembayaran: satu metode, gateway termurah ──────────────────
 // docs/TOPUP-PEMBAYARAN.md. Pembeli melihat setiap metode SATU kali. Gateway
 // dipilih per pesanan dari biaya nyata: Duitku dari API getpaymentmethod untuk
 // nominal itu, Midtrans dari tarif yang diisi admin (Midtrans tidak punya API biaya).
 
-export type Gateway = 'duitku' | 'midtrans';
+export type Gateway = 'duitku' | 'midtrans' | 'doku';
+/** Urutan saat biaya seri: Duitku, lalu Midtrans, lalu DOKU. */
+export const GATEWAYS: Gateway[] = ['duitku', 'midtrans', 'doku'];
+export type GatewayOn = { duitku: boolean; midtrans: boolean; doku?: boolean };
 export type RouteMode = 'auto' | Gateway | 'off';
 
 export interface PayRoute {
   code: string; name: string; kind: string; sort: number; mode: RouteMode;
   duitku_codes: string[]; midtrans_code: string | null;
   mt_fee_pct: number; mt_fee_flat: number; mt_min: number; mt_fee_checked_at: string | null;
+  doku_code?: string | null; doku_fee_pct?: number; doku_fee_flat?: number; doku_min?: number; doku_fee_checked_at?: string | null;
 }
 
 /** Metode Duitku dari getpaymentmethod (biaya untuk nominal yang ditanyakan). */
@@ -241,7 +346,7 @@ export interface PayCandidate { gateway: Gateway; gatewayCode: string; fee: numb
 /** Yang dikirim ke pembeli: satu baris per metode, tanpa nama gateway. */
 export interface PayOption { code: string; name: string; kind: string; image: string | null; fee: number; min: number }
 
-/** Biaya Midtrans untuk nominal: persen dibulatkan ke atas + biaya tetap. */
+/** Biaya Midtrans (dan DOKU) untuk nominal: persen dibulatkan ke atas + biaya tetap. */
 export function midtransFee(amount: number, pct: number, flat: number): number {
   return Math.ceil((Math.max(0, amount) * Math.max(0, pct)) / 100 - 1e-9) + Math.max(0, Math.round(flat));
 }
@@ -251,8 +356,13 @@ export function midtransReady(r: PayRoute): boolean {
   return Boolean(r.midtrans_code && r.mt_fee_checked_at);
 }
 
+/** Tarif DOKU siap dipakai hanya bila admin sudah memeriksanya. */
+export function dokuReady(r: PayRoute): boolean {
+  return Boolean(r.doku_code && r.doku_fee_checked_at);
+}
+
 /** Calon gateway untuk satu metode. Duitku: kode termurah yang aktif di akun. */
-export function routeCandidates(r: PayRoute, duitku: GatewayMethod[], amount: number, enabled: { duitku: boolean; midtrans: boolean }): PayCandidate[] {
+export function routeCandidates(r: PayRoute, duitku: GatewayMethod[], amount: number, enabled: GatewayOn): PayCandidate[] {
   const out: PayCandidate[] = [];
   if (enabled.duitku) {
     const codes = new Set((r.duitku_codes ?? []).map((c) => c.toUpperCase()));
@@ -261,6 +371,9 @@ export function routeCandidates(r: PayRoute, duitku: GatewayMethod[], amount: nu
   }
   if (enabled.midtrans && midtransReady(r)) {
     out.push({ gateway: 'midtrans', gatewayCode: r.midtrans_code!, fee: midtransFee(amount, Number(r.mt_fee_pct), Number(r.mt_fee_flat)), min: Math.max(0, r.mt_min || 0), image: null });
+  }
+  if (enabled.doku && dokuReady(r)) {
+    out.push({ gateway: 'doku', gatewayCode: r.doku_code!, fee: midtransFee(amount, Number(r.doku_fee_pct ?? 0), Number(r.doku_fee_flat ?? 0)), min: Math.max(0, r.doku_min || 0), image: null });
   }
   return out;
 }
@@ -276,13 +389,13 @@ export function pickCandidate(r: PayRoute, cands: PayCandidate[], amount: number
   if (!cands.length) return null;
   const meetsMin = (c: PayCandidate) => !c.min || amount + (feeByBuyer ? c.fee : 0) >= c.min;
   return [...cands].sort((a, b) =>
-    Number(meetsMin(b)) - Number(meetsMin(a)) || a.fee - b.fee || (a.gateway === 'duitku' ? -1 : 1))[0];
+    Number(meetsMin(b)) - Number(meetsMin(a)) || a.fee - b.fee || GATEWAYS.indexOf(a.gateway) - GATEWAYS.indexOf(b.gateway))[0];
 }
 
 export interface ResolvedRoute { route: PayRoute; pick: PayCandidate; option: PayOption }
 
 /** Semua metode yang tampil untuk nominal ini, satu per kode, urut sesuai `sort`. */
-export function resolveRoutes(routes: PayRoute[], duitku: GatewayMethod[], amount: number, enabled: { duitku: boolean; midtrans: boolean }, feeByBuyer: boolean): ResolvedRoute[] {
+export function resolveRoutes(routes: PayRoute[], duitku: GatewayMethod[], amount: number, enabled: GatewayOn, feeByBuyer: boolean): ResolvedRoute[] {
   return [...routes]
     .sort((a, b) => a.sort - b.sort || a.code.localeCompare(b.code))
     .map((route) => {

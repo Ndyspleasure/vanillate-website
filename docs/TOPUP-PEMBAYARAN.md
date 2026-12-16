@@ -1,6 +1,9 @@
-# Dua payment gateway: Duitku dan Midtrans
+# Tiga payment gateway: Duitku, Midtrans, dan DOKU
 
 Keputusan pemilik 2026-12-15: Vanillate Store memakai **dua gateway sekaligus**.
+Sejak 2026-12-16 pemilik menambahkan **DOKU Checkout** sebagai gateway ketiga
+(§4a). Aturannya sama: DOKU hanya ikut bersaing untuk metode yang tarifnya sudah
+diisi admin.
 Setiap metode yang dilihat pembeli (QRIS, BCA VA, DANA, dst.) tampil **satu
 kali**, lewat gateway yang **biayanya paling murah**. Biaya ditanggung pembeli,
 dan setiap pilihan metode menampilkan total yang dibayar.
@@ -37,8 +40,8 @@ Lunas ─▶ topup-webhook: callback Duitku (form) / notifikasi Midtrans (JSON)
 
 | Mode | Arti |
 |---|---|
-| Otomatis (termurah) | Bawaan. Gateway dipilih per pesanan dari biaya untuk nominal itu. Metode yang memenuhi batas minimal didahulukan; seri = Duitku |
-| Selalu Duitku / Selalu Midtrans | Dikunci. Bila gateway itu tidak tersedia, metode tidak tampil |
+| Otomatis (termurah) | Bawaan. Gateway dipilih per pesanan dari biaya untuk nominal itu. Metode yang memenuhi batas minimal didahulukan; seri = Duitku, lalu Midtrans, lalu DOKU |
+| Selalu Duitku / Selalu Midtrans / Selalu DOKU | Dikunci. Bila gateway itu tidak tersedia, metode tidak tampil |
 | Matikan | Tidak tampil ke pembeli |
 
 Biaya tetap (VA) dan biaya persen (QRIS, e-wallet) bisa saling menyalip
@@ -78,6 +81,48 @@ yang belum dipetakan ditampilkan di CMS setelah **Bandingkan biaya**.
   bila ada yang ditolak (Snap mengembalikan galat, pesanan dibatalkan dengan
   pesan jelas, catatan admin berisi pesan Midtrans).
 
+## 4a. DOKU Checkout
+
+Acuan: developers.doku.com › Accept Payments › DOKU Checkout (Backend
+Integration), Signature Component Non-SNAP, HTTP Notification, Check Status API.
+
+- Buat tagihan: `POST https://api(-sandbox).doku.com/checkout/v1/payment`.
+  Header `Client-Id`, `Request-Id` (UUID baru per permintaan),
+  `Request-Timestamp` (ISO 8601 UTC tanpa milidetik), `Signature`.
+- `Signature = "HMACSHA256=" + base64(HMAC-SHA256(SecretKey, komponen))`,
+  komponen = baris `Client-Id:…`, `Request-Id:…`, `Request-Timestamp:…`,
+  `Request-Target:<path>` dan, khusus POST, `Digest:<base64(SHA-256(body))>`,
+  digabung `\n`. Body diserialisasi sekali supaya Digest sama dengan yang dikirim.
+- Isi: `order.amount` = total, `order.invoice_number` = invoice (16 karakter),
+  `order.callback_url` dan `callback_url_result` = halaman invoice,
+  `payment.payment_method_types` berisi **satu** kode (pembeli langsung ke metode
+  itu), `payment.payment_due_date` = batas bayar toko (menit), satu `line_items`
+  seharga total, dan `additional_info.override_notification_url` = `topup-webhook`
+  sehingga notifikasi pesanan ini tidak bergantung pada setelan per channel di Back
+  Office. Pembeli diarahkan ke `response.payment.url`; `token_id` disimpan
+  sebagai `pay_ref`.
+- Notifikasi: POST JSON dengan header yang sama. Tanda tangan dihitung ulang
+  dengan `Request-Target` = path URL notifikasi (`/functions/v1/topup-webhook`)
+  dan Digest body mentah; `Client-Id` harus milik kita. Hanya
+  `transaction.status = SUCCESS` yang diproses (panduan DOKU: FAILED di Checkout
+  diabaikan), lalu status **dicek ulang** lewat
+  `GET /orders/v1/status/{invoice}` (tanpa Digest) sebelum `mark_paid`.
+- Kode `payment_method_types` bawaan: `QRIS`, `VIRTUAL_ACCOUNT_BCA`,
+  `VIRTUAL_ACCOUNT_BRI`, `VIRTUAL_ACCOUNT_BNI`, `VIRTUAL_ACCOUNT_BANK_MANDIRI`,
+  `VIRTUAL_ACCOUNT_BANK_PERMATA`, `VIRTUAL_ACCOUNT_BANK_CIMB`,
+  `VIRTUAL_ACCOUNT_BANK_SYARIAH_MANDIRI` (BSI), `VIRTUAL_ACCOUNT_BANK_DANAMON`,
+  `EMONEY_SHOPEE_PAY`, `EMONEY_DANA`, `EMONEY_OVO`, `EMONEY_LINKAJA`,
+  `ONLINE_TO_OFFLINE_ALFA`, `ONLINE_TO_OFFLINE_INDOMARET`. GoPay, Maybank VA, dan
+  ATM Bersama tidak ada di daftar resmi DOKU Checkout, jadi kosong. Metode lain
+  (mis. `JENIUS_PAY`, `VIRTUAL_ACCOUNT_BJB`) bisa ditambahkan di CMS.
+- DOKU tidak punya API biaya. Tarif (persen + tetap + minimal) diisi admin dari
+  DOKU Back Office atau kontrak; selama `doku_fee_checked_at` kosong DOKU tidak
+  dipakai. Rumus biayanya sama dengan Midtrans.
+- Belum diverifikasi di sandbox saat dibangun: apakah DOKU juga meminta header
+  `Digest` (dokumentasi hanya menyebut empat header; Digest masuk ke tanda
+  tangan) dan bentuk persis jawaban cek status (kode menerima objek langsung
+  maupun dibungkus `response`). Uji satu pesanan sandbox sebelum produksi.
+
 ## 5. Setup (pemilik)
 
 1. Terapkan `supabase/topup.sql` (aditif, idempoten; menambah
@@ -93,7 +138,23 @@ yang belum dipetakan ditampilkan di CMS setelah **Bandingkan biaya**.
    biaya**, pilih mode. Uji sandbox satu QRIS lewat Midtrans dan satu VA lewat
    Duitku sampai pesanan lunas dan terkirim.
 
+**DOKU** (opsional, gateway ketiga):
+
+1. Terapkan ulang `supabase/topup.sql` (menambah kolom `doku_*`, mengisi kode
+   DOKU sekali, memperlebar constraint `mode` dan `pay_gateway`).
+2. Secret Edge Function: `DOKU_CLIENT_ID`, `DOKU_SECRET_KEY` (DOKU Back Office ›
+   Integration › API Keys) dan `DOKU_SANDBOX=1` (sandbox) atau `0` (produksi).
+   Kunci sandbox dan produksi berbeda.
+3. Aktifkan metode yang ingin dipakai di Back Office (Settings › Payment
+   Settings). URL notifikasi dikirim per pesanan, tetapi boleh juga diisi
+   `https://lvfwopnvvqncopvathop.supabase.co/functions/v1/topup-webhook` di setiap
+   channel sebagai cadangan.
+4. Deploy ulang `topup`, `topup-admin`, `topup-webhook`.
+5. `/admin/topup/pembayaran`: isi tarif DOKU per metode, **Bandingkan biaya**,
+   uji satu pesanan sandbox sampai lunas dan terkirim.
+
 Tanpa `MIDTRANS_SERVER_KEY`, toko berjalan dengan Duitku saja seperti sebelumnya.
+Tanpa `DOKU_CLIENT_ID`/`DOKU_SECRET_KEY`, DOKU tidak dipakai.
 Tanpa Duitku, toko berjalan dengan Midtrans saja. Bila Duitku tidak menjawab saat
 pembeli membuka daftar metode, metode yang tarif Midtrans-nya sudah diisi tetap
 tampil.
@@ -102,7 +163,7 @@ tampil.
 
 - Daftar metode: 1 SELECT rute + 1 SELECT setelan per 60 detik per instance,
   1 panggilan Duitku per nominal per 5 menit (sama seperti sebelumnya). Midtrans
-  tidak dipanggil.
+  dan DOKU tidak dipanggil.
 - Checkout: +1 RPC kecil (`topup_order_set_gateway`).
 - Kabar lunas: +1 SELECT (`pay_gateway`).
 - CMS: dibaca saat halaman dibuka; **Bandingkan biaya** = 1 panggilan Duitku per klik.
@@ -113,8 +174,8 @@ tampil.
 | Berkas | Isi |
 |---|---|
 | `supabase/topup.sql` | `topup_pay_methods`, `topup_orders.pay_gateway`, `topup_order_set_gateway` (tes di `supabase/tests/topup.test.sql`) |
-| `supabase/functions/_shared/topup/logic.ts` | Midtrans (URL, auth, SHA512, parse notifikasi), `routeCandidates`, `pickCandidate`, `resolveRoutes`, `midtransFee` |
-| `supabase/functions/_shared/topup/service.ts` | `loadRoutes`, `resolvePayment`, `midtransStatus`, checkout dua gateway, `handlePaid(invoice, gateway)` |
+| `supabase/functions/_shared/topup/logic.ts` | Midtrans (URL, auth, SHA512, parse notifikasi), DOKU (`dokuHeaders`, `dokuSignature`, `verifyDokuNotification`, `dokuPaid`), `routeCandidates`, `pickCandidate`, `resolveRoutes`, `midtransFee` |
+| `supabase/functions/_shared/topup/service.ts` | `loadRoutes`, `resolvePayment`, `midtransStatus`, `dokuStatus`, checkout tiga gateway, `handlePaid(invoice, gateway)` |
 | `supabase/functions/topup-admin/index.ts` | aksi `pay_preview` (viewer): biaya kedua gateway per metode untuk satu nominal |
 | `src/pages/admin/topup/pembayaran.astro` · `src/lib/topup/payment.ts` | Halaman CMS dan modelnya |
 | `tests/topup-payment.test.ts` · `tests/topup-service.test.ts` | Tes logika dan alur |

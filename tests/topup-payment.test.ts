@@ -1,12 +1,13 @@
 // Tes dua gateway: logika murni (logic.ts) dan model halaman CMS Pembayaran.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import {
+  dokuComponent, dokuDigest, dokuHeaders, dokuPaid, dokuReady, dokuSignature, dokuTimestamp, parseDokuNotification, verifyDokuNotification,
   midtransAuth, midtransFee, midtransPaid, parseCheckout, parseMidtransNotification, payTotal, pickCandidate,
   resolveRoutes, routeCandidates, sha512Hex, verifyMidtransNotification, type PayRoute,
 } from '../supabase/functions/_shared/topup/logic.ts';
-import { parseDuitkuCodes, tarifBasi } from '../src/lib/topup/payment.ts';
+import { parseDokuCode, parseDuitkuCodes, tarifBasi } from '../src/lib/topup/payment.ts';
 
 const route = (code: string, extra: Partial<PayRoute> = {}): PayRoute => ({
   code, name: code, kind: 'other', sort: 10, mode: 'auto', duitku_codes: [], midtrans_code: null,
@@ -121,4 +122,68 @@ test('model CMS: kode Duitku dan tarif basi', () => {
   assert.equal(tarifBasi(null, now), false);
   assert.equal(tarifBasi('2026-12-01T00:00:00Z', now), false);
   assert.equal(tarifBasi('2026-08-01T00:00:00Z', now), true);
+});
+
+// ─── DOKU Checkout ───────────────────────────────────────────────────────────
+
+const ALL = { duitku: true, midtrans: true, doku: true };
+
+test('DOKU: Digest, timestamp, dan Signature sesuai Signature Component Non-SNAP', async () => {
+  const body = JSON.stringify({ order: { amount: 20000, invoice_number: 'VT261216DK000001' }, payment: { payment_due_date: 60 } });
+  assert.equal(await dokuDigest(body), createHash('sha256').update(body).digest('base64'));
+  assert.equal(dokuTimestamp(new Date('2026-12-16T03:04:05.678Z')), '2026-12-16T03:04:05Z');
+  const parts = { clientId: 'BRN-0001', requestId: 'req-1', timestamp: '2026-12-16T03:04:05Z', target: '/checkout/v1/payment', digest: await dokuDigest(body) };
+  const comp = dokuComponent(parts);
+  assert.equal(comp, `Client-Id:BRN-0001\nRequest-Id:req-1\nRequest-Timestamp:2026-12-16T03:04:05Z\nRequest-Target:/checkout/v1/payment\nDigest:${parts.digest}`);
+  assert.equal(await dokuSignature('SK-rahasia', parts), `HMACSHA256=${createHmac('sha256', 'SK-rahasia').update(comp).digest('base64')}`);
+  // GET (cek status): tanpa baris Digest.
+  assert.equal(dokuComponent({ ...parts, target: '/orders/v1/status/VT1', digest: null }).includes('Digest'), false);
+  const h = await dokuHeaders('BRN-0001', 'SK-rahasia', '/checkout/v1/payment', body, 'req-1', new Date('2026-12-16T03:04:05Z'));
+  assert.deepEqual(Object.keys(h), ['Client-Id', 'Request-Id', 'Request-Timestamp', 'Signature']);
+  assert.equal(h.Signature, await dokuSignature('SK-rahasia', parts));
+});
+
+test('DOKU: notifikasi diverifikasi dari header + body mentah, path URL notifikasi sebagai Request-Target', async () => {
+  const raw = JSON.stringify({ order: { invoice_number: 'VT261216DK000001', amount: 20350 }, transaction: { status: 'SUCCESS', original_request_id: 'req-1' }, channel: { id: 'QRIS' } });
+  const target = '/functions/v1/topup-webhook';
+  const head = { clientId: 'BRN-0001', requestId: 'notif-9', timestamp: '2026-12-16T03:10:00Z' };
+  const sig = await dokuSignature('SK-rahasia', { ...head, target, digest: await dokuDigest(raw) });
+  const H = { ...head, signature: sig };
+  assert.equal(await verifyDokuNotification(H, raw, ['/topup-webhook', target], 'BRN-0001', 'SK-rahasia'), true);
+  assert.equal(await verifyDokuNotification(H, raw.replace('20350', '1'), [target], 'BRN-0001', 'SK-rahasia'), false, 'body diubah = ditolak');
+  assert.equal(await verifyDokuNotification({ ...H, clientId: 'BRN-lain' }, raw, [target], 'BRN-0001', 'SK-rahasia'), false, 'Client-Id lain');
+  assert.equal(await verifyDokuNotification(H, raw, ['/salah'], 'BRN-0001', 'SK-rahasia'), false, 'path lain');
+  assert.equal(await verifyDokuNotification(H, raw, [target], 'BRN-0001', ''), false, 'tanpa Secret Key = ditolak');
+  assert.deepEqual(parseDokuNotification(raw), { invoice: 'VT261216DK000001', amount: 20350, status: 'SUCCESS', channel: 'QRIS' });
+  assert.equal(parseDokuNotification('{"order":{}}'), null);
+  assert.equal(parseDokuNotification('merchantCode=D1'), null);
+  assert.equal(dokuPaid('SUCCESS'), true);
+  assert.equal(dokuPaid('FAILED'), false);
+  assert.equal(dokuPaid('PENDING'), false);
+});
+
+test('DOKU: ikut pemilihan termurah, butuh tarif tercek, seri = Duitku lalu Midtrans', () => {
+  const r = route('QRIS', { duitku_codes: ['SP'], midtrans_code: 'other_qris', mt_fee_pct: 0.7, mt_fee_checked_at: READY, doku_code: 'QRIS', doku_fee_pct: 0.5 });
+  const dk = [{ code: 'SP', name: 'QRIS', image: null, fee: 660, min: 0 }];
+  assert.equal(dokuReady(r), false);
+  assert.deepEqual(routeCandidates(r, dk, 50000, ALL).map((c) => c.gateway), ['duitku', 'midtrans'], 'DOKU tanpa tarif tercek tidak dipakai');
+  const ready = { ...r, doku_fee_checked_at: READY };
+  const c = routeCandidates(ready, dk, 50000, ALL);
+  assert.deepEqual(c.map((x) => [x.gateway, x.gatewayCode, x.fee]), [['duitku', 'SP', 660], ['midtrans', 'other_qris', 350], ['doku', 'QRIS', 250]]);
+  assert.equal(pickCandidate(ready, c, 50000, true)!.gateway, 'doku');
+  assert.equal(routeCandidates(ready, dk, 50000, { duitku: true, midtrans: true }).some((x) => x.gateway === 'doku'), false, 'secret DOKU kosong = tidak dipakai');
+  const tie = c.map((x) => ({ ...x, fee: 300 }));
+  assert.equal(pickCandidate(ready, tie, 50000, true)!.gateway, 'duitku');
+  assert.equal(pickCandidate(ready, tie.filter((x) => x.gateway !== 'duitku'), 50000, true)!.gateway, 'midtrans');
+  assert.equal(pickCandidate({ ...ready, mode: 'doku' }, c, 50000, true)!.gateway, 'doku');
+  assert.equal(pickCandidate({ ...r, mode: 'doku' }, routeCandidates(r, dk, 50000, ALL), 50000, true), null, 'terkunci DOKU tanpa tarif = tidak tampil');
+  const out = resolveRoutes([ready], dk, 50000, ALL, true);
+  assert.equal(out.length, 1, 'tetap satu baris walau tiga gateway');
+});
+
+test('model CMS: kode DOKU', () => {
+  assert.deepEqual(parseDokuCode(' virtual_account_bca '), { ok: true, code: 'VIRTUAL_ACCOUNT_BCA' });
+  assert.deepEqual(parseDokuCode(''), { ok: true, code: null });
+  assert.equal(parseDokuCode('QRIS;DROP').ok, false);
+  assert.equal(parseDokuCode('1QRIS').ok, false);
 });

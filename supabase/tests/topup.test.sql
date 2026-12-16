@@ -641,6 +641,31 @@ begin
   end;
   raise notice 'LULUS: rute metode & gateway pesanan';
 end $$;
+-- Gateway ketiga DOKU: kolom dan isi awal kode, mode dan gateway pesanan 'doku'.
+do $$
+declare ok boolean; r jsonb;
+begin
+  select doku_code = 'QRIS' and doku_fee_checked_at is null into ok from public.topup_pay_methods where code = 'QRIS';
+  if not ok then raise exception 'GAGAL: isi awal kode DOKU QRIS'; end if;
+  select doku_code = 'VIRTUAL_ACCOUNT_BCA' into ok from public.topup_pay_methods where code = 'BCA_VA';
+  if not ok then raise exception 'GAGAL: isi awal kode DOKU BCA VA'; end if;
+  if exists (select 1 from public.topup_pay_methods where code = 'GOPAY' and doku_code is not null) then raise exception 'GAGAL: GoPay tidak ada di DOKU'; end if;
+  update public.topup_pay_methods set mode = 'doku' where code = 'DANA';
+  update public.topup_pay_methods set mode = 'auto' where code = 'DANA';
+  begin
+    update public.topup_pay_methods set doku_code = 'qris;x' where code = 'QRIS';
+    raise exception 'GAGAL: kode DOKU aneh diterima';
+  exception when check_violation then null;
+  end;
+  r := public.topup_order_create('{"invoice":"VT261216DK000001","lookup_key":"dk1","product_id":3312,"target":"42","zone":"1","email":"dk@contoh.id","method":"QRIS"}');
+  if not (r->>'ok')::boolean then raise exception 'GAGAL: pesanan DOKU: %', r; end if;
+  if not public.topup_order_set_gateway('VT261216DK000001', 'doku') then raise exception 'GAGAL: gateway doku tidak tercatat'; end if;
+  select pay_gateway = 'doku' into ok from public.topup_orders where invoice = 'VT261216DK000001';
+  if not ok then raise exception 'GAGAL: gateway doku'; end if;
+  raise notice 'LULUS: gateway DOKU';
+end $$;
+-- Kode DOKU yang dikosongkan admin tidak terisi lagi saat skema dijalankan ulang.
+update public.topup_pay_methods set doku_code = null where code = 'OVO';
 -- Pilihan admin tidak ditimpa saat skema dijalankan ulang.
 update public.topup_pay_methods set mode = 'midtrans', mt_fee_pct = 0.7 where code = 'QRIS';
 set client_min_messages = warning;
@@ -649,6 +674,9 @@ set client_min_messages = notice;
 do $$ begin
   if not exists (select 1 from public.topup_pay_methods where code = 'QRIS' and mode = 'midtrans' and mt_fee_pct = 0.7) then
     raise exception 'GAGAL: isi awal menimpa pilihan admin';
+  end if;
+  if exists (select 1 from public.topup_pay_methods where code = 'OVO' and doku_code is not null) then
+    raise exception 'GAGAL: isi awal DOKU menimpa pilihan admin';
   end if;
   raise notice 'LULUS: isi awal metode idempoten';
 end $$;

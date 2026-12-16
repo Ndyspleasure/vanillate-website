@@ -9,6 +9,11 @@
 //     Server Key, lalu status DICEK ULANG langsung ke Midtrans. Pesanan yang ditagih
 //     di Duitku tidak pernah ditandai lunas oleh Midtrans (dan sebaliknya).
 //     URL ini diisi sebagai Payment Notification URL di dashboard Midtrans.
+//  1c. Notifikasi DOKU (JSON, header Client-Id + Signature "HMACSHA256=..."):
+//     tanda tangan dihitung ulang dengan Secret Key (Request-Target = path URL ini,
+//     Digest = SHA-256 body), lalu status DICEK ULANG ke DOKU (GET /orders/v1/status).
+//     Status FAILED dari Checkout diabaikan sesuai panduan DOKU. URL ini dikirim per
+//     pesanan lewat additional_info.override_notification_url.
 //  2. Webhook Sancay (header X-Vault-Event): tanda tangannya memakai API key
 //     Sancay, yang sengaja TIDAK ada di sini (hanya di VPS). Isinya diperlakukan
 //     sebagai PETUNJUK saja: status order diambil ulang lewat relay, harga
@@ -17,7 +22,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 
 import { json, readEnv } from '../_shared/topup/env.ts';
-import { INVOICE_RE, parseDuitkuCallback, parseMidtransNotification, verifyDuitkuCallback, verifyMidtransNotification } from '../_shared/topup/logic.ts';
+import { INVOICE_RE, parseDokuNotification, parseDuitkuCallback, verifyDokuNotification, parseMidtransNotification, verifyDuitkuCallback, verifyMidtransNotification } from '../_shared/topup/logic.ts';
 import { createIO, handlePaid, refresh, syncGame } from '../_shared/topup/service.ts';
 
 const env = readEnv();
@@ -58,6 +63,22 @@ Deno.serve(async (req) => {
   try {
     const event = req.headers.get('x-vault-event');
     if (event) return await sancayHint(event.slice(0, 40), raw);
+
+    const dokuSig = req.headers.get('signature');
+    if (dokuSig && /^HMACSHA256=/i.test(dokuSig.trim()) && req.headers.get('client-id')) {
+      // Path publik (https://<ref>.supabase.co/functions/v1/topup-webhook) dan path yang dilihat fungsi.
+      const targets = [new URL(env.callbackUrl).pathname, new URL(req.url).pathname, `/functions/v1${new URL(req.url).pathname}`];
+      const ok = await verifyDokuNotification({
+        clientId: req.headers.get('client-id'), requestId: req.headers.get('request-id'),
+        timestamp: req.headers.get('request-timestamp'), signature: dokuSig,
+      }, raw, targets, env.dokuClientId, env.dokuSecretKey);
+      if (!ok) return json(401, { error: 'INVALID_SIGNATURE' });
+      const n = parseDokuNotification(raw);
+      if (!n || !INVOICE_RE.test(n.invoice)) return json(200, { ok: true, ignored: 'unknown_order' });
+      if (n.status !== 'SUCCESS') return json(200, { ok: true, ignored: n.status.toLowerCase() || 'not_success' });
+      const r = await handlePaid(io, n.invoice, 'doku');
+      return json(200, { ok: true, result: r });
+    }
 
     const mt = raw.trimStart().startsWith('{') ? parseMidtransNotification(raw) : null;
     if (mt) {
