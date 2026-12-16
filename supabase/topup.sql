@@ -566,29 +566,6 @@ as $$
   where s.id = 1;
 $$;
 
--- Halaman beli grup game (docs/TOPUP.md §3b): semua varian aktif sekaligus
--- dalam SATU panggilan, supaya pembeli melihat nominal semua region tanpa
--- pindah halaman. Isi tiap varian sama persis dengan topup_game(); game tanpa
--- grup = array berisi satu game. 'slug' = game yang diminta (setelah Gabung Pack).
-create or replace function public.topup_game_all(p_slug text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  with g as (select public.topup_game(p_slug) as r)
-  select case when g.r is null then null else jsonb_build_object(
-    'slug', g.r->>'slug',
-    'games', case when jsonb_array_length(coalesce(g.r->'variants', '[]'::jsonb)) < 2 then jsonb_build_array(g.r) else coalesce((
-      select jsonb_agg(x.r order by x.ord)
-        from (select e.ord, case when e.v->>'slug' = g.r->>'slug' then g.r else public.topup_game(e.v->>'slug') end as r
-                from jsonb_array_elements(g.r->'variants') with ordinality e(v, ord)) x
-       where x.r is not null), jsonb_build_array(g.r)) end
-  ) end
-  from g;
-$$;
-
 -- ─── Pesanan (khusus service_role / Edge Function) ──────────────────────────
 
 create or replace function public.topup_log(p_invoice text, p_kind text, p_detail jsonb default '{}'::jsonb)
@@ -2290,8 +2267,6 @@ revoke execute on function public.topup_catalog() from public;
 revoke execute on function public.topup_game(text) from public;
 grant execute on function public.topup_catalog() to anon, authenticated, service_role;
 grant execute on function public.topup_game(text) to anon, authenticated, service_role;
-revoke execute on function public.topup_game_all(text) from public;
-grant execute on function public.topup_game_all(text) to anon, authenticated, service_role;
 revoke execute on function public.topup_my_orders() from public, anon;
 grant execute on function public.topup_my_orders() to authenticated;
 revoke execute on function public.topup_my_credit() from public, anon;

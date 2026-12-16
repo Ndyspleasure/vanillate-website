@@ -197,30 +197,28 @@ Perilaku untuk pembeli:
   salah satu varian populer. Kartu membuka varian pertama yang masih ada
   stoknya. Pencarian cocok dengan nama grup, nama varian, dan label varian.
   Kategori kartu = gabungan kategori variannya.
-- Halaman beli (sejak 2026-12-16, permintaan pemilik): **nominal semua region
-  tampil di satu halaman**, satu bagian per region dengan judul label varian,
-  urut seperti tombol. RPC `topup_game_all(slug)` mengirim semua varian aktif
-  sekaligus (isi tiap varian sama persis dengan `topup_game`). Tombol **Pilih
-  region atau versi** tetap ada dan menggulir ke bagian region itu. Varian
-  aktif = region nominal yang dipilih, atau region terakhir yang diklik:
-  isian akun (nilai yang sudah diketik tetap), catatan game, cek nama akun, dan
-  `?g=` di alamat mengikuti varian aktif. Klik region lain melepas nominal yang
-  sudah dipilih dari region berbeda, supaya pesanan selalu milik satu region.
-  Bila `topup_game_all` belum terpasang atau gagal, halaman kembali ke
-  `topup_game` (satu varian, tombol membuka halaman varian lain dan ID akun
-  dibawa lewat `sessionStorage`). Rollback: `supabase/topup-game-all-rollback.sql`.
+- Halaman beli: judul memakai nama grup, lalu tombol **Pilih region atau
+  versi** berisi varian aktif (RPC `topup_game` mengirim `group` dan
+  `variants`). Hanya nominal satu region yang tampil. Sejak 2026-12-16 pindah
+  varian terjadi di halaman yang sama tanpa muat ulang: `topup_game` varian itu
+  dimuat sekali saat tombolnya diklik lalu disimpan di memori, daftar nominal
+  berganti dengan satu gerak pudar 160 ms (mati bila `prefers-reduced-motion`),
+  dan `?g=` di alamat ikut berganti. ID akun dan Server yang sudah diketik
+  tetap, nominal yang sudah dipilih dilepas. Bila varian gagal dimuat, tombol
+  membuka halaman varian itu. (Pemilik sempat mencoba semua region tampil
+  sekaligus di PR #228, dibatalkan karena Mobile Legends 9 region = 1.229
+  nominal dan sekitar 252 kB per buka halaman.)
+- **Konfirmasi sebelum bayar**: tombol Bayar sekarang membuka pop up Periksa
+  pesananmu (`<dialog>`) berisi game, region (bila grup), nominal, isian akun,
+  nama akun (bila sudah dicek), pembayaran, dan total. Tagihan baru dibuat
+  setelah pembeli menekan Bayar sekarang di pop up. Nol query tambahan.
 - Pesanan, invoice, riwayat, voucher, dan flash sale tetap per game (nama
   game lengkap, misalnya "Free Fire Brazil"), jadi tidak ada yang berubah di
   alur pesanan.
 
 Biaya: dua kolom teks. `topup_catalog()` ikut mengirim `group` dan `variant`
 per game (tanpa query tambahan), `topup_game()` menambah satu subquery kecil
-atas `topup_games` hanya bila game itu masuk grup. Halaman beli grup memanggil
-`topup_game_all()` satu kali (satu permintaan HTTP, bukan satu per region):
-kerja database setara `topup_game()` dikali jumlah varian aktif, tanpa
-polling. Diukur 2026-12-16 untuk Mobile Legends (9 region): 1.229 nominal,
-respons 252 kB sebelum kompresi, sekitar 0,5 detik waktu database per buka
-halaman. Penggabungan kartu terjadi di
+atas `topup_games` hanya bila game itu masuk grup. Penggabungan kartu terjadi di
 browser. Tes: `supabase/tests/topup.test.sql` (LULUS: grup game, editor
 mengatur grup game) dan `tests/topup-groups.test.ts`.
 

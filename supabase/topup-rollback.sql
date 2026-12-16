@@ -60,7 +60,6 @@ drop function if exists public.topup_credit_return(public.topup_orders, text);
 drop function if exists public.topup_credit_lock(text);
 drop function if exists public.topup_credit_balance(text);
 drop function if exists public.topup_log(text, text, jsonb);
-drop function if exists public.topup_game_all(text);
 drop function if exists public.topup_game(text);
 drop function if exists public.topup_catalog();
 drop function if exists public.topup_price_now(integer);

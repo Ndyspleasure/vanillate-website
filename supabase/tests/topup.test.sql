@@ -107,13 +107,6 @@ begin
   if r->>'group' <> 'mobile legends' or jsonb_array_length(r->'variants') <> 2 then raise exception 'GAGAL: varian grup salah (%)', r->'variants'; end if;
   if (r->'variants')::text like '%ml-off%' then raise exception 'GAGAL: varian nonaktif ikut tampil'; end if;
   if r->'variants'->0->>'label' <> 'Indonesia' then raise exception 'GAGAL: label varian atau urutan salah (%)', r->'variants'; end if;
-  -- Semua varian sekaligus: urutan varian, game yang diminta, tanpa varian mati.
-  r := public.topup_game_all('ml-global');
-  if r->>'slug' <> 'ml-global' or jsonb_array_length(r->'games') <> 2 then raise exception 'GAGAL: topup_game_all salah (%)', r; end if;
-  if r->'games'->0->>'slug' <> 'mobile-legends' or r->'games'->1->>'slug' <> 'ml-global' then raise exception 'GAGAL: urutan topup_game_all salah'; end if;
-  if (r->'games')::text like '%ml-off%' then raise exception 'GAGAL: varian nonaktif ikut di topup_game_all'; end if;
-  if r->'games'->0 <> public.topup_game('mobile-legends') then raise exception 'GAGAL: isi varian beda dengan topup_game'; end if;
-  if public.topup_game_all('tidak-ada') is not null then raise exception 'GAGAL: game tidak ada harus null'; end if;
   r := public.topup_catalog();
   if not exists (select 1 from jsonb_array_elements(r->'games') x where x->>'slug' = 'mobile-legends' and x->>'group' = 'Mobile Legends' and x->>'variant' = 'Indonesia')
     then raise exception 'GAGAL: katalog tanpa grup (%)', r->'games'; end if;
@@ -124,7 +117,6 @@ begin
   end;
   update public.topup_games set group_name = null, variant_label = null where slug = 'mobile-legends';
   if jsonb_array_length(public.topup_game('mobile-legends')->'variants') <> 0 then raise exception 'GAGAL: game tanpa grup punya varian'; end if;
-  if jsonb_array_length(public.topup_game_all('mobile-legends')->'games') <> 1 then raise exception 'GAGAL: game tanpa grup harus satu game'; end if;
   delete from public.topup_games where slug in ('ml-global', 'ml-off');
   raise notice 'LULUS: grup game';
 end $$;
