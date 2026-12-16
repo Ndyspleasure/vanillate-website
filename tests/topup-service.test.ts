@@ -1,7 +1,7 @@
 // Tes alur layanan Top Up (supabase/functions/_shared/topup/service.ts) dengan io palsu.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkout, dispatch, inquiryErrorMessage, handlePaid, refresh, resolvePayment, previewSancayGame, syncGame, type IO } from '../supabase/functions/_shared/topup/service.ts';
+import { checkout, dispatch, parseVaultBalance, inquiryErrorMessage, handlePaid, refresh, resolvePayment, previewSancayGame, syncGame, type IO } from '../supabase/functions/_shared/topup/service.ts';
 import type { PayRoute } from '../supabase/functions/_shared/topup/logic.ts';
 
 type Call = { kind: string; name: string; args?: any };
@@ -453,4 +453,44 @@ test('handlePaid DOKU: status dicek ke DOKU, hanya SUCCESS untuk invoice yang sa
   const salah = fakeIO({ gateway: 'duitku', dokuKey: 'x' });
   assert.equal(await handlePaid(salah.io, ORDER.invoice, 'doku'), 'wrong_gateway');
   assert.equal(salah.calls.some((c) => c.kind === 'doku'), false);
+});
+
+test('saldo Vault: angka dan teks angka dikenali, selain itu null', () => {
+  assert.equal(parseVaultBalance({ balance: 125000 }), 125000);
+  assert.equal(parseVaultBalance({ balance: '90000' }), 90000);
+  assert.equal(parseVaultBalance({ data: { balance: 5 } }), 5);
+  assert.equal(parseVaultBalance({ balance: -1 }), null);
+  assert.equal(parseVaultBalance({ balance: 1.5 }), null);
+  assert.equal(parseVaultBalance({ balance: 'Rp1.000' }), null);
+  assert.equal(parseVaultBalance({}), null);
+  assert.equal(parseVaultBalance(null), null);
+});
+
+test('checkout: saldo Vault dibaca dulu lalu diteruskan ke database', async () => {
+  const { io, calls } = fakeIO({
+    rpc: { topup_order_create: () => ({ ok: false, error: 'x' }) },
+    relay: (m, path) => (path === '/balance' ? { status: 200, data: { balance: 80000 } } : { status: 504, data: {} }),
+  });
+  await checkout(io, { invoice: 'VT261213AAAAAAAA', lookupKey: 'k', userId: null, input: INPUT });
+  const iBal = calls.findIndex((c) => c.name === 'GET /balance');
+  const iCreate = calls.findIndex((c) => c.name === 'topup_order_create');
+  assert.ok(iBal >= 0 && iBal < iCreate, 'saldo dibaca sebelum pesanan dibuat');
+  assert.equal(calls[iCreate].args.p.vault_balance, 80000);
+});
+
+test('checkout: saldo Vault kurang → ditolak tanpa tagihan, Discord diberi tahu', async () => {
+  const { io, calls } = fakeIO({
+    rpc: { topup_order_create: () => ({ ok: false, vault_short: true, error: 'Nominal ini sedang tidak tersedia. Pilih nominal lain atau coba lagi nanti.' }) },
+    relay: () => ({ status: 200, data: { balance: 1000 } }),
+  });
+  const r = await checkout(io, { invoice: 'VT261213AAAAAAAA', lookupKey: 'k', userId: null, input: INPUT });
+  assert.deepEqual(r, { ok: false, error: 'Nominal ini sedang tidak tersedia. Pilih nominal lain atau coba lagi nanti.' });
+  assert.equal(calls.some((c) => c.kind === 'duitku' || c.kind === 'doku' || c.kind === 'midtrans'), false, 'tidak membuat tagihan');
+  assert.match(calls.find((c) => c.kind === 'discord')!.args.content, /Saldo Vault Rp1\.000/);
+});
+
+test('checkout: relay tidak terjangkau → pesanan tetap dibuat tanpa angka saldo', async () => {
+  const { io, calls } = fakeIO({ rpc: { topup_order_create: () => ({ ok: false, error: 'x' }) } });
+  await checkout(io, { invoice: 'VT261213AAAAAAAA', lookupKey: 'k', userId: null, input: INPUT });
+  assert.equal('vault_balance' in calls.find((c) => c.name === 'topup_order_create')!.args.p, false);
 });

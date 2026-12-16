@@ -94,6 +94,33 @@ begin
   raise notice 'LULUS: harga katalog tidak di bawah modal';
 end $$;
 
+-- Saldo Vault: modal di atas saldo ditolak sebelum pesanan dibuat dan tampil stok habis.
+do $$
+declare r jsonb; c integer; n integer;
+begin
+  select cost into c from public.topup_products where id = 3312;
+  select count(*) into n from public.topup_orders;
+  r := public.topup_order_create(jsonb_build_object('invoice','VT261216VAULT001','lookup_key','v1','product_id',3312,
+         'target','1','zone','2','method','SP','vault_balance', c - 1));
+  if (r->>'ok')::boolean or not coalesce((r->>'vault_short')::boolean, false) then raise exception 'GAGAL: saldo Vault kurang tidak ditolak: %', r; end if;
+  if (select count(*) from public.topup_orders) <> n then raise exception 'GAGAL: pesanan tercatat walau saldo Vault kurang'; end if;
+  if (select vault_balance from public.topup_settings) <> c - 1 then raise exception 'GAGAL: saldo Vault tidak disimpan'; end if;
+  r := public.topup_game('mobile-legends');
+  if (r->'products'->0->>'in_stock')::boolean then raise exception 'GAGAL: nominal di atas saldo Vault masih tampil ada stok'; end if;
+  -- Saldo lama (lebih dari 30 menit) tidak dipakai katalog.
+  update public.topup_settings set vault_balance_at = now() - interval '31 minutes';
+  if not (public.topup_game('mobile-legends')->'products'->0->>'in_stock')::boolean then raise exception 'GAGAL: saldo Vault lama masih menutup nominal'; end if;
+  -- Saldo cukup: katalog terbuka lagi dan pesanan jalan.
+  perform public.topup_vault_balance_set(c);
+  if not (public.topup_game('mobile-legends')->'products'->0->>'in_stock')::boolean then raise exception 'GAGAL: saldo Vault cukup tetap menutup nominal'; end if;
+  r := public.topup_order_create(jsonb_build_object('invoice','VT261216VAULT002','lookup_key','v2','product_id',3312,
+         'target','1','zone','2','method','SP','vault_balance', c));
+  if not (r->>'ok')::boolean then raise exception 'GAGAL: saldo Vault cukup tetap ditolak: %', r; end if;
+  delete from public.topup_orders where invoice = 'VT261216VAULT002';
+  update public.topup_settings set vault_balance = null, vault_balance_at = null;
+  raise notice 'LULUS: saldo Vault (tolak sebelum tagihan, stok habis 30 menit)';
+end $$;
+
 -- Grup game: varian aktif satu grup tampil di topup_game, katalog membawa nama grup.
 do $$
 declare r jsonb;
