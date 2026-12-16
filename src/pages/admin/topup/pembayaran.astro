@@ -154,7 +154,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
             </div>
             <span class="block text-xs ${basi ? 'text-amber-700 dark:text-amber-400' : 'text-ink-500 dark:text-cream-300/60'}">${checked
               ? `Tarif dicek ${esc(tgl(checked))}${basi ? `. Sudah lebih dari 90 hari, cek ulang di ${t.label}.` : ''}`
-              : `Tarif belum diisi. ${t.label} tidak dipakai untuk metode ini sampai tarifnya disimpan.`}</span>
+              : `Tarif belum diisi. ${t.label} tidak dipakai untuk metode ini sampai angka tarifnya diubah dan disimpan.`}</span>
           </td>`;
   }
 
@@ -175,8 +175,10 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     const pct = Number(v(t.pct)), flat = Math.round(Number(v(t.flat))), min = Math.round(Number(v(t.min)));
     if (!(pct >= 0 && pct <= 20) || !(flat >= 0) || !(min >= 0)) { alert(`Tarif ${t.label} tidak valid.`); return null; }
     const berubah = code !== (x[t.code] ?? null) || pct !== Number(x[t.pct] ?? 0) || flat !== Number(x[t.flat] ?? 0) || min !== Number(x[t.min] ?? 0);
-    // Menyimpan tarif = admin sudah memeriksanya di dashboard gateway hari ini.
-    const dicek = berubah || (code && !x[t.checked]) || (code && tarifBasi(x[t.checked]) && confirm(`Tarif ${t.label} sudah dicek ulang hari ini?`));
+    // Tarif yang diubah = admin sudah memeriksanya hari ini. Tarif yang tidak disentuh
+    // (mis. kode isi awal dengan tarif 0) tetap belum dicek, supaya menyimpan baris untuk
+    // gateway lain tidak diam-diam mengaktifkan tarif nol.
+    const dicek = berubah || (code && x[t.checked] && tarifBasi(x[t.checked]) && confirm(`Tarif ${t.label} sudah dicek ulang hari ini?`));
     return {
       [t.code]: code, [t.pct]: pct, [t.flat]: flat, [t.min]: min,
       ...(code ? (dicek ? { [t.checked]: new Date().toISOString() } : {}) : { [t.checked]: null }),

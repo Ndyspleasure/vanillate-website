@@ -77,6 +77,10 @@ Deno.serve(async (req) => {
       if (!n || !INVOICE_RE.test(n.invoice)) return json(200, { ok: true, ignored: 'unknown_order' });
       if (n.status !== 'SUCCESS') return json(200, { ok: true, ignored: n.status.toLowerCase() || 'not_success' });
       const r = await handlePaid(io, n.invoice, 'doku');
+      // Notifikasi SUCCESS yang sah tetapi belum terkonfirmasi di cek status (DOKU
+      // meminta jeda sekitar 60 detik, atau cek status gagal dijangkau): jawab 503
+      // supaya DOKU mengirim ulang, karena pesanan unpaid tidak dicek ulang di tempat lain.
+      if (r === 'not_paid') return json(503, { ok: false, result: r, retry: true });
       return json(200, { ok: true, result: r });
     }
 

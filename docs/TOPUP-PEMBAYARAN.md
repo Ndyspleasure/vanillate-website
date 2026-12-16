@@ -106,7 +106,13 @@ Integration), Signature Component Non-SNAP, HTTP Notification, Check Status API.
   dan Digest body mentah; `Client-Id` harus milik kita. Hanya
   `transaction.status = SUCCESS` yang diproses (panduan DOKU: FAILED di Checkout
   diabaikan), lalu status **dicek ulang** lewat
-  `GET /orders/v1/status/{invoice}` (tanpa Digest) sebelum `mark_paid`.
+  `GET /orders/v1/status/{invoice}` (tanpa Digest) sebelum `mark_paid`. Bila
+  cek status belum SUCCESS (DOKU meminta jeda sekitar 60 detik) atau tidak
+  terjangkau, webhook menjawab **503** supaya DOKU mengirim ulang notifikasi;
+  pesanan unpaid tidak dicek ulang di tempat lain.
+- Tarif hanya dianggap dicek bila angkanya diubah lalu disimpan. Menyimpan baris
+  untuk gateway lain tidak mengaktifkan tarif DOKU atau Midtrans yang belum
+  disentuh (isi awal 0).
 - Kode `payment_method_types` bawaan: `QRIS`, `VIRTUAL_ACCOUNT_BCA`,
   `VIRTUAL_ACCOUNT_BRI`, `VIRTUAL_ACCOUNT_BNI`, `VIRTUAL_ACCOUNT_BANK_MANDIRI`,
   `VIRTUAL_ACCOUNT_BANK_PERMATA`, `VIRTUAL_ACCOUNT_BANK_CIMB`,
