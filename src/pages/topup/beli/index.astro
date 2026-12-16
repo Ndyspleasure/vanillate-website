@@ -1,6 +1,7 @@
 ---
 // Top Up Vanillate: formulir beli satu game (?g=<slug>). docs/TOPUP.md §3.
-// Biaya: 1 RPC topup_game saat dibuka, 1 panggilan metode bayar per nominal
+// Biaya: 1 RPC topup_game saat dibuka (dan 1 per region lain yang diklik,
+// disimpan di memori), 1 panggilan metode bayar per nominal
 // (di-cache Edge Function), cek nama akun dan voucher hanya saat diklik.
 import BaseLayout from '@layouts/BaseLayout.astro';
 const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-4 py-2.5 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/30 transition-colors';
@@ -103,10 +104,32 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
       <button type="button" id="bar-bayar" class="flex-none rounded-xl bg-amber-500 px-5 py-3 font-semibold text-ink-900 hover:bg-amber-400 disabled:opacity-50">Bayar sekarang</button>
     </div>
   </div>
+
+  <!-- Konfirmasi terakhir sebelum tagihan dibuat: game, region, nominal, ID
+       akun, pembayaran, total. Isi diisi lewat textContent. -->
+  <dialog id="konfirmasi" aria-labelledby="k-judul" class="konfirmasi m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-50 dark:bg-ink-950 p-0 text-ink-900 dark:text-cream-100 shadow-xl">
+    <div class="p-5">
+      <h2 id="k-judul" class="font-display text-lg font-semibold">Periksa pesananmu</h2>
+      <dl id="k-isi" class="mt-4 space-y-2 text-sm"></dl>
+      <p class="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs">Pastikan ID akun dan region sudah benar. Top up ke ID yang salah tidak bisa dibatalkan.</p>
+      <div class="mt-5 flex gap-2">
+        <button type="button" id="k-batal" class="flex-1 rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-3 text-sm hover:bg-ink-900/5 dark:hover:bg-cream-100/5">Periksa lagi</button>
+        <button type="button" id="k-ya" class="flex-1 rounded-xl bg-amber-500 px-4 py-3 font-semibold text-ink-900 hover:bg-amber-400">Bayar sekarang</button>
+      </div>
+    </div>
+  </dialog>
 </BaseLayout>
 
 <style is:global>
   .beli-bar { bottom: env(safe-area-inset-bottom); }
+  .konfirmasi::backdrop { background: rgb(10 10 10 / 0.55); }
+  /* Satu gerak yang menjawab aksi pembeli: dialog muncul. */
+  @media (prefers-reduced-motion: no-preference) {
+    .konfirmasi[open] { animation: konfirmasi-masuk 160ms ease-out; }
+    .konfirmasi[open]::backdrop { animation: konfirmasi-latar 160ms ease-out; }
+  }
+  @keyframes konfirmasi-masuk { from { opacity: 0; transform: translateY(6px); } }
+  @keyframes konfirmasi-latar { from { opacity: 0; } }
   @media (max-width: 1023px) {
     body:has(.beli-bar:not(.hidden)) #back-to-top { display: none; }
     body:has(.beli-bar:not(.hidden)) .vani-contact { display: none; }
@@ -211,29 +234,61 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     }).join('') || '<p class="text-sm">Belum ada nominal yang dijual.</p>';
   }
 
-  // Grup game (docs/TOPUP.md §3b): tombol varian lain satu grup. Pindah varian
-  // membuka halaman varian itu; ID akun yang sudah diketik ikut dibawa lewat
-  // sessionStorage (jalur yang sama dengan Beli lagi).
+  // Grup game (docs/TOPUP.md §3b): tombol varian satu grup di atas. Pindah
+  // varian terjadi di halaman yang sama (tanpa muat ulang): data varian dimuat
+  // sekali saat tombolnya diklik lalu disimpan di memori. ID akun yang sudah
+  // diketik tetap. Bila gagal dimuat, tombol membuka halaman varian itu.
+  const cache = new Map<string, GameDetail>();
   function renderVarian() {
     const list = game?.variants ?? [];
     if (list.length < 2) return;
     $('varian').innerHTML = list.map((v) => {
       const on = v.slug === game!.slug;
       return `<a href="/topup/beli/?g=${encodeURIComponent(v.slug)}" data-varian="${esc(v.slug)}" ${on ? 'aria-current="page"' : ''} title="${esc(v.name)}"
-        class="rounded-full border px-4 py-1.5 text-sm transition-colors ${on ? 'border-amber-500 bg-amber-500/15 font-semibold text-amber-800 dark:text-amber-300' : 'border-ink-900/15 dark:border-cream-100/15 hover:border-amber-500/60'}">${esc(v.label)}</a>`;
+        class="rounded-full border px-4 py-1.5 text-sm transition-colors duration-150 ${on ? 'border-amber-500 bg-amber-500/15 font-semibold text-amber-800 dark:text-amber-300' : 'border-ink-900/15 dark:border-cream-100/15 hover:border-amber-500/60'}">${esc(v.label)}</a>`;
     }).join('');
     $('varian-wrap').classList.remove('hidden');
   }
 
-  $('varian').addEventListener('click', (e) => {
+  let pindahKe = '';
+  $('varian').addEventListener('click', async (e) => {
     const a = (e.target as HTMLElement).closest('a[data-varian]') as HTMLAnchorElement | null;
-    if (!a || a.dataset.varian === slug) { if (a) e.preventDefault(); return; }
-    const t = val('f-target');
-    const z = val('f-zone');
-    if (t || z) {
-      try { sessionStorage.setItem('vanillate-beli-lagi', JSON.stringify({ g: a.dataset.varian, t, z })); } catch { /* abaikan */ }
-    }
+    if (!a) return;
+    const tuju = a.dataset.varian!;
+    // Ctrl/Cmd klik atau klik tengah tetap membuka tab baru.
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    if (tuju === slug || pindahKe === tuju) return;
+    pindahKe = tuju;
+    const box = $('produk');
+    box.setAttribute('aria-busy', 'true');
+    box.classList.add('opacity-50');
+    let data = cache.get(tuju) ?? null;
+    if (!data) data = (await loadGame(tuju)).data ?? null;
+    box.removeAttribute('aria-busy');
+    box.classList.remove('opacity-50');
+    if (pindahKe !== tuju) return;
+    pindahKe = '';
+    if (!data) { location.href = a.href; return; }
+    cache.set(data.slug, data);
+    gantiVarian(data);
   });
+
+  function gantiVarian(data: GameDetail) {
+    game = data;
+    slug = data.slug;
+    history.replaceState(null, '', `/topup/beli/?g=${encodeURIComponent(slug)}`);
+    produk = null; metode = null; diskon = 0; kodeVoucher = '';
+    $('v-msg').textContent = ''; detailVoucher(null);
+    $('metode').innerHTML = '<p class="text-sm text-ink-500 dark:text-cream-300/60">Pilih nominal dulu.</p>';
+    tampilGame();
+    renderProduk();
+    ringkas();
+    // Gerak kecil hanya pada daftar nominal yang berganti.
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      $('produk').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
+    }
+  }
 
   // Harga berubah saat checkout (flash sale mulai, selesai, atau habis): muat ulang daftar nominal.
   async function segarkanProduk() {
@@ -241,6 +296,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     if (!data) return;
     const id = produk?.id;
     game = data;
+    cache.set(data.slug, data);
     produk = null; metode = null; diskon = 0; kodeVoucher = '';
     $('v-msg').textContent = ''; detailVoucher(null);
     $('metode').innerHTML = '';
@@ -263,25 +319,40 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
       slug = data.slug;
       history.replaceState(null, '', `/topup/beli/?g=${encodeURIComponent(slug)}${location.hash}`);
     }
-    document.title = `Top Up ${game.name} | Vanillate`;
-    // Nama grup hanya bila ada tombol varian; bila tinggal satu varian aktif,
-    // nama game lengkap (mis. "Free Fire Brazil") supaya region tetap terlihat.
-    $('g-nama').textContent = (game.variants?.length ?? 0) > 1 ? (game.group ?? game.name) : game.name;
-    renderVarian();
-    $('g-pub').textContent = game.publisher ?? '';
-    if (game.image) { (($('g-img')) as HTMLImageElement).src = game.image; $('g-img').classList.remove('hidden'); }
-    const note = [game.notice, game.note].filter(Boolean).join('\n');
-    if (note) { $('g-note').textContent = note; $('g-note').classList.remove('hidden'); }
-    const fields = game.fields.length ? game.fields : [{ name: 'target', label: 'ID Akun', required: true }];
-    $('fields').innerHTML = fields.map((f) => `
-      <div><label class="block text-sm font-medium mb-1.5" for="f-${f.name}">${esc(f.label || (f.name === 'zone' ? 'Server' : 'ID Akun'))}${f.required ? '' : ' (opsional)'}</label>
-      <input id="f-${f.name}" maxlength="${f.name === 'zone' ? 32 : 64}" autocomplete="off" class="${INPUT}" /></div>`).join('');
-    if (game.nickname) $('b-nick').classList.remove('hidden');
+    cache.set(game.slug, game);
+    tampilGame();
     renderProduk();
     ringkas();
     $('isi').classList.remove('hidden');
     isiUlang();
     void muatAkun();
+  }
+
+  // Judul, catatan, gambar, dan isian akun varian aktif. Nilai yang sudah
+  // diketik tetap saat pindah region.
+  // Isian akun yang pernah diketik, diingat lintas region (Server tetap ada
+  // walau sempat pindah ke region tanpa kolom Server).
+  const isian: Record<string, string> = {};
+  function tampilGame() {
+    const g = game!;
+    document.title = `Top Up ${g.name} | Vanillate`;
+    // Nama grup hanya bila ada tombol varian; bila tinggal satu varian aktif,
+    // nama game lengkap (mis. "Free Fire Brazil") supaya region tetap terlihat.
+    $('g-nama').textContent = (g.variants?.length ?? 0) > 1 ? (g.group ?? g.name) : g.name;
+    renderVarian();
+    $('g-pub').textContent = g.publisher ?? '';
+    if (g.image) { (($('g-img')) as HTMLImageElement).src = g.image; $('g-img').classList.remove('hidden'); }
+    const note = [g.notice, g.note].filter(Boolean).join('\n');
+    $('g-note').textContent = note;
+    $('g-note').classList.toggle('hidden', !note);
+    $('fields').querySelectorAll('input').forEach((el) => { isian[el.id] = el.value; });
+    const fields = g.fields.length ? g.fields : [{ name: 'target', label: 'ID Akun', required: true }];
+    $('fields').innerHTML = fields.map((f) => `
+      <div><label class="block text-sm font-medium mb-1.5" for="f-${f.name}">${esc(f.label || (f.name === 'zone' ? 'Server' : 'ID Akun'))}${f.required ? '' : ' (opsional)'}</label>
+      <input id="f-${f.name}" maxlength="${f.name === 'zone' ? 32 : 64}" autocomplete="off" class="${INPUT}" /></div>`).join('');
+    for (const [id, v] of Object.entries(isian)) { const el = document.getElementById(id) as HTMLInputElement | null; if (el) el.value = v; }
+    $('b-nick').classList.toggle('hidden', !g.nickname);
+    nickOk = null; $('nick').textContent = '';
   }
 
   // Pembeli yang login: email akun diisikan, saldo ditawarkan bila ada.
@@ -336,7 +407,10 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     const t = val('f-target');
     if (!t) { $('nick').textContent = 'Isi ID akun dulu.'; return; }
     $('nick').textContent = 'Memeriksa…';
+    const kunci = `${slug}|${t}|${val('f-zone')}`;
     const { data, error } = await nickname(slug, t, val('f-zone'));
+    // Region atau ID berubah selama menunggu: hasil lama dibuang.
+    if (kunci !== `${slug}|${val('f-target')}|${val('f-zone')}`) return;
     if (error || !data) { $('nick').textContent = error ?? 'Gagal memeriksa.'; return; }
     nickOk = data.found ? data.nickname ?? null : null;
     $('nick').innerHTML = data.found ? `Nama akun: <b>${esc(data.nickname ?? '')}</b>` : esc(data.message ?? 'Akun tidak ditemukan.');
@@ -427,6 +501,52 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     if (!produk) return salah('Pilih nominal.', 'produk');
     if (!metode && !lunasSaldo()) return salah('Pilih metode pembayaran.', 'metode');
     if (!val('email')) return salah('Isi email.', 'email');
+    bukaKonfirmasi();
+  });
+
+  // Pop up konfirmasi: ringkasan pesanan termasuk region, dibangun dengan
+  // textContent (ID akun dan nama akun dari pembeli/distributor).
+  function bukaKonfirmasi() {
+    const dl = $('k-isi');
+    dl.replaceChildren();
+    const baris = (label: string, nilai: string, tebal = false) => {
+      const row = document.createElement('div');
+      row.className = `flex justify-between gap-4${tebal ? ' border-t border-ink-900/10 dark:border-cream-100/10 pt-2 font-semibold' : ''}`;
+      const dt = document.createElement('dt');
+      dt.className = tebal ? '' : 'text-ink-500 dark:text-cream-300/60';
+      dt.textContent = label;
+      const dd = document.createElement('dd');
+      dd.className = 'text-right break-all';
+      dd.textContent = nilai;
+      row.append(dt, dd);
+      dl.append(row);
+    };
+    const g = game!;
+    const varian = g.variants?.find((v) => v.slug === g.slug);
+    baris('Game', (g.variants?.length ?? 0) > 1 ? (g.group ?? g.name) : g.name);
+    if ((g.variants?.length ?? 0) > 1 && varian) baris('Region', varian.label);
+    baris('Nominal', produk!.denom_label ?? produk!.name);
+    const fields = g.fields.length ? g.fields : [{ name: 'target', label: 'ID Akun', required: true }];
+    for (const f of fields) {
+      const v = val(`f-${f.name}`);
+      if (v) baris(f.label || (f.name === 'zone' ? 'Server' : 'ID Akun'), v);
+    }
+    if (nickOk) baris('Nama akun', nickOk);
+    baris('Pembayaran', lunasSaldo() ? 'Saldo' : `${metode!.name}${kredit() > 0 ? ' dan saldo' : ''}`);
+    baris('Total', $('r-total').textContent ?? '', true);
+    ($('konfirmasi') as HTMLDialogElement).showModal();
+    $('k-ya').focus();
+  }
+
+  $('k-batal').addEventListener('click', () => ($('konfirmasi') as HTMLDialogElement).close());
+  $('konfirmasi').addEventListener('click', (e) => {
+    // Klik di luar kotak (latar) menutup dialog.
+    if (e.target === e.currentTarget) ($('konfirmasi') as HTMLDialogElement).close();
+  });
+
+  $('k-ya').addEventListener('click', async () => {
+    ($('konfirmasi') as HTMLDialogElement).close();
+    const msg = $('msg');
     sibuk(true);
     const { data, error } = await checkout({
       product_id: produk.id, target: val('f-target'), zone: val('f-zone'), email: val('email'), wa: val('wa'),

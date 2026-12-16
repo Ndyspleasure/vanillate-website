@@ -199,8 +199,19 @@ Perilaku untuk pembeli:
   Kategori kartu = gabungan kategori variannya.
 - Halaman beli: judul memakai nama grup, lalu tombol **Pilih region atau
   versi** berisi varian aktif (RPC `topup_game` mengirim `group` dan
-  `variants`). Pindah varian membuka halaman varian itu; ID akun yang sudah
-  diketik ikut dibawa lewat `sessionStorage` (jalur yang sama dengan Beli lagi).
+  `variants`). Hanya nominal satu region yang tampil. Sejak 2026-12-16 pindah
+  varian terjadi di halaman yang sama tanpa muat ulang: `topup_game` varian itu
+  dimuat sekali saat tombolnya diklik lalu disimpan di memori, daftar nominal
+  berganti dengan satu gerak pudar 160 ms (mati bila `prefers-reduced-motion`),
+  dan `?g=` di alamat ikut berganti. ID akun dan Server yang sudah diketik
+  tetap, nominal yang sudah dipilih dilepas. Bila varian gagal dimuat, tombol
+  membuka halaman varian itu. (Pemilik sempat mencoba semua region tampil
+  sekaligus di PR #228, dibatalkan karena Mobile Legends 9 region = 1.229
+  nominal dan sekitar 252 kB per buka halaman.)
+- **Konfirmasi sebelum bayar**: tombol Bayar sekarang membuka pop up Periksa
+  pesananmu (`<dialog>`) berisi game, region (bila grup), nominal, isian akun,
+  nama akun (bila sudah dicek), pembayaran, dan total. Tagihan baru dibuat
+  setelah pembeli menekan Bayar sekarang di pop up. Nol query tambahan.
 - Pesanan, invoice, riwayat, voucher, dan flash sale tetap per game (nama
   game lengkap, misalnya "Free Fire Brazil"), jadi tidak ada yang berubah di
   alur pesanan.
