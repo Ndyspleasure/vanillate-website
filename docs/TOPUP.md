@@ -257,6 +257,31 @@ otomatis bila namanya terbaca pasti (`match_key`, misalnya `diamond:86`), lalu
 nama seperti di atas di dalam satu game. Nominal yang namanya tidak terbaca
 pasti tidak pernah dicocokkan dengan pack lain.
 
+### 3d. Nominal mengikuti saldo Sancay Vault
+
+Pesanan yang modalnya melebihi saldo Vault tidak bisa dikirim (Sancay menjawab
+`INSUFFICIENT_BALANCE`). Dulu itu baru ketahuan setelah pembeli membayar. Sekarang:
+
+1. **Checkout** membaca saldo lewat relay `GET /balance` tepat sebelum
+   `topup_order_create`, lalu meneruskannya sebagai `vault_balance`. Database
+   menolak nominal dengan `cost > vault_balance` sebelum voucher, saldo pembeli,
+   atau tagihan dipakai (`vault_short: true`), dan Discord diberi tahu sekali per
+   penolakan. Relay tidak terjangkau = tanpa angka, pesanan tetap jalan dan
+   pengiriman dicoba ulang otomatis seperti biasa.
+2. **Katalog**: saldo terakhir disimpan di `topup_settings.vault_balance`
+   (`vault_balance_at`). `topup_game()` menandai nominal yang modalnya melebihi
+   saldo sebagai stok habis, hanya bila saldo dibaca maks. 30 menit lalu. Saldo
+   diperbarui saat checkout dan saat admin membuka `/admin/topup`. Setelah mengisi
+   saldo Vault, buka `/admin/topup` sekali supaya nominal langsung terbuka lagi
+   (tanpa itu terbuka sendiri paling lambat 30 menit kemudian).
+
+Batas: pesanan lunas yang belum terkirim tidak dikurangkan dari saldo, jadi dua
+pesanan bersamaan masih bisa melebihi saldo; yang kedua menunggu saldo diisi dan
+dikirim ulang otomatis. Biaya: satu panggilan relay per checkout (nol query
+tambahan), satu UPDATE baris `topup_settings` per checkout, katalog tanpa query
+tambahan. Tes: `tests/topup-service.test.ts`, `supabase/tests/topup.test.sql`
+(LULUS: saldo Vault).
+
 ## 4. Biaya sumber daya
 
 - **Tanpa polling latar.** Tidak ada cron yang memanggil Sancay atau Duitku.

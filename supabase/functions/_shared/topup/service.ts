@@ -267,7 +267,26 @@ export function inquiryErrorMessage(raw: string): string {
   return 'Tagihan pembayaran gagal dibuat. Coba lagi atau pilih metode lain.';
 }
 
+/** Angka saldo dari jawaban relay `/balance` (angka atau teks angka), selain itu null. */
+export function parseVaultBalance(data: any): number | null {
+  const v = data?.balance ?? data?.data?.balance;
+  const n = typeof v === 'string' && /^[0-9]{1,15}$/.test(v.trim()) ? Number(v.trim()) : v;
+  return typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : null;
+}
+
+/**
+ * Saldo Sancay Vault saat ini lewat relay (satu panggilan, tanpa query database).
+ * null bila relay tidak terjangkau atau jawabannya tidak dikenali.
+ */
+export async function vaultBalance(io: IO): Promise<number | null> {
+  const r = await io.relay('GET', '/balance');
+  return r.status === 200 ? parseVaultBalance(r.data) : null;
+}
+
 export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult> {
+  // Saldo Vault dibaca sebelum pesanan dibuat: nominal yang modalnya melebihi saldo
+  // ditolak di database sebelum pembeli ditagih (docs/TOPUP.md §3d).
+  const vault = await vaultBalance(io);
   const created = await io.rpc('topup_order_create', {
     p: {
       invoice: a.invoice, lookup_key: a.lookupKey, user_id: a.userId, product_id: a.input.product_id,
@@ -275,9 +294,15 @@ export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult>
       wa: a.input.wa, method: a.input.method || null, voucher: a.input.voucher,
       use_credit: Boolean(a.input.use_credit && a.creditEmail), credit_email: a.creditEmail ?? null,
       ...(a.input.expect_price ? { expect_price: a.input.expect_price } : {}),
+      ...(vault !== null ? { vault_balance: vault } : {}),
     },
   });
-  if (!created?.ok) return { ok: false, error: created?.error ?? 'Pesanan tidak bisa dibuat.' };
+  if (!created?.ok) {
+    if (created?.vault_short) {
+      await io.discord({ content: `💸 Saldo Vault Rp${rupiah(vault ?? 0)} tidak cukup untuk pesanan baru. Nominal itu ditandai stok habis di toko sampai saldo diisi. Isi saldo Vault lalu buka /admin/topup.` });
+    }
+    return { ok: false, error: created?.error ?? 'Pesanan tidak bisa dibuat.' };
+  }
 
   // Saldo menutup seluruh harga: pesanan langsung lunas, tanpa tagihan pembayaran.
   if (created.paid) {

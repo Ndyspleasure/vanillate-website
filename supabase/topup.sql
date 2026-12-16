@@ -286,6 +286,14 @@ alter table public.topup_products add column if not exists dup_of integer;
 -- (topup_dedupe). Pesanan tetap memakai ID produk Sancay asli; game sumber
 -- tidak tampil sendiri di katalog.
 alter table public.topup_games add column if not exists merge_into text;
+
+-- Saldo Sancay Vault terakhir yang diketahui (docs/TOPUP.md §3d). Diisi Edge Function
+-- saat checkout (dibaca tepat sebelum pesanan dibuat) dan saat admin membuka
+-- /admin/topup. topup_game() memakainya selama 30 menit untuk menandai nominal yang
+-- modalnya melebihi saldo sebagai stok habis. Tanpa polling: hanya diperbarui saat
+-- ada checkout atau admin membuka halaman.
+alter table public.topup_settings add column if not exists vault_balance bigint;
+alter table public.topup_settings add column if not exists vault_balance_at timestamptz;
 do $$
 begin
   if not exists (select 1 from pg_constraint where conname = 'topup_games_merge_into_fkey') then
@@ -548,7 +556,10 @@ as $$
     'products', coalesce((
       select jsonb_agg(jsonb_build_object(
                'id', x.id, 'name', x.name, 'denom_label', x.denom_label, 'description', x.description,
-               'price', greatest(coalesce(x.flash_price, x.normal), x.cost), 'in_stock', x.in_stock,
+               'price', greatest(coalesce(x.flash_price, x.normal), x.cost),
+               -- Modal di atas saldo Vault terakhir (dibaca maks. 30 menit lalu) = stok habis.
+               'in_stock', x.in_stock and not coalesce(s.vault_balance_at > now() - interval '30 minutes'
+                                                      and x.cost > s.vault_balance, false),
                'normal_price', case when x.flash_price is not null then greatest(x.normal, x.cost) end,
                'flash', case when x.flash_price is not null then jsonb_build_object(
                           'ends_at', x.flash_ends, 'left', case when x.quota is null then null else greatest(0, x.quota - x.sold) end) end)
@@ -612,6 +623,16 @@ as $$
   on conflict (invoice, kind) do nothing;
 $$;
 
+-- Simpan saldo Vault terakhir (khusus service_role: checkout dan /admin/topup).
+create or replace function public.topup_vault_balance_set(p_balance bigint)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  update public.topup_settings set vault_balance = greatest(0, p_balance), vault_balance_at = now() where id = 1;
+$$;
+
 -- Buat pesanan: harga dari database (bukan dari browser), voucher diklaim atomik.
 -- p: invoice, lookup_key, user_id, product_id, target, zone, nickname, email, wa, method, voucher
 create or replace function public.topup_order_create(p jsonb)
@@ -645,6 +666,17 @@ begin
   end if;
   if not pr.in_stock then
     return jsonb_build_object('ok', false, 'error', 'Stok nominal ini sedang habis.');
+  end if;
+  -- Saldo Vault dibaca Edge Function tepat sebelum pesanan dibuat. Simpan untuk katalog,
+  -- lalu tolak nominal yang modalnya melebihi saldo sebelum voucher, saldo pembeli, atau
+  -- tagihan dipakai: pesanan itu tidak akan bisa dikirim. Tanpa angka (relay tidak
+  -- terjangkau) pesanan tetap jalan; pengiriman dicoba ulang otomatis seperti biasa.
+  if (p->>'vault_balance') ~ '^[0-9]{1,15}$' then
+    perform public.topup_vault_balance_set((p->>'vault_balance')::bigint);
+    if pr.cost > (p->>'vault_balance')::bigint then
+      return jsonb_build_object('ok', false, 'vault_short', true,
+        'error', 'Nominal ini sedang tidak tersedia. Pilih nominal lain atau coba lagi nanti.');
+    end if;
   end if;
   -- Gabung Pack: game pesanan = induk keluarga (yang dibuka pembeli dan diaktifkan admin).
   select * into g from public.topup_games where slug = public.topup_root(pr.game_slug);
@@ -2280,6 +2312,7 @@ begin
     'public.topup_order_refund_credit(text, uuid, text)',
     'public.topup_order_choose_transfer(text)',
     'public.topup_credit_balance(text)',
+    'public.topup_vault_balance_set(bigint)',
     'public.topup_credit_lock(text)',
     'public.topup_credit_return(public.topup_orders, text)',
     'public.topup_credit_append_only()',

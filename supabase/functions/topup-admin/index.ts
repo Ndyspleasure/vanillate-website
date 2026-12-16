@@ -12,7 +12,7 @@
 
 import { CORS, json, readEnv } from '../_shared/topup/env.ts';
 import { INVOICE_RE, dokuReady, midtransReady, packOf, pickCandidate, routeCandidates, sameCategory, sancaySearchPath, searchGames, searchOptions } from '../_shared/topup/logic.ts';
-import { advance, createIO, dispatch, gatewaysOn, loadRoutes, paymentMethods, previewSancayGame, refresh, syncGame } from '../_shared/topup/service.ts';
+import { advance, createIO, dispatch, gatewaysOn, loadRoutes, parseVaultBalance, paymentMethods, previewSancayGame, refresh, syncGame } from '../_shared/topup/service.ts';
 
 const env = readEnv();
 const io = createIO(env);
@@ -62,6 +62,10 @@ Deno.serve(async (req) => {
       case 'balance':
       case 'usage': {
         const r = await io.relay('GET', `/${action}`);
+        // Membuka /admin/topup sekaligus menyegarkan saldo Vault yang dipakai katalog
+        // (nominal yang tertutup karena saldo kurang terbuka lagi setelah saldo diisi).
+        const bal = action === 'balance' && r.status === 200 ? parseVaultBalance(r.data) : null;
+        if (bal !== null) await io.rpc('topup_vault_balance_set', { p_balance: bal }).catch(() => {});
         return reply(r.status === 200 ? 200 : 502, r.status === 200 ? r.data : { error: r.data?.message ?? r.data?.error ?? `Relay ${r.status}` });
       }
       case 'pay_preview': {
