@@ -1,5 +1,14 @@
 [
   {
+    "version": "3.91.1",
+    "date": "2026-12-15",
+    "title": "Vanillate Store: dua pilihan payment gateway",
+    "highlights": [
+      "🛒 Vanillate Store kini memakai dua payment gateway sekaligus, tiap metode bayar otomatis lewat jalur dengan biaya admin termurah",
+      "💳 Total bayar (termasuk biaya admin) langsung tampil di setiap pilihan metode pembayaran"
+    ]
+  },
+  {
     "version": "3.91.0",
     "date": "2026-12-13",
     "title": "Persiapan Top Up Game di vanillate.id",
