@@ -3,7 +3,7 @@
 //  butuh Sancay (lewat relay VPS) atau mengubah status pesanan.
 //  verify_jwt aktif; peran dicek ulang dari admin_users. Acuan: docs/TOPUP.md §5.
 //
-//  viewer : balance, usage, events, check, pay_preview (biaya Duitku vs Midtrans per metode)
+//  viewer : balance, usage, events, check, pay_preview (biaya Duitku, Midtrans, DOKU per metode)
 //  editor : sancay_search, preview_game (lihat nominal tanpa menyimpan), nickname_games, add_game, sync, retry
 //  owner  : refund (tandai sudah ditransfer), refund_credit (jadikan saldo pembeli)
 //  Pengaturan, katalog (aktif, markup, override harga), dan voucher diubah
@@ -11,8 +11,8 @@
 // ════════════════════════════════════════════════════════════════════════════
 
 import { CORS, json, readEnv } from '../_shared/topup/env.ts';
-import { INVOICE_RE, midtransReady, packOf, pickCandidate, routeCandidates, sameCategory, sancaySearchPath, searchGames, searchOptions } from '../_shared/topup/logic.ts';
-import { advance, createIO, dispatch, duitkuEnabled, loadRoutes, midtransEnabled, paymentMethods, previewSancayGame, refresh, syncGame } from '../_shared/topup/service.ts';
+import { INVOICE_RE, dokuReady, midtransReady, packOf, pickCandidate, routeCandidates, sameCategory, sancaySearchPath, searchGames, searchOptions } from '../_shared/topup/logic.ts';
+import { advance, createIO, dispatch, gatewaysOn, loadRoutes, paymentMethods, previewSancayGame, refresh, syncGame } from '../_shared/topup/service.ts';
 
 const env = readEnv();
 const io = createIO(env);
@@ -67,10 +67,10 @@ Deno.serve(async (req) => {
       case 'pay_preview': {
         // Perbandingan biaya per metode untuk satu nominal (halaman Pembayaran CMS).
         // Satu panggilan getpaymentmethod per klik, tanpa polling. Biaya Duitku langsung
-        // dari Duitku; Midtrans dari tarif yang diisi admin.
+        // dari Duitku; Midtrans dan DOKU dari tarif yang diisi admin.
         const amount = Math.round(Number(body.amount));
         if (!Number.isInteger(amount) || amount < 1000 || amount > 10_000_000) return reply(400, { error: 'Nominal tidak valid (Rp1.000 sampai Rp10.000.000).' });
-        const enabled = { duitku: duitkuEnabled(env), midtrans: midtransEnabled(env) };
+        const enabled = gatewaysOn(env);
         const [routes, [s]] = await Promise.all([loadRoutes(io), io.select('topup_settings?id=eq.1&select=fee_by_buyer')]);
         const feeByBuyer = s?.fee_by_buyer !== false;
         let dk: Awaited<ReturnType<typeof paymentMethods>> = [];
@@ -84,16 +84,19 @@ Deno.serve(async (req) => {
         }
         const mapped = new Set(routes.flatMap((r) => r.duitku_codes ?? []));
         const rows = routes.map((r) => {
-          const cands = routeCandidates(r, dk, amount, { duitku: enabled.duitku && !duitkuError, midtrans: enabled.midtrans });
+          const cands = routeCandidates(r, dk, amount, { ...enabled, duitku: enabled.duitku && !duitkuError });
           const pick = pickCandidate(r, cands, amount, feeByBuyer);
           const auto = pickCandidate({ ...r, mode: 'auto' }, cands, amount, feeByBuyer);
           const d = cands.find((c) => c.gateway === 'duitku');
           const m = cands.find((c) => c.gateway === 'midtrans');
+          const k = cands.find((c) => c.gateway === 'doku');
           return {
             code: r.code,
             duitku: d ? { code: d.gatewayCode, fee: d.fee, min: d.min } : null,
             midtrans: m ? { code: m.gatewayCode, fee: m.fee, min: m.min } : null,
             midtrans_ready: midtransReady(r),
+            doku: k ? { code: k.gatewayCode, fee: k.fee, min: k.min } : null,
+            doku_ready: dokuReady(r),
             chosen: pick?.gateway ?? null,
             cheapest: auto?.gateway ?? null,
           };

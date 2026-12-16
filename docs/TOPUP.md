@@ -1,7 +1,7 @@
 # Top Up Game (vanillate.id/topup)
 
 Toko top up game yang terhubung ke distributor **SANCAY VAULT** (tier Secret,
-`https://sancayprotocol.com/api/vsecret`) dengan pembayaran **Duitku** dan **Midtrans** (gateway termurah per metode, `docs/TOPUP-PEMBAYARAN.md`)
+`https://sancayprotocol.com/api/vsecret`) dengan pembayaran **Duitku**, **Midtrans**, dan **DOKU** (gateway termurah per metode, `docs/TOPUP-PEMBAYARAN.md`)
 (QRIS, VA, e-wallet). Bawaan **mati** (`topup_settings.enabled = false`) sampai
 pemilik menyalakannya di `/admin/topup/katalog`.
 
@@ -312,6 +312,10 @@ pasti tidak pernah dicocokkan dengan pack lain.
    dashboard Midtrans (Settings › Configuration) diisi URL `topup-webhook` yang
    sama. Tarif per metode diisi di `/admin/topup/pembayaran`. Rincian:
    `docs/TOPUP-PEMBAYARAN.md`.
+3c. **DOKU** (opsional, gateway ketiga): secret `DOKU_CLIENT_ID`,
+   `DOKU_SECRET_KEY`, `DOKU_SANDBOX`. URL notifikasi dikirim per pesanan ke
+   `topup-webhook`. Tarif per metode diisi di `/admin/topup/pembayaran`.
+   Rincian: `docs/TOPUP-PEMBAYARAN.md` §4a.
 4. **Sancay**: URL webhook =
    `https://lvfwopnvvqncopvathop.supabase.co/functions/v1/topup-webhook`.
 5. **Database**: terapkan `supabase/topup.sql` (aditif, idempoten). Rollback

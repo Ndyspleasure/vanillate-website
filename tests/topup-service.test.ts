@@ -17,6 +17,8 @@ function fakeIO(o: {
   relay?: (method: string, path: string, body?: any) => { status: number; data: any };
   duitku?: (path: string, body: any) => any;
   midtrans?: (method: string, path: string, body?: any) => { status: number; data: any };
+  doku?: (method: string, path: string, body?: any) => { status: number; data: any };
+  dokuKey?: string;
   select?: (q: string) => any[];
   routes?: PayRoute[];
   gateway?: string;
@@ -27,6 +29,7 @@ function fakeIO(o: {
     env: {
       supabaseUrl: 'https://x.supabase.co', serviceKey: 'svc', relayUrl: 'https://relay', relaySecret: 's'.repeat(40),
       duitkuMerchant: 'D0001', duitkuKey: 'KEY', duitkuSandbox: true, midtransServerKey: o.midtransKey ?? '', midtransSandbox: true,
+      dokuClientId: o.dokuKey ? 'BRN-0001' : '', dokuSecretKey: o.dokuKey ?? '', dokuSandbox: true,
       siteUrl: 'https://vanillate.id',
       callbackUrl: 'https://cb', discordWebhook: 'https://discord', resendKey: '', mailFrom: '',
     },
@@ -40,6 +43,7 @@ function fakeIO(o: {
     async relay(method, path, body) { calls.push({ kind: 'relay', name: `${method} ${path}`, args: body }); return o.relay?.(method, path, body) ?? { status: 504, data: {} }; },
     async duitku(path, body) { calls.push({ kind: 'duitku', name: path, args: body }); return o.duitku?.(path, body) ?? {}; },
     async midtrans(method, path, body) { calls.push({ kind: 'midtrans', name: `${method} ${path}`, args: body }); return o.midtrans?.(method, path, body) ?? { status: 500, data: {} }; },
+    async doku(method, path, body) { calls.push({ kind: 'doku', name: `${method} ${path}`, args: body }); return o.doku?.(method, path, body) ?? { status: 500, data: {} }; },
     async discord(p) { calls.push({ kind: 'discord', name: 'post', args: p }); },
     async email(to) { calls.push({ kind: 'email', name: to }); },
   };
@@ -389,4 +393,64 @@ test('handlePaid Midtrans: notifikasi tidak dipercaya; status dicek ke Midtrans 
 
   const lain = fakeIO({ gateway: 'midtrans', midtransKey: 'x', midtrans: () => ({ status: 200, data: { order_id: 'VT000000XXXXXXXX', transaction_status: 'settlement', gross_amount: '23200.00' } }) });
   assert.equal(await handlePaid(lain.io, ORDER.invoice, 'midtrans'), 'not_paid', 'jawaban untuk order lain tidak dipakai');
+});
+
+// ─── DOKU ────────────────────────────────────────────────────────────────────
+
+const QRIS_DOKU = [route('QRIS', 'QRIS', ['SP'], { doku_code: 'QRIS', doku_fee_pct: 0.5, doku_fee_checked_at: '2026-12-01T00:00:00Z' })];
+
+test('checkout DOKU: termurah → POST /checkout/v1/payment satu metode, notifikasi per pesanan ke webhook', async () => {
+  const { io, calls } = fakeIO({
+    dokuKey: 'SK-x', routes: QRIS_DOKU,
+    rpc: { topup_order_create: () => ({ ok: true, subtotal: 50000, fee_by_buyer: true, expiry_min: 30, game_name: 'ML', product_name: '86' }) },
+    duitku: () => ({ paymentFee: [{ paymentMethod: 'SP', paymentName: 'QRIS', totalFee: '660' }] }),
+    doku: () => ({ status: 200, data: { message: ['SUCCESS'], response: { payment: { token_id: 'tok-dk', url: 'https://sandbox.doku.com/checkout-link-v2/tok-dk' } } } }),
+  });
+  const r = await checkout(io, { invoice: 'VT261216DK000001', lookupKey: 'k', userId: null, input: { ...INPUT, wa: '6281234567890' } });
+  assert.deepEqual(r, { ok: true, invoice: 'VT261216DK000001', key: 'k', total: 50250, payUrl: 'https://sandbox.doku.com/checkout-link-v2/tok-dk' });
+  const gw = calls.find((c) => c.name === 'topup_order_set_gateway')!;
+  assert.equal(gw.args.p_gateway, 'doku');
+  assert.ok(calls.indexOf(gw) < calls.findIndex((c) => c.kind === 'doku'), 'gateway dicatat sebelum tagihan dibuat');
+  const req = calls.find((c) => c.kind === 'doku')!;
+  assert.equal(req.name, 'POST /checkout/v1/payment');
+  assert.equal(req.args.order.amount, 50250);
+  assert.equal(req.args.order.invoice_number, 'VT261216DK000001');
+  assert.deepEqual(req.args.payment, { payment_due_date: 30, payment_method_types: ['QRIS'] });
+  assert.equal(req.args.order.line_items[0].price, 50250);
+  assert.equal(req.args.customer.phone, '6281234567890');
+  assert.equal(req.args.additional_info.override_notification_url, 'https://cb');
+  assert.match(req.args.order.callback_url, /invoice\/\?id=VT261216DK000001&k=k$/);
+  const set = calls.find((c) => c.name === 'topup_order_set_payment')!.args;
+  assert.equal(set.p_ref, 'tok-dk');
+  assert.equal(set.p_fee, 250);
+  assert.equal(calls.some((c) => c.name === '/v2/inquiry'), false);
+});
+
+test('checkout DOKU: ditolak → pesanan dibatalkan, catatan admin berisi pesan DOKU', async () => {
+  const { io, calls } = fakeIO({
+    dokuKey: 'SK-x', routes: [route('QRIS', 'QRIS', [], { doku_code: 'QRIS', doku_fee_pct: 0.5, doku_fee_checked_at: '2026-12-01T00:00:00Z' })],
+    rpc: { topup_order_create: () => ({ ok: true, subtotal: 50000, fee_by_buyer: true, expiry_min: 30, game_name: 'ML', product_name: '86' }) },
+    doku: () => ({ status: 400, data: { error_messages: ['payment.payment_method_types tidak aktif'] } }),
+  });
+  const r = await checkout(io, { invoice: 'VT261216DK000002', lookupKey: 'k', userId: null, input: INPUT });
+  assert.equal(r.ok, false);
+  assert.match(calls.find((c) => c.name === 'topup_order_cancel')!.args.p_note, /doku: payment\.payment_method_types tidak aktif/);
+});
+
+test('handlePaid DOKU: status dicek ke DOKU, hanya SUCCESS untuk invoice yang sama', async () => {
+  const pending = fakeIO({ gateway: 'doku', dokuKey: 'x', doku: () => ({ status: 200, data: { order: { invoice_number: ORDER.invoice, amount: 23200 }, transaction: { status: 'PENDING' } } }) });
+  assert.equal(await handlePaid(pending.io, ORDER.invoice, 'doku'), 'not_paid');
+  assert.equal(pending.calls.find((c) => c.kind === 'doku')!.name, `GET /orders/v1/status/${ORDER.invoice}`);
+  const lunas = fakeIO({
+    gateway: 'doku', dokuKey: 'x',
+    doku: () => ({ status: 200, data: { order: { invoice_number: ORDER.invoice, amount: '23200' }, transaction: { status: 'SUCCESS', original_request_id: 'req-1' } } }),
+    rpc: { topup_order_mark_paid: () => ORDER, topup_order_claim_dispatch: () => null },
+  });
+  assert.equal(await handlePaid(lunas.io, ORDER.invoice, 'doku'), 'paid');
+  assert.deepEqual(lunas.calls.find((c) => c.name === 'topup_order_mark_paid')!.args, { p_invoice: ORDER.invoice, p_amount: 23200, p_ref: 'req-1' });
+  const lain = fakeIO({ gateway: 'doku', dokuKey: 'x', doku: () => ({ status: 200, data: { order: { invoice_number: 'VT000000XXXXXXXX', amount: 23200 }, transaction: { status: 'SUCCESS' } } }) });
+  assert.equal(await handlePaid(lain.io, ORDER.invoice, 'doku'), 'not_paid');
+  const salah = fakeIO({ gateway: 'duitku', dokuKey: 'x' });
+  assert.equal(await handlePaid(salah.io, ORDER.invoice, 'doku'), 'wrong_gateway');
+  assert.equal(salah.calls.some((c) => c.kind === 'doku'), false);
 });
