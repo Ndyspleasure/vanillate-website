@@ -283,6 +283,22 @@ export async function vaultBalance(io: IO): Promise<number | null> {
   return r.status === 200 ? parseVaultBalance(r.data) : null;
 }
 
+/** Nomor WA untuk DOKU: format {kode negara}{nomor}, mis. 6281122334455 (maks. 16 digit). */
+export function dokuPhone(wa: string | null | undefined): string | null {
+  let d = String(wa ?? '').replace(/[^0-9]/g, '');
+  if (d.startsWith('0')) d = '62' + d.slice(1);
+  else if (d.startsWith('8')) d = '62' + d;
+  return /^[1-9][0-9]{7,15}$/.test(d) ? d : null;
+}
+
+/** Alasan penolakan DOKU apa adanya (bentuk jawaban berbeda per jenis error). */
+export function dokuError(data: any): string {
+  if (Array.isArray(data?.error_messages)) return data.error_messages.join('; ');
+  if (Array.isArray(data?.message)) return data.message.join('; ');
+  if (data?.error?.message) return `${data.error.code ?? ''} ${data.error.message}`.trim();
+  try { return JSON.stringify(data ?? {}).slice(0, 250); } catch { return ''; }
+}
+
 export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult> {
   // Saldo Vault dibaca sebelum pesanan dibuat: nominal yang modalnya melebihi saldo
   // ditolak di database sebelum pembeli ditagih (docs/TOPUP.md §3d).
@@ -352,15 +368,14 @@ export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult>
         line_items: [{ id: String(a.input.product_id), name: productDetails.slice(0, 50), price: total, quantity: 1 }],
       },
       payment: { payment_due_date: created.expiry_min, payment_method_types: [pick.gatewayCode] },
-      customer: { name: 'Vanillate Top Up', email: a.input.email ?? 'topup@vanillate.id', ...(a.input.wa ? { phone: a.input.wa } : {}) },
+      customer: { name: 'Vanillate Top Up', email: a.input.email ?? 'topup@vanillate.id', ...(dokuPhone(a.input.wa) ? { phone: dokuPhone(a.input.wa) } : {}) },
       // Notifikasi pesanan ini selalu ke topup-webhook, tidak bergantung setelan per channel di Back Office.
       additional_info: { override_notification_url: io.env.callbackUrl },
     });
     const url = res.data?.response?.payment?.url;
     const token = res.data?.response?.payment?.token_id;
     if (res.status >= 300 || typeof url !== 'string' || !url.startsWith('https://')) {
-      const why = Array.isArray(res.data?.error_messages) ? res.data.error_messages.join('; ') : `HTTP ${res.status}`;
-      return fail('Tagihan pembayaran gagal dibuat. Coba lagi atau pilih metode lain.', `doku: ${String(why).slice(0, 200)}`);
+      return fail('Tagihan pembayaran gagal dibuat. Coba lagi atau pilih metode lain.', `doku: HTTP ${res.status} ${dokuError(res.data)}`.slice(0, 300));
     }
     pay = { ref: typeof token === 'string' && token ? token.slice(0, 200) : a.invoice, url, code: null, qr: null };
   } else if (pick.gateway === 'midtrans') {

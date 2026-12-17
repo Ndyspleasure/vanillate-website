@@ -1,7 +1,7 @@
 // Tes alur layanan Top Up (supabase/functions/_shared/topup/service.ts) dengan io palsu.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkout, dispatch, parseVaultBalance, inquiryErrorMessage, handlePaid, refresh, resolvePayment, previewSancayGame, syncGame, type IO } from '../supabase/functions/_shared/topup/service.ts';
+import { checkout, dispatch, dokuError, dokuPhone, parseVaultBalance, inquiryErrorMessage, handlePaid, refresh, resolvePayment, previewSancayGame, syncGame, type IO } from '../supabase/functions/_shared/topup/service.ts';
 import type { PayRoute } from '../supabase/functions/_shared/topup/logic.ts';
 
 type Call = { kind: string; name: string; args?: any };
@@ -434,7 +434,7 @@ test('checkout DOKU: ditolak → pesanan dibatalkan, catatan admin berisi pesan 
   });
   const r = await checkout(io, { invoice: 'VT261216DK000002', lookupKey: 'k', userId: null, input: INPUT });
   assert.equal(r.ok, false);
-  assert.match(calls.find((c) => c.name === 'topup_order_cancel')!.args.p_note, /doku: payment\.payment_method_types tidak aktif/);
+  assert.match(calls.find((c) => c.name === 'topup_order_cancel')!.args.p_note, /doku: HTTP 400 payment\.payment_method_types tidak aktif/);
 });
 
 test('handlePaid DOKU: status dicek ke DOKU, hanya SUCCESS untuk invoice yang sama', async () => {
@@ -493,4 +493,16 @@ test('checkout: relay tidak terjangkau → pesanan tetap dibuat tanpa angka sald
   const { io, calls } = fakeIO({ rpc: { topup_order_create: () => ({ ok: false, error: 'x' }) } });
   await checkout(io, { invoice: 'VT261213AAAAAAAA', lookupKey: 'k', userId: null, input: INPUT });
   assert.equal('vault_balance' in calls.find((c) => c.name === 'topup_order_create')!.args.p, false);
+});
+
+test('DOKU: nomor WA dirapikan ke format kode negara, alasan penolakan tercatat', () => {
+  assert.equal(dokuPhone('0812-3456-7890'), '6281234567890');
+  assert.equal(dokuPhone('+62 812 3456 7890'), '6281234567890');
+  assert.equal(dokuPhone('81234567890'), '6281234567890');
+  assert.equal(dokuPhone('12'), null);
+  assert.equal(dokuPhone(null), null);
+  assert.equal(dokuError({ error_messages: ['a', 'b'] }), 'a; b');
+  assert.equal(dokuError({ message: ['INVALID'] }), 'INVALID');
+  assert.equal(dokuError({ error: { code: 'X1', message: 'bad' } }), 'X1 bad');
+  assert.equal(dokuError({ foo: 1 }), '{"foo":1}');
 });
