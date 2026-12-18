@@ -19,7 +19,7 @@
 
 import { CORS, json, rateLimited, readEnv, userFromRequest } from '../_shared/topup/env.ts';
 import { INVOICE_RE, newInvoice, newLookupKey, normalizeWa, parseCheckout, publicOrder, safeEqual, voucherDiscount, voucherInfo } from '../_shared/topup/logic.ts';
-import { advance, anyGateway, checkout, createIO, duitkuEnabled, loadRoutes, paymentMethods, resolvePayment, type PayMethod } from '../_shared/topup/service.ts';
+import { advance, anyGateway, checkout, recheckUnpaidSnap, createIO, duitkuEnabled, loadRoutes, paymentMethods, resolvePayment, type PayMethod } from '../_shared/topup/service.ts';
 import type { PayRoute } from '../_shared/topup/logic.ts';
 
 const env = readEnv();
@@ -148,6 +148,9 @@ Deno.serve(async (req) => {
         o = (await loadOrder(invoice)) ?? o;
       } else if (o.status === 'unpaid' && o.pay_expires_at && new Date(o.pay_expires_at).getTime() < Date.now() - 15 * 60_000) {
         await io.rpc('topup_expire_unpaid', {});
+        o = (await loadOrder(invoice)) ?? o;
+      } else if (await recheckUnpaidSnap(io, o)) {
+        // VA SNAP terbayar tetapi notifikasi DOKU belum sampai.
         o = (await loadOrder(invoice)) ?? o;
       }
       return reply(200, { order: publicOrder(o) });

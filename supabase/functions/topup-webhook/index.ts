@@ -14,6 +14,15 @@
 //     Digest = SHA-256 body), lalu status DICEK ULANG ke DOKU (GET /orders/v1/status).
 //     Status FAILED dari Checkout diabaikan sesuai panduan DOKU. URL ini dikirim per
 //     pesanan lewat additional_info.override_notification_url.
+//  1d. DOKU Direct API SNAP (VA yang nomornya tampil di invoice):
+//     - Permintaan token B2B dari DOKU (header X-CLIENT-KEY, body grantType):
+//       X-SIGNATURE diverifikasi dengan public key DOKU (DOKU_PUBLIC_KEY), lalu kita
+//       menerbitkan token 900 detik tanpa tabel (HMAC dengan Secret Key).
+//     - Notifikasi pembayaran (header X-PARTNER-ID + X-SIGNATURE, body trxId):
+//       token + tanda tangan HMAC-SHA512 diverifikasi, lalu status DICEK ULANG ke DOKU.
+//       Notifikasi yang tidak lolos verifikasi tetap hanya memicu satu cek ulang
+//       (dibatasi 30 detik per pesanan) dan dijawab 401.
+//     Path apa pun di bawah /functions/v1/topup-webhook diterima (mis. .../v1.1/transfer-va/payment).
 //  2. Webhook Sancay (header X-Vault-Event): tanda tangannya memakai API key
 //     Sancay, yang sengaja TIDAK ada di sini (hanya di VPS). Isinya diperlakukan
 //     sebagai PETUNJUK saja: status order diambil ulang lewat relay, harga
@@ -24,6 +33,10 @@
 import { json, readEnv } from '../_shared/topup/env.ts';
 import { INVOICE_RE, parseDokuNotification, parseDuitkuCallback, verifyDokuNotification, parseMidtransNotification, verifyDuitkuCallback, verifyMidtransNotification } from '../_shared/topup/logic.ts';
 import { createIO, handlePaid, refresh, syncGame } from '../_shared/topup/service.ts';
+import {
+  bearer, importSnapPublicKey, parseSnapNotification, snapCheckNotifyToken, snapIssueNotifyToken, snapNotifyReply,
+  snapTimestamp, snapVerifyAsymmetric, snapVerifySymmetric, SNAP_NOTIFY_TOKEN_TTL,
+} from '../_shared/topup/doku-snap.ts';
 
 const env = readEnv();
 const io = createIO(env);
@@ -54,6 +67,51 @@ async function sancayHint(event: string, raw: string): Promise<Response> {
   return json(200, { ok: true, ignored: event });
 }
 
+/** Permintaan token B2B dari DOKU sebelum mengirim notifikasi SNAP. */
+async function snapTokenRequest(req: Request): Promise<Response> {
+  const head = { 'X-CLIENT-KEY': env.dokuClientId, 'X-TIMESTAMP': snapTimestamp() };
+  const deny = (msg: string) => json(401, { responseCode: '4017300', responseMessage: msg }, head);
+  const clientKey = req.headers.get('x-client-key') ?? '';
+  const ts = req.headers.get('x-timestamp') ?? '';
+  const sig = req.headers.get('x-signature') ?? '';
+  if (!env.dokuClientId || !env.dokuSecretKey || clientKey !== env.dokuClientId) return deny('Unauthorized. Unknown Client');
+  const pub = await importSnapPublicKey(env.dokuPublicKey ?? '');
+  if (!pub) {
+    console.error('[topup-webhook] permintaan token SNAP ditolak: DOKU_PUBLIC_KEY belum diisi atau tidak bisa dibaca');
+    return deny('Unauthorized. Public Key Not Configured');
+  }
+  if (!ts || !sig || !(await snapVerifyAsymmetric(pub, clientKey, ts, sig))) return deny('Unauthorized. Invalid Signature');
+  return json(200, {
+    responseCode: '2007300', responseMessage: 'Successful',
+    accessToken: await snapIssueNotifyToken(env.dokuSecretKey), tokenType: 'Bearer', expiresIn: String(SNAP_NOTIFY_TOKEN_TTL),
+    additionalInfo: {},
+  }, head);
+}
+
+/** Notifikasi pembayaran VA SNAP. Isinya hanya pemicu; lunas dipastikan lewat cek status. */
+async function snapNotification(req: Request, raw: string): Promise<Response> {
+  const n = parseSnapNotification(raw);
+  if (!n) return json(400, { responseCode: '4002500', responseMessage: 'Bad Request' });
+  const reply = (http: number, code: string, msg: string) => json(http, snapNotifyReply(code, msg, n.body));
+  if (!INVOICE_RE.test(n.invoice)) return reply(404, '4042512', 'Invalid Bill/Virtual Account');
+  const url = new URL(req.url);
+  const sub = url.pathname.replace(/^.*?\/topup-webhook/, '');
+  const paths = [url.pathname, `/functions/v1${url.pathname}`, new URL(env.callbackUrl).pathname + sub, sub];
+  const token = bearer(req.headers.get('authorization'));
+  const verified = req.headers.get('x-partner-id') === env.dokuClientId
+    && await snapCheckNotifyToken(env.dokuSecretKey, token)
+    && await snapVerifySymmetric(env.dokuSecretKey, 'POST', paths, token, raw, req.headers.get('x-timestamp') ?? '', req.headers.get('x-signature') ?? '');
+  if (!verified) {
+    console.error(`[topup-webhook] notifikasi SNAP ${n.invoice} tidak lolos verifikasi, hanya dicek ulang`);
+    if (await io.rpc('topup_order_claim_check', { p_invoice: n.invoice })) await handlePaid(io, n.invoice, 'doku');
+    return reply(401, '4012500', 'Unauthorized. Invalid Token or Signature');
+  }
+  const r = await handlePaid(io, n.invoice, 'doku');
+  if (r === 'not_paid') return reply(500, '5002500', 'General Error. Payment Not Confirmed Yet');
+  if (r === 'wrong_gateway') return reply(404, '4042512', 'Invalid Bill/Virtual Account');
+  return reply(200, '2002500', 'Successful');
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json(405, { error: 'METHOD_NOT_ALLOWED' });
   if (!env.serviceKey) return json(503, { error: 'NOT_CONFIGURED' });
@@ -63,6 +121,9 @@ Deno.serve(async (req) => {
   try {
     const event = req.headers.get('x-vault-event');
     if (event) return await sancayHint(event.slice(0, 40), raw);
+
+    if (req.headers.get('x-client-key') && /client_credentials/.test(raw)) return await snapTokenRequest(req);
+    if (req.headers.get('x-partner-id') && req.headers.get('x-signature')) return await snapNotification(req, raw);
 
     const dokuSig = req.headers.get('signature');
     if (dokuSig && /^HMACSHA256=/i.test(dokuSig.trim()) && req.headers.get('client-id')) {

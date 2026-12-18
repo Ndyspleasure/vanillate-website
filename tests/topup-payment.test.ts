@@ -7,7 +7,7 @@ import {
   midtransAuth, midtransFee, midtransPaid, parseCheckout, parseMidtransNotification, payTotal, pickCandidate,
   resolveRoutes, routeCandidates, sha512Hex, verifyMidtransNotification, type PayRoute,
 } from '../supabase/functions/_shared/topup/logic.ts';
-import { parseDokuCode, parseDuitkuCodes, tarifBasi } from '../src/lib/topup/payment.ts';
+import { parseDokuCode, parseDuitkuCodes, parseSnapVa, tarifBasi } from '../src/lib/topup/payment.ts';
 
 const route = (code: string, extra: Partial<PayRoute> = {}): PayRoute => ({
   code, name: code, kind: 'other', sort: 10, mode: 'auto', duitku_codes: [], midtrans_code: null,
@@ -186,4 +186,13 @@ test('model CMS: kode DOKU', () => {
   assert.deepEqual(parseDokuCode(''), { ok: true, code: null });
   assert.equal(parseDokuCode('QRIS;DROP').ok, false);
   assert.equal(parseDokuCode('1QRIS').ok, false);
+});
+
+test('parseSnapVa: channel dan partnerServiceId diisi berdua atau kosong berdua', () => {
+  assert.deepEqual(parseSnapVa(' virtual_account_bri ', ' 13925 '), { ok: true, channel: 'VIRTUAL_ACCOUNT_BRI', psid: '13925' });
+  assert.deepEqual(parseSnapVa('', ''), { ok: true, channel: null, psid: null });
+  assert.equal(parseSnapVa('VIRTUAL_ACCOUNT_BRI', '').ok, false);
+  assert.equal(parseSnapVa('QRIS', '13925').ok, false);
+  assert.equal(parseSnapVa('VIRTUAL_ACCOUNT_BRI', '12 345').ok, false);
+  assert.equal(parseSnapVa('VIRTUAL_ACCOUNT_BRI', '123456789').ok, false);
 });

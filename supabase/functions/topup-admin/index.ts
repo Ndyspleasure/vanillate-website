@@ -106,7 +106,7 @@ Deno.serve(async (req) => {
           };
         });
         const unmapped = dk.filter((x) => !mapped.has(x.code)).map((x) => ({ code: x.code, name: x.name, fee: x.fee }));
-        return reply(200, { amount, fee_by_buyer: feeByBuyer, enabled, duitku_error: duitkuError, rows, unmapped });
+        return reply(200, { amount, fee_by_buyer: feeByBuyer, enabled, snap: Boolean(env.dokuPrivateKey && enabled.doku), duitku_error: duitkuError, rows, unmapped });
       }
       case 'nickname_games': {
         const r = await io.relay('GET', '/nickname/games');

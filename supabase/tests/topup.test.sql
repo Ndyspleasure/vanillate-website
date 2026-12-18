@@ -691,6 +691,27 @@ begin
   if not ok then raise exception 'GAGAL: gateway doku'; end if;
   raise notice 'LULUS: gateway DOKU';
 end $$;
+
+-- DOKU SNAP VA: kolom channel + partnerServiceId, divalidasi.
+do $$
+declare ok boolean;
+begin
+  update public.topup_pay_methods set doku_snap_channel = 'VIRTUAL_ACCOUNT_BRI', doku_snap_psid = '13925' where code = 'BRI_VA';
+  select doku_snap_psid = '13925' into ok from public.topup_pay_methods where code = 'BRI_VA';
+  if not ok then raise exception 'GAGAL: SNAP BRI tidak tersimpan'; end if;
+  begin
+    update public.topup_pay_methods set doku_snap_psid = '12 34' where code = 'BRI_VA';
+    raise exception 'GAGAL: partnerServiceId aneh diterima';
+  exception when check_violation then null;
+  end;
+  begin
+    update public.topup_pay_methods set doku_snap_channel = 'QRIS' where code = 'BRI_VA';
+    raise exception 'GAGAL: channel SNAP bukan VA diterima';
+  exception when check_violation then null;
+  end;
+  update public.topup_pay_methods set doku_snap_channel = null, doku_snap_psid = null where code = 'BRI_VA';
+  raise notice 'LULUS: DOKU SNAP VA';
+end $$;
 -- Kode DOKU yang dikosongkan admin tidak terisi lagi saat skema dijalankan ulang.
 update public.topup_pay_methods set doku_code = null where code = 'OVO';
 -- Pilihan admin tidak ditimpa saat skema dijalankan ulang.
