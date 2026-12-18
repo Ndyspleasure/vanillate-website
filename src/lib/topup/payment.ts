@@ -30,6 +30,21 @@ export function parseDokuCode(raw: string): { ok: true; code: string | null } | 
   return { ok: true, code: c };
 }
 
+/**
+ * DOKU SNAP VA: channel (VIRTUAL_ACCOUNT_...) dan partnerServiceId (1 sampai 8 angka dari DOKU).
+ * Keduanya kosong = metode tetap lewat DOKU Checkout. Harus diisi berdua.
+ */
+export function parseSnapVa(channelRaw: string, psidRaw: string):
+  { ok: true; channel: string | null; psid: string | null } | { ok: false; error: string } {
+  const channel = channelRaw.trim().toUpperCase();
+  const psid = psidRaw.trim();
+  if (!channel && !psid) return { ok: true, channel: null, psid: null };
+  if (!channel || !psid) return { ok: false, error: 'DOKU SNAP butuh channel dan partnerServiceId sekaligus. Kosongkan keduanya untuk memakai DOKU Checkout.' };
+  if (!/^VIRTUAL_ACCOUNT_[A-Z0-9_]{2,40}$/.test(channel)) return { ok: false, error: `Channel SNAP "${channelRaw.trim()}" tidak valid (contoh: VIRTUAL_ACCOUNT_BRI).` };
+  if (!/^[0-9]{1,8}$/.test(psid)) return { ok: false, error: `partnerServiceId "${psid}" tidak valid (1 sampai 8 angka dari DOKU, tanpa spasi).` };
+  return { ok: true, channel, psid };
+}
+
 /** "sp, nq" → ['SP','NQ']. Kode Duitku 2 sampai 4 huruf besar atau angka, maks. 8. */
 export function parseDuitkuCodes(raw: string): { ok: true; codes: string[] } | { ok: false; error: string } {
   const codes = [...new Set(raw.split(/[\s,;]+/).map((c) => c.trim().toUpperCase()).filter(Boolean))];

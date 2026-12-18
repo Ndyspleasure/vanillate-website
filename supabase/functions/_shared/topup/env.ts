@@ -21,6 +21,11 @@ export function readEnv(): TopupEnv {
     dokuClientId: clean(Deno.env.get('DOKU_CLIENT_ID')),
     dokuSecretKey: clean(Deno.env.get('DOKU_SECRET_KEY')),
     dokuSandbox: clean(Deno.env.get('DOKU_SANDBOX')) !== '0',
+    // DOKU Direct API SNAP (VA tampil langsung di invoice). Private key RSA merchant
+    // (pasangannya diunggah ke DOKU) dan public key DOKU (verifikasi permintaan token).
+    // Kosong = tetap DOKU Checkout. Tidak di-trim tanda kutipnya karena berbentuk PEM.
+    dokuPrivateKey: (Deno.env.get('DOKU_PRIVATE_KEY') ?? '').trim(),
+    dokuPublicKey: (Deno.env.get('DOKU_PUBLIC_KEY') ?? '').trim(),
     siteUrl: (clean(Deno.env.get('TOPUP_SITE_URL')) || 'https://vanillate.id').replace(/\/+$/, ''),
     callbackUrl: clean(Deno.env.get('TOPUP_CALLBACK_URL')) || `${supabaseUrl}/functions/v1/topup-webhook`,
     discordWebhook: clean(Deno.env.get('TOPUP_DISCORD_WEBHOOK_URL')),

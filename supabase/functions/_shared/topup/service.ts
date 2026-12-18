@@ -12,6 +12,11 @@ import {
   relayHeaders, resolveRoutes, retryableSancayError, rupiah,
   type Gateway, type GatewayMethod, type PayRoute, type PriceRule, type ResolvedRoute,
 } from './logic.ts';
+import {
+  importSnapPrivateKey, parseSnapRef, snapAsymmetricSignature, snapCreateVaBody, snapCustomerNo, snapCustomerNoFrom,
+  snapError, snapExternalId, snapPartnerServiceId, snapRef, snapStatusBody, snapStatusPaid, snapSymmetricSignature,
+  snapTimestamp, snapVaNumber, SNAP_CREATE_VA_PATH, SNAP_STATUS_VA_PATH, SNAP_TOKEN_PATH,
+} from './doku-snap.ts';
 
 export interface TopupEnv {
   supabaseUrl: string;
@@ -26,6 +31,10 @@ export interface TopupEnv {
   dokuClientId: string;
   dokuSecretKey: string;
   dokuSandbox: boolean;
+  /** PEM private key merchant untuk DOKU SNAP (kosong = SNAP mati, tetap Checkout). */
+  dokuPrivateKey?: string;
+  /** PEM public key DOKU, untuk memverifikasi permintaan token notifikasi SNAP. */
+  dokuPublicKey?: string;
   siteUrl: string;
   callbackUrl: string;
   discordWebhook: string;
@@ -44,6 +53,8 @@ export interface IO {
   midtrans(method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ status: number; data: any }>;
   /** DOKU: permintaan bertanda tangan (path = Request-Target, mis. '/checkout/v1/payment'). */
   doku(method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ status: number; data: any }>;
+  /** DOKU Direct API SNAP: token B2B (di-cache) + tanda tangan simetris. Opsional supaya io uji lama tetap jalan. */
+  snap?(method: 'POST', path: string, body: unknown): Promise<{ status: number; data: any }>;
   discord(payload: Record<string, unknown>): Promise<void>;
   email(to: string, subject: string, html: string): Promise<void>;
   env: TopupEnv;
@@ -119,6 +130,34 @@ export function createIO(env: TopupEnv, fetchImpl: typeof fetch = fetch): IO {
         return { status: 504, data: { error_messages: [`doku_unreachable: ${String(err).slice(0, 120)}`] } };
       }
     },
+    async snap(method, path, body) {
+      const token = await snapToken(env, fetchImpl);
+      if (!token.ok) return { status: token.status, data: token.data };
+      const raw = JSON.stringify(body);
+      const ts = snapTimestamp();
+      try {
+        const res = await fetchImpl(`${dokuBase(env.dokuSandbox)}${path}`, {
+          method,
+          headers: {
+            ...JSON_HEADERS, Accept: 'application/json',
+            Authorization: `Bearer ${token.token}`,
+            'X-PARTNER-ID': env.dokuClientId,
+            'X-EXTERNAL-ID': snapExternalId(),
+            'X-TIMESTAMP': ts,
+            'X-SIGNATURE': await snapSymmetricSignature(env.dokuSecretKey, method, path, token.token, raw, ts),
+            'CHANNEL-ID': 'H2H',
+          },
+          body: raw,
+          signal: AbortSignal.timeout(20_000),
+        });
+        const data = await res.json().catch(() => ({}));
+        // Token dicabut atau kedaluwarsa lebih cepat: buang cache, panggilan berikutnya minta baru.
+        if (res.status === 401) snapCache = null;
+        return { status: res.status, data };
+      } catch (err) {
+        return { status: 504, data: { responseMessage: `doku_unreachable: ${String(err).slice(0, 120)}` } };
+      }
+    },
     async discord(payload) {
       if (!env.discordWebhook) return;
       await fetchImpl(env.discordWebhook, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(payload) }).catch(() => {});
@@ -132,6 +171,53 @@ export function createIO(env: TopupEnv, fetchImpl: typeof fetch = fetch): IO {
       }).catch(() => {});
     },
   };
+}
+
+// ─── DOKU SNAP: token B2B ────────────────────────────────────────────────────
+// Satu token per instance fungsi (berlaku 900 detik), diperbarui 60 detik sebelum habis.
+
+let snapCache: { token: string; until: number; key: string } | null = null;
+
+async function snapToken(env: TopupEnv, fetchImpl: typeof fetch): Promise<{ ok: true; token: string } | { ok: false; status: number; data: any }> {
+  const cacheKey = `${env.dokuSandbox}:${env.dokuClientId}`;
+  if (snapCache && snapCache.key === cacheKey && snapCache.until > Date.now()) return { ok: true, token: snapCache.token };
+  const key = await importSnapPrivateKey(env.dokuPrivateKey ?? '');
+  if (!key) return { ok: false, status: 500, data: { responseMessage: 'DOKU_PRIVATE_KEY tidak bisa dibaca (harus PEM RSA)' } };
+  const ts = snapTimestamp();
+  try {
+    const res = await fetchImpl(`${dokuBase(env.dokuSandbox)}${SNAP_TOKEN_PATH}`, {
+      method: 'POST',
+      headers: {
+        ...JSON_HEADERS, Accept: 'application/json',
+        'X-CLIENT-KEY': env.dokuClientId, 'X-TIMESTAMP': ts,
+        'X-SIGNATURE': await snapAsymmetricSignature(key, env.dokuClientId, ts),
+      },
+      body: JSON.stringify({ grantType: 'client_credentials' }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || typeof data?.accessToken !== 'string' || !data.accessToken) {
+      return { ok: false, status: res.status >= 300 ? res.status : 502, data: { ...data, responseMessage: `token: ${snapError(data)}` } };
+    }
+    const life = Math.max(120, Number(data.expiresIn) || 900);
+    snapCache = { token: data.accessToken, until: Date.now() + (life - 60) * 1000, key: cacheKey };
+    return { ok: true, token: data.accessToken };
+  } catch (err) {
+    return { ok: false, status: 504, data: { responseMessage: `token: doku_unreachable ${String(err).slice(0, 120)}` } };
+  }
+}
+
+/** Hanya untuk tes: kosongkan cache token. */
+export function resetSnapToken() {
+  snapCache = null;
+}
+
+/** SNAP VA dipakai untuk metode ini bila kunci ada dan channel + partnerServiceId diisi admin. */
+export function snapVaFor(env: TopupEnv, route: PayRoute): { channel: string; psid: string } | null {
+  if (!env.dokuPrivateKey || !env.dokuClientId || !env.dokuSecretKey) return null;
+  const psid = snapPartnerServiceId(route.doku_snap_psid);
+  const channel = String(route.doku_snap_channel ?? '').trim();
+  return psid && /^VIRTUAL_ACCOUNT_[A-Z0-9_]{2,40}$/.test(channel) ? { channel, psid } : null;
 }
 
 // ─── Duitku ──────────────────────────────────────────────────────────────────
@@ -205,6 +291,22 @@ export async function dokuStatus(io: IO, invoice: string): Promise<{ paid: boole
   };
 }
 
+/**
+ * Status pesanan SNAP VA (POST /orders/v1.0/transfer-va/status). Bila jawaban SNAP
+ * tidak memastikan lunas, cek status Non-SNAP per invoice tetap dicoba.
+ */
+export async function dokuSnapStatus(io: IO, invoice: string, ref: string, expected: number): Promise<{ paid: boolean; amount: number; reference: string }> {
+  const r = parseSnapRef(ref);
+  if (r && io.snap) {
+    const { status, data } = await io.snap('POST', SNAP_STATUS_VA_PATH, snapStatusBody(r.psid, r.customerNo));
+    if (status === 200) {
+      const st = snapStatusPaid(data, expected);
+      if (st.paid) return st;
+    }
+  }
+  return dokuStatus(io, invoice);
+}
+
 // ─── Rute metode (beberapa gateway) ──────────────────────────────────────────
 
 /** Rute metode dari CMS (/admin/topup/pembayaran). Satu SELECT kecil. */
@@ -215,6 +317,7 @@ export async function loadRoutes(io: IO): Promise<PayRoute[]> {
     mt_fee_pct: Number(r.mt_fee_pct) || 0, mt_fee_flat: Number(r.mt_fee_flat) || 0, mt_min: Number(r.mt_min) || 0,
     doku_code: r.doku_code ?? null, doku_fee_pct: Number(r.doku_fee_pct) || 0, doku_fee_flat: Number(r.doku_fee_flat) || 0,
     doku_min: Number(r.doku_min) || 0, doku_fee_checked_at: r.doku_fee_checked_at ?? null,
+    doku_snap_channel: r.doku_snap_channel ?? null, doku_snap_psid: r.doku_snap_psid ?? null,
     duitku_codes: r.duitku_codes ?? [],
   }));
 }
@@ -355,8 +458,31 @@ export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult>
   const returnUrl = `${io.env.siteUrl}/topup/invoice/?id=${a.invoice}&k=${a.lookupKey}`;
   const productDetails = `${created.game_name} ${created.product_name}`;
 
-  let pay: { ref: string; url: string | null; code: string | null; qr: string | null };
-  if (pick.gateway === 'doku') {
+  let pay: { ref: string; url: string | null; code: string | null; qr: string | null } | null = null;
+  const snapVa = pick.gateway === 'doku' && io.snap ? snapVaFor(io.env, route) : null;
+  if (snapVa) {
+    // DOKU Direct API SNAP: nomor VA langsung tampil di halaman invoice kita.
+    // Ditolak DOKU (4xx) = lanjut DOKU Checkout seperti biasa; alasannya dicatat
+    // ke Discord supaya setelan channel dan partnerServiceId bisa dibetulkan.
+    // Tidak terjangkau (5xx/timeout) = pesanan gagal, karena VA mungkin sudah terbit.
+    const customerNo = snapCustomerNo(snapVa.psid);
+    const res = await io.snap!('POST', SNAP_CREATE_VA_PATH, snapCreateVaBody({
+      psid: snapVa.psid, customerNo, channel: snapVa.channel, invoice: a.invoice, amount: total,
+      name: 'Vanillate Top Up', email: a.input.email ?? null, phone: dokuPhone(a.input.wa),
+      expiryMin: created.expiry_min,
+    }));
+    const vaNo = res.status < 300 ? snapVaNumber(res.data) : null;
+    if (vaNo) {
+      pay = { ref: snapRef(snapVa.psid, snapCustomerNoFrom(res.data, customerNo)), url: null, code: vaNo, qr: null };
+    } else if (res.status >= 500 || res.status === 0) {
+      return fail('Tagihan pembayaran gagal dibuat. Coba lagi atau pilih metode lain.', `doku snap: HTTP ${res.status} ${snapError(res.data)}`.slice(0, 300));
+    } else {
+      await io.discord({ content: `⚠️ DOKU SNAP VA ${route.code} ditolak (HTTP ${res.status} ${snapError(res.data)}). Pesanan ${a.invoice} memakai DOKU Checkout. Periksa channel dan partnerServiceId di /admin/topup/pembayaran.`.slice(0, 1900) });
+    }
+  }
+  if (pay) {
+    // VA SNAP sudah terbit.
+  } else if (pick.gateway === 'doku') {
     const res = await io.doku('POST', DOKU_CHECKOUT_PATH, {
       order: {
         amount: total,
@@ -429,6 +555,7 @@ export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult>
       qr: inq.qrString ? String(inq.qrString) : null,
     };
   }
+  if (!pay) return fail('Tagihan pembayaran gagal dibuat. Coba lagi atau pilih metode lain.', 'no_payment');
   await io.rpc('topup_order_set_payment', {
     p_invoice: a.invoice, p_fee: fee, p_total: total, p_pay_name: route.name, p_ref: pay.ref,
     p_url: pay.url, p_code: pay.code, p_qr: pay.qr,
@@ -515,14 +642,14 @@ export async function advance(io: IO, o: any): Promise<void> {
  * bisa lunas dua kali lewat dua gateway).
  */
 export async function handlePaid(io: IO, invoice: string, gateway: Gateway = 'duitku'): Promise<'paid' | 'ignored' | 'not_paid' | 'wrong_gateway'> {
-  const [row] = await io.select(`topup_orders?invoice=eq.${invoice}&select=pay_gateway`);
+  const [row] = await io.select(`topup_orders?invoice=eq.${invoice}&select=pay_gateway,pay_ref,total`);
   if (!row) return 'ignored';
   if ((row.pay_gateway ?? 'duitku') !== gateway) {
     console.error(`[topup] kabar lunas ${invoice} dari ${gateway}, padahal pesanan ditagih di ${row.pay_gateway}`);
     return 'wrong_gateway';
   }
   const st = gateway === 'midtrans' ? await midtransStatus(io, invoice)
-    : gateway === 'doku' ? await dokuStatus(io, invoice)
+    : gateway === 'doku' ? await dokuSnapStatus(io, invoice, String(row.pay_ref ?? ''), Number(row.total) || 0)
     : await duitkuStatus(io, invoice);
   if (!st.paid) return 'not_paid';
   const o = await io.rpc('topup_order_mark_paid', { p_invoice: invoice, p_amount: st.amount, p_ref: st.reference });
@@ -530,6 +657,19 @@ export async function handlePaid(io: IO, invoice: string, gateway: Gateway = 'du
   await io.discord({ content: `💳 Top up **${invoice}** lunas Rp${rupiah(o.total)} (${o.game_name} ${o.product_name}). Mengirim ke Sancay.` });
   await dispatch(io, invoice);
   return 'paid';
+}
+
+/**
+ * Cadangan notifikasi SNAP: saat pembeli membuka halaman invoice pesanan SNAP VA
+ * yang belum lunas, status dicek ulang ke DOKU paling sering sekali per 60 detik
+ * per pesanan (satu UPDATE kecil lewat topup_order_claim_check). Tanpa polling
+ * di server; hanya selama halaman invoice terbuka.
+ */
+export async function recheckUnpaidSnap(io: IO, o: any, now = Date.now()): Promise<boolean> {
+  if (o?.status !== 'unpaid' || o.pay_gateway !== 'doku' || !parseSnapRef(o.pay_ref)) return false;
+  if (o.last_check_at && now - new Date(o.last_check_at).getTime() < 60_000) return false;
+  if (!(await io.rpc('topup_order_claim_check', { p_invoice: o.invoice }))) return false;
+  return (await handlePaid(io, o.invoice, 'doku')) === 'paid';
 }
 
 // ─── Katalog ─────────────────────────────────────────────────────────────────

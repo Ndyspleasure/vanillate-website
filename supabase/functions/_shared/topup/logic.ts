@@ -336,6 +336,8 @@ export interface PayRoute {
   duitku_codes: string[]; midtrans_code: string | null;
   mt_fee_pct: number; mt_fee_flat: number; mt_min: number; mt_fee_checked_at: string | null;
   doku_code?: string | null; doku_fee_pct?: number; doku_fee_flat?: number; doku_min?: number; doku_fee_checked_at?: string | null;
+  /** DOKU SNAP VA: channel (mis. VIRTUAL_ACCOUNT_BRI) dan partnerServiceId (BIN dari DOKU). Keduanya terisi = VA langsung. */
+  doku_snap_channel?: string | null; doku_snap_psid?: string | null;
 }
 
 /** Metode Duitku dari getpaymentmethod (biaya untuk nominal yang ditanyakan). */

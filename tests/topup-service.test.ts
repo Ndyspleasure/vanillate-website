@@ -1,7 +1,7 @@
 // Tes alur layanan Top Up (supabase/functions/_shared/topup/service.ts) dengan io palsu.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkout, dispatch, dokuError, dokuPhone, parseVaultBalance, inquiryErrorMessage, handlePaid, refresh, resolvePayment, previewSancayGame, syncGame, type IO } from '../supabase/functions/_shared/topup/service.ts';
+import { checkout, recheckUnpaidSnap, dispatch, dokuError, dokuPhone, parseVaultBalance, inquiryErrorMessage, handlePaid, refresh, resolvePayment, previewSancayGame, syncGame, type IO } from '../supabase/functions/_shared/topup/service.ts';
 import type { PayRoute } from '../supabase/functions/_shared/topup/logic.ts';
 
 type Call = { kind: string; name: string; args?: any };
@@ -19,6 +19,9 @@ function fakeIO(o: {
   midtrans?: (method: string, path: string, body?: any) => { status: number; data: any };
   doku?: (method: string, path: string, body?: any) => { status: number; data: any };
   dokuKey?: string;
+  snap?: (method: string, path: string, body?: any) => { status: number; data: any };
+  privateKey?: string;
+  orderRow?: Record<string, unknown>;
   select?: (q: string) => any[];
   routes?: PayRoute[];
   gateway?: string;
@@ -30,6 +33,7 @@ function fakeIO(o: {
       supabaseUrl: 'https://x.supabase.co', serviceKey: 'svc', relayUrl: 'https://relay', relaySecret: 's'.repeat(40),
       duitkuMerchant: 'D0001', duitkuKey: 'KEY', duitkuSandbox: true, midtransServerKey: o.midtransKey ?? '', midtransSandbox: true,
       dokuClientId: o.dokuKey ? 'BRN-0001' : '', dokuSecretKey: o.dokuKey ?? '', dokuSandbox: true,
+      dokuPrivateKey: o.privateKey ?? '',
       siteUrl: 'https://vanillate.id',
       callbackUrl: 'https://cb', discordWebhook: 'https://discord', resendKey: '', mailFrom: '',
     },
@@ -37,13 +41,14 @@ function fakeIO(o: {
     async select(q) {
       calls.push({ kind: 'select', name: q });
       if (q.startsWith('topup_pay_methods')) return o.routes ?? ROUTES;
-      if (q.startsWith('topup_orders') && q.includes('select=pay_gateway')) return [{ pay_gateway: o.gateway ?? 'duitku' }];
+      if (q.startsWith('topup_orders') && q.includes('select=pay_gateway')) return [{ pay_gateway: o.gateway ?? 'duitku', ...(o.orderRow ?? {}) }];
       return o.select?.(q) ?? [];
     },
     async relay(method, path, body) { calls.push({ kind: 'relay', name: `${method} ${path}`, args: body }); return o.relay?.(method, path, body) ?? { status: 504, data: {} }; },
     async duitku(path, body) { calls.push({ kind: 'duitku', name: path, args: body }); return o.duitku?.(path, body) ?? {}; },
     async midtrans(method, path, body) { calls.push({ kind: 'midtrans', name: `${method} ${path}`, args: body }); return o.midtrans?.(method, path, body) ?? { status: 500, data: {} }; },
     async doku(method, path, body) { calls.push({ kind: 'doku', name: `${method} ${path}`, args: body }); return o.doku?.(method, path, body) ?? { status: 500, data: {} }; },
+    ...(o.snap ? { async snap(method: 'POST', path: string, body: unknown) { calls.push({ kind: 'snap', name: `${method} ${path}`, args: body }); return o.snap!(method, path, body); } } : {}),
     async discord(p) { calls.push({ kind: 'discord', name: 'post', args: p }); },
     async email(to) { calls.push({ kind: 'email', name: to }); },
   };
@@ -505,4 +510,110 @@ test('DOKU: nomor WA dirapikan ke format kode negara, alasan penolakan tercatat'
   assert.equal(dokuError({ message: ['INVALID'] }), 'INVALID');
   assert.equal(dokuError({ error: { code: 'X1', message: 'bad' } }), 'X1 bad');
   assert.equal(dokuError({ foo: 1 }), '{"foo":1}');
+});
+
+// ─── DOKU Direct API SNAP (VA langsung di invoice) ───────────────────────────
+
+const PEM = '-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----';
+const BRI_SNAP = [route('BRI_VA', 'BRI Virtual Account', [], {
+  kind: 'va', doku_code: 'VIRTUAL_ACCOUNT_BRI', doku_fee_flat: 4440, doku_fee_checked_at: '2026-12-01T00:00:00Z',
+  doku_snap_channel: 'VIRTUAL_ACCOUNT_BRI', doku_snap_psid: '13925',
+})];
+const SNAP_CREATED = { ok: true, subtotal: 50000, fee_by_buyer: true, expiry_min: 60, game_name: 'ML', product_name: '86' };
+const SNAP_INPUT = { ...INPUT, method: 'BRI_VA', wa: '081234567890' };
+
+test('checkout DOKU SNAP: VA dibuat lewat create-va, nomor VA disimpan tanpa halaman DOKU', async () => {
+  const { io, calls } = fakeIO({
+    dokuKey: 'SK-x', privateKey: PEM, routes: BRI_SNAP,
+    rpc: { topup_order_create: () => SNAP_CREATED },
+    snap: (_m, _p, body: any) => ({ status: 200, data: { responseCode: '2002700', virtualAccountData: { partnerServiceId: body.partnerServiceId, customerNo: body.customerNo, virtualAccountNo: `   13925${body.customerNo}` } } }),
+  });
+  const r = await checkout(io, { invoice: 'VT261218SN000001', lookupKey: 'k', userId: null, input: SNAP_INPUT });
+  assert.deepEqual(r, { ok: true, invoice: 'VT261218SN000001', key: 'k', total: 54440, payUrl: null });
+  assert.equal(calls.some((c) => c.kind === 'doku'), false, 'tanpa DOKU Checkout');
+  const req = calls.find((c) => c.kind === 'snap')!;
+  assert.equal(req.name, 'POST /virtual-accounts/bi-snap-va/v1.1/transfer-va/create-va');
+  assert.equal(req.args.partnerServiceId, '   13925');
+  assert.equal(req.args.trxId, 'VT261218SN000001');
+  assert.deepEqual(req.args.totalAmount, { value: '54440.00', currency: 'IDR' });
+  assert.equal(req.args.additionalInfo.channel, 'VIRTUAL_ACCOUNT_BRI');
+  assert.equal(req.args.virtualAccountPhone, '6281234567890');
+  const set = calls.find((c) => c.name === 'topup_order_set_payment')!.args;
+  assert.equal(set.p_url, null);
+  assert.equal(set.p_code, `13925${req.args.customerNo}`);
+  assert.equal(set.p_ref, `snapva:13925:${req.args.customerNo}`);
+});
+
+test('checkout DOKU SNAP: ditolak DOKU (4xx) → tetap DOKU Checkout, alasan ke Discord', async () => {
+  const { io, calls } = fakeIO({
+    dokuKey: 'SK-x', privateKey: PEM, routes: BRI_SNAP,
+    rpc: { topup_order_create: () => SNAP_CREATED },
+    snap: () => ({ status: 400, data: { responseCode: '4002702', responseMessage: 'Invalid Mandatory Field {partnerServiceId}' } }),
+    doku: () => ({ status: 200, data: { response: { payment: { token_id: 't', url: 'https://checkout.doku.com/x' } } } }),
+  });
+  const r = await checkout(io, { invoice: 'VT261218SN000002', lookupKey: 'k', userId: null, input: SNAP_INPUT });
+  assert.equal(r.ok, true);
+  assert.equal((r as any).payUrl, 'https://checkout.doku.com/x');
+  assert.match(calls.find((c) => c.kind === 'discord')!.args.content, /4002702 Invalid Mandatory Field/);
+  assert.equal(calls.find((c) => c.kind === 'doku')!.args.payment.payment_method_types[0], 'VIRTUAL_ACCOUNT_BRI');
+});
+
+test('checkout DOKU SNAP: DOKU tidak terjangkau → pesanan gagal, tidak membuat tagihan kedua', async () => {
+  const { io, calls } = fakeIO({
+    dokuKey: 'SK-x', privateKey: PEM, routes: BRI_SNAP,
+    rpc: { topup_order_create: () => SNAP_CREATED },
+    snap: () => ({ status: 504, data: { responseMessage: 'doku_unreachable' } }),
+  });
+  const r = await checkout(io, { invoice: 'VT261218SN000003', lookupKey: 'k', userId: null, input: SNAP_INPUT });
+  assert.equal(r.ok, false);
+  assert.equal(calls.some((c) => c.kind === 'doku'), false);
+  assert.match(calls.find((c) => c.name === 'topup_order_cancel')!.args.p_note, /doku snap: HTTP 504/);
+});
+
+test('checkout DOKU SNAP: tanpa private key atau tanpa partnerServiceId → DOKU Checkout', async () => {
+  for (const o of [{ privateKey: '' }, { privateKey: PEM, routes: [{ ...BRI_SNAP[0], doku_snap_psid: null }] }]) {
+    const { io, calls } = fakeIO({
+      dokuKey: 'SK-x', routes: BRI_SNAP, ...o,
+      rpc: { topup_order_create: () => SNAP_CREATED },
+      snap: () => { throw new Error('tidak boleh dipanggil'); },
+      doku: () => ({ status: 200, data: { response: { payment: { token_id: 't', url: 'https://checkout.doku.com/x' } } } }),
+    });
+    const r = await checkout(io, { invoice: 'VT261218SN000004', lookupKey: 'k', userId: null, input: SNAP_INPUT });
+    assert.equal(r.ok, true);
+    assert.equal(calls.some((c) => c.kind === 'snap'), false);
+  }
+});
+
+const SNAP_PAID = { responseCode: '2002600', virtualAccountData: { paidAmount: { value: '54440.00', currency: 'IDR' }, paymentRequestId: 'pr-1', paymentFlagReason: { english: 'Success', indonesia: 'Sukses' } } };
+
+test('handlePaid DOKU SNAP: status dicek lewat SNAP, lunas hanya bila jumlah cukup', async () => {
+  const orderRow = { pay_ref: 'snapva:13925:12345678901', total: 54440 };
+  const lunas = fakeIO({
+    gateway: 'doku', dokuKey: 'x', orderRow, snap: () => ({ status: 200, data: SNAP_PAID }),
+    rpc: { topup_order_mark_paid: (a: any) => ({ ...ORDER, total: a.p_amount }), topup_order_claim_dispatch: () => null },
+  });
+  assert.equal(await handlePaid(lunas.io, ORDER.invoice, 'doku'), 'paid');
+  const st = lunas.calls.find((c) => c.kind === 'snap')!;
+  assert.equal(st.name, 'POST /orders/v1.0/transfer-va/status');
+  assert.deepEqual(st.args, { partnerServiceId: '   13925', customerNo: '12345678901', virtualAccountNo: '   1392512345678901', additionalInfo: {} });
+  assert.equal(lunas.calls.find((c) => c.name === 'topup_order_mark_paid')!.args.p_ref, 'pr-1');
+
+  const kurang = fakeIO({
+    gateway: 'doku', dokuKey: 'x', orderRow,
+    snap: () => ({ status: 200, data: { ...SNAP_PAID, virtualAccountData: { ...SNAP_PAID.virtualAccountData, paidAmount: { value: '1000.00' } } } }),
+    doku: () => ({ status: 404, data: {} }),
+  });
+  assert.equal(await handlePaid(kurang.io, ORDER.invoice, 'doku'), 'not_paid');
+  assert.ok(kurang.calls.some((c) => c.kind === 'doku'), 'cadangan: cek status Non-SNAP');
+});
+
+test('recheckUnpaidSnap: hanya pesanan SNAP belum lunas, paling sering sekali per 60 detik', async () => {
+  const base = { invoice: ORDER.invoice, status: 'unpaid', pay_gateway: 'doku', pay_ref: 'snapva:13925:12345678901', last_check_at: null };
+  const { io, calls } = fakeIO({ gateway: 'doku', dokuKey: 'x', orderRow: { pay_ref: base.pay_ref, total: 54440 }, snap: () => ({ status: 200, data: SNAP_PAID }),
+    rpc: { topup_order_claim_check: () => true, topup_order_mark_paid: () => ORDER, topup_order_claim_dispatch: () => null } });
+  assert.equal(await recheckUnpaidSnap(io, base), true);
+  assert.equal(await recheckUnpaidSnap(io, { ...base, last_check_at: new Date(Date.now() - 10_000).toISOString() }), false);
+  assert.equal(await recheckUnpaidSnap(io, { ...base, pay_ref: 'tok-checkout' }), false);
+  assert.equal(await recheckUnpaidSnap(io, { ...base, status: 'paid' }), false);
+  assert.equal(calls.filter((c) => c.name === 'topup_order_claim_check').length, 1);
 });

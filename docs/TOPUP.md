@@ -341,6 +341,9 @@ tambahan. Tes: `tests/topup-service.test.ts`, `supabase/tests/topup.test.sql`
    `DOKU_SECRET_KEY`, `DOKU_SANDBOX`. URL notifikasi dikirim per pesanan ke
    `topup-webhook`. Tarif per metode diisi di `/admin/topup/pembayaran`.
    Rincian: `docs/TOPUP-PEMBAYARAN.md` §4a.
+   Nomor VA langsung di invoice (DOKU Direct API SNAP): secret `DOKU_PRIVATE_KEY`
+   dan `DOKU_PUBLIC_KEY`, lalu channel + partnerServiceId per VA di CMS.
+   Rincian: `docs/TOPUP-PEMBAYARAN.md` §4b.
 4. **Sancay**: URL webhook =
    `https://lvfwopnvvqncopvathop.supabase.co/functions/v1/topup-webhook`.
 5. **Database**: terapkan `supabase/topup.sql` (aditif, idempoten). Rollback

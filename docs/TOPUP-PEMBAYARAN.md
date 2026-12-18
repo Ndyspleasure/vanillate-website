@@ -129,6 +129,93 @@ Integration), Signature Component Non-SNAP, HTTP Notification, Check Status API.
   tangan) dan bentuk persis jawaban cek status (kode menerima objek langsung
   maupun dibungkus `response`). Uji satu pesanan sandbox sebelum produksi.
 
+## 4b. DOKU Direct API SNAP (nomor VA langsung di invoice)
+
+Permintaan pemilik 2026-12-18: nomor VA tampil langsung di halaman invoice kita
+(seperti toko top up lain), bukan diarahkan ke halaman DOKU Checkout. Acuan:
+developers.doku.com › Direct API › SNAP (Virtual Account, Get Token B2B, Check
+Status SNAP, Signature Component SNAP) dan SDK resmi `doku-nodejs-library`
+1.0.52. Kode: `supabase/functions/_shared/topup/doku-snap.ts`, tes
+`tests/topup-doku-snap.test.ts` dan bagian SNAP di `tests/topup-service.test.ts`.
+
+**Kapan dipakai.** Hanya untuk metode jenis VA yang kolom `doku_snap_channel`
+dan `doku_snap_psid` keduanya diisi di `/admin/topup/pembayaran`, dan hanya bila
+secret `DOKU_PRIVATE_KEY` terpasang. Selain itu metode tetap lewat DOKU
+Checkout seperti §4a. Gerai (Alfamart, Indomaret) belum ikut SNAP: DOKU tidak
+punya versi SNAP untuk gerai, jadi tetap Checkout.
+
+**Alur.**
+- Token B2B: `POST /authorization/v1/access-token/b2b`, header `X-CLIENT-KEY`
+  (Client ID), `X-TIMESTAMP` (WIB dengan offset, mis. `2026-12-18T14:39:01+07:00`),
+  `X-SIGNATURE = base64(SHA256withRSA(private key merchant, "ClientID|X-TIMESTAMP"))`,
+  body `{"grantType":"client_credentials"}`. Token (900 detik) disimpan di memori
+  fungsi dan diperbarui 60 detik sebelum habis. Tanpa tabel.
+- Transaksi: header `Authorization: Bearer <token>`, `X-PARTNER-ID` (Client ID),
+  `X-EXTERNAL-ID` (angka unik per hari), `X-TIMESTAMP`, `CHANNEL-ID: H2H`,
+  `X-SIGNATURE = base64(HMAC-SHA512(Secret Key, "POST:<path>:<token>:<hex sha256 body>:<X-TIMESTAMP>"))`.
+- Create VA (`/virtual-accounts/bi-snap-va/v1.1/transfer-va/create-va`):
+  closed amount (`virtualAccountTrxType: "C"`), sekali pakai
+  (`reusableStatus: false`), `trxId` = invoice, `expiredDate` = batas bayar toko.
+  `customerNo` dibuat dari waktu dan angka acak sehingga nomor VA 16 digit
+  (partnerServiceId tanpa spasi + customerNo). Nomor VA dari jawaban disimpan di
+  `pay_code` (tampil dengan tombol Salin), `pay_url` kosong, `pay_ref =
+  snapva:<partnerServiceId>:<customerNo>` untuk cek status.
+- **DOKU menolak (4xx)**: pesanan otomatis memakai DOKU Checkout dan alasannya
+  dikirim ke Discord, supaya salah isi channel atau partnerServiceId tidak
+  menghentikan penjualan. **DOKU tidak terjangkau (5xx atau timeout)**: pesanan
+  dibatalkan (VA mungkin sudah terbit, jadi tidak membuat tagihan kedua).
+- Cek status: `POST /orders/v1.0/transfer-va/status`. Lunas bila
+  `responseCode = 2002600`, `paidAmount` paling sedikit total tagihan, dan
+  `paymentFlagReason` bukan Pending. Bila belum pasti, cek status Non-SNAP per
+  invoice (§4a) tetap dicoba.
+- Notifikasi pembayaran (`topup-webhook`, path apa pun di bawahnya, mis.
+  `.../topup-webhook/v1.1/transfer-va/payment`): DOKU lebih dulu meminta token
+  ke kita (header `X-CLIENT-KEY`, body `grantType`). Tanda tangannya diverifikasi
+  dengan `DOKU_PUBLIC_KEY`, lalu kita menerbitkan token 900 detik tanpa tabel
+  (`<kedaluwarsa>.<HMAC>`). Notifikasi diverifikasi (token + HMAC-SHA512), lalu
+  status **dicek ulang** ke DOKU sebelum `mark_paid`. Jawaban sukses
+  `responseCode 2002500`; belum terkonfirmasi dijawab 500 supaya DOKU mengirim
+  ulang. Notifikasi yang tidak lolos verifikasi hanya memicu satu cek ulang
+  (dibatasi 30 detik per pesanan) dan dijawab 401.
+- Cadangan bila notifikasi tidak sampai: halaman invoice yang terbuka memicu cek
+  status SNAP paling sering sekali per 60 detik per pesanan
+  (`recheckUnpaidSnap`, satu UPDATE `last_check_at`). Tanpa polling di server.
+
+**Biaya sumber daya.** Checkout SNAP sama dengan Checkout biasa (satu panggilan
+ke DOKU, token di-cache). Database: dua kolom baru di `topup_pay_methods`, tidak
+ada tabel baru. Cek ulang dari halaman invoice menambah paling banyak satu UPDATE
+kecil per menit per pesanan SNAP yang belum lunas dan sedang dibuka pembeli.
+
+**Setup (pemilik).**
+1. Buat pasangan kunci RSA di komputer sendiri (jangan di chat):
+   `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out doku_private.pem`
+   lalu `openssl rsa -in doku_private.pem -pubout -out doku_public.pem`.
+2. Unggah `doku_public.pem` ke DOKU Back Office (menu kunci SNAP di Integration
+   atau sesuai arahan tim DOKU) dan unduh **public key DOKU**.
+3. Supabase › Edge Functions › Secrets: `DOKU_PRIVATE_KEY` = isi
+   `doku_private.pem`, `DOKU_PUBLIC_KEY` = public key DOKU (PEM, baris
+   `-----BEGIN PUBLIC KEY-----`). PKCS#1 (`BEGIN RSA PRIVATE KEY`) juga diterima.
+4. DOKU Back Office › Settings › Payment Settings › Virtual Account SNAP ›
+   CONFIGURE tiap bank: URL notifikasi =
+   `https://lvfwopnvvqncopvathop.supabase.co/functions/v1/topup-webhook`.
+   Bila diminta URL token, pakai URL yang sama.
+5. `/admin/topup/pembayaran`: di baris VA, isi **SNAP VA** channel dan
+   partnerServiceId (BIN 1 sampai 8 angka dari DOKU). Lalu buat satu pesanan
+   kecil. Bila DOKU menolak, alasannya muncul di Discord dan pesanan tetap jalan
+   lewat Checkout.
+
+**Belum terverifikasi saat dibangun** (dokumentasi DOKU tidak konsisten):
+- Nilai `channel` per bank. Halaman DOKU memakai `VIRTUAL_ACCOUNT_BRI`,
+  `VIRTUAL_ACCOUNT_BNI`, `VIRTUAL_ACCOUNT_BSI`, `VIRTUAL_ACCOUNT_BANK_CIMB`, tetapi
+  Permata dan Danamon muncul dalam dua bentuk (`VIRTUAL_ACCOUNT_PERMATA` atau
+  `VIRTUAL_ACCOUNT_BANK_PERMATA`, `VIRTUAL_ACCOUNT_DANAMON` atau
+  `VIRTUAL_ACCOUNT_BANK_DANAMON`). Konfirmasi ke DOKU.
+- Sumber `partnerServiceId` (BIN) untuk akun ini, dan apakah DOKU mengganti
+  `customerNo` untuk DGPC (kode memakai nomor dari jawaban bila ada).
+- Kode jawaban notifikasi (`2002500` sesuai standar SNAP BI untuk layanan 25)
+  dan apakah DOKU memakai alur token ke merchant. Cadangan cek ulang dari halaman
+  invoice tetap menjaga pesanan lunas terdeteksi.
+
 ## 5. Setup (pemilik)
 
 1. Terapkan `supabase/topup.sql` (aditif, idempoten; menambah

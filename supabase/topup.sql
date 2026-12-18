@@ -1518,11 +1518,26 @@ begin
   end if;
 end $$;
 
+-- DOKU Direct API SNAP (VA langsung di invoice, docs/TOPUP-PEMBAYARAN.md §DOKU SNAP).
+-- Kosong = metode tetap lewat DOKU Checkout. Diisi admin dari data DOKU.
+alter table public.topup_pay_methods
+  add column if not exists doku_snap_channel text,
+  add column if not exists doku_snap_psid text;
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'topup_pay_methods_doku_snap_check') then
+    alter table public.topup_pay_methods add constraint topup_pay_methods_doku_snap_check check (
+      (doku_snap_channel is null or doku_snap_channel ~ '^VIRTUAL_ACCOUNT_[A-Z0-9_]{2,40}$')
+      and (doku_snap_psid is null or doku_snap_psid ~ '^[0-9]{1,8}$'));
+  end if;
+end $$;
+
 alter table public.topup_pay_methods enable row level security;
 revoke all on public.topup_pay_methods from anon, authenticated;
 grant select, insert, delete on public.topup_pay_methods to authenticated;
 grant update (name, kind, sort, mode, duitku_codes, midtrans_code, mt_fee_pct, mt_fee_flat, mt_min, mt_fee_checked_at,
-              doku_code, doku_fee_pct, doku_fee_flat, doku_min, doku_fee_checked_at, updated_at)
+              doku_code, doku_fee_pct, doku_fee_flat, doku_min, doku_fee_checked_at,
+              doku_snap_channel, doku_snap_psid, updated_at)
   on public.topup_pay_methods to authenticated;
 grant all on public.topup_pay_methods to service_role;
 drop policy if exists "admin baca topup_pay_methods" on public.topup_pay_methods;

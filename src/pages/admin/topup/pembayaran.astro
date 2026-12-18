@@ -56,12 +56,13 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
   import { getSupabase } from '@/lib/supabase';
   import { esc, stateBlock, pesanError } from '@/lib/admin-ui';
   import { adminAction, rp, tgl } from '@/lib/topup/admin';
-  import { GATEWAY_LABEL, MODE_LABEL, parseDokuCode, parseDuitkuCodes, tarifBasi, type PreviewRow } from '@/lib/topup/payment';
+  import { GATEWAY_LABEL, MODE_LABEL, parseDokuCode, parseDuitkuCodes, parseSnapVa, tarifBasi, type PreviewRow } from '@/lib/topup/payment';
 
   type Route = {
     code: string; name: string; kind: string; sort: number; mode: string; duitku_codes: string[]; midtrans_code: string | null;
     mt_fee_pct: number; mt_fee_flat: number; mt_min: number; mt_fee_checked_at: string | null;
     doku_code?: string | null; doku_fee_pct?: number; doku_fee_flat?: number; doku_min?: number; doku_fee_checked_at?: string | null;
+    doku_snap_channel?: string | null; doku_snap_psid?: string | null;
   };
 
   // Midtrans dan DOKU sama-sama memakai tarif yang diisi admin: satu bentuk sel, beda awalan kolom.
@@ -79,6 +80,8 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
   let edit = false;
   let routes: Route[] = [];
   let preview: { amount: number; rows: PreviewRow[] } | null = null;
+  /** Secret DOKU_PRIVATE_KEY terpasang (diketahui setelah Bandingkan biaya). null = belum diketahui. */
+  let snapOn: boolean | null = null;
 
   document.addEventListener('admin:ready', (e) => {
     const r = (e as CustomEvent).detail?.role;
@@ -107,6 +110,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     const { data, error } = await adminAction<any>('pay_preview', { amount });
     if (error || !data) { el('status').textContent = error ?? 'Gagal.'; return; }
     preview = { amount: data.amount, rows: data.rows };
+    snapOn = Boolean(data.snap);
     el('status').textContent = `Biaya untuk ${rp(data.amount)}${data.fee_by_buyer ? ', ditanggung pembeli' : ', ditanggung toko'}.`;
     el<HTMLButtonElement>('b-kunci').disabled = false;
     const warn: string[] = [];
@@ -155,6 +159,14 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
             <span class="block text-xs ${basi ? 'text-amber-700 dark:text-amber-400' : 'text-ink-500 dark:text-cream-300/60'}">${checked
               ? `Tarif dicek ${esc(tgl(checked))}${basi ? `. Sudah lebih dari 90 hari, cek ulang di ${t.label}.` : ''}`
               : `Tarif belum diisi. ${t.label} tidak dipakai untuk metode ini sampai angka tarifnya diubah dan disimpan.`}</span>
+            ${gw === 'doku' && r.kind === 'va' ? `<div class="mt-1 flex flex-wrap items-center gap-1" title="DOKU Direct API SNAP: nomor VA tampil langsung di halaman invoice">
+              <span class="${MUTED}">SNAP VA</span>
+              <input data-f="doku_snap_channel" value="${esc(r.doku_snap_channel ?? '')}" class="${SMALL} w-56 uppercase" ${dis} placeholder="channel, mis. VIRTUAL_ACCOUNT_BRI" />
+              <input data-f="doku_snap_psid" value="${esc(r.doku_snap_psid ?? '')}" class="${SMALL} w-28" ${dis} placeholder="partnerServiceId" inputmode="numeric" />
+            </div>
+            <span class="block text-xs text-ink-500 dark:text-cream-300/60">${r.doku_snap_channel && r.doku_snap_psid
+              ? (snapOn === false ? 'Diisi, tetapi secret DOKU_PRIVATE_KEY belum ada. Masih DOKU Checkout.' : 'Nomor VA tampil langsung di invoice. Bila DOKU menolak, pesanan memakai DOKU Checkout.')
+              : 'SNAP kosong: memakai DOKU Checkout (pembeli diarahkan ke halaman DOKU).'}</span>` : ''}
           </td>`;
   }
 
@@ -229,7 +241,14 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     if (!mt) return;
     const dc = tarifPatch(tr, r, 'doku');
     if (!dc) return;
-    const patch: Record<string, unknown> = { duitku_codes: dk.codes, ...mt, ...dc, mode: v('mode'), updated_at: new Date().toISOString() };
+    const snapIn = tr.querySelector<HTMLInputElement>('[data-f="doku_snap_channel"]');
+    let snap: Record<string, unknown> = {};
+    if (snapIn) {
+      const sv = parseSnapVa(snapIn.value, tr.querySelector<HTMLInputElement>('[data-f="doku_snap_psid"]')!.value);
+      if (!sv.ok) { alert(sv.error); return; }
+      snap = { doku_snap_channel: sv.channel, doku_snap_psid: sv.psid };
+    }
+    const patch: Record<string, unknown> = { duitku_codes: dk.codes, ...mt, ...dc, ...snap, mode: v('mode'), updated_at: new Date().toISOString() };
     b.disabled = true;
     const { error } = await sb().from('topup_pay_methods').update(patch).eq('code', code);
     b.disabled = false;
