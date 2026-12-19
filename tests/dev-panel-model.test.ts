@@ -99,6 +99,9 @@ test('label & kelompok mode game', () => {
   // Vanillate Dungeon (party): game sampingan dengan label sendiri (bot: src/game/vdungeon/monitorAdapter.js)
   assert.equal(modeLabel('vdungeon'), 'Vanillate Dungeon');
   assert.equal(modeGroup('vdungeon'), 'sampingan');
+  // Vanillate Chess (bot: src/game/chess, PLAN-022)
+  assert.equal(modeLabel('chess'), 'Vanillate Chess');
+  assert.equal(modeGroup('chess'), 'sampingan');
 });
 
 test('peluang event: tiap nilai 0–1 dan jumlah ≤ 1 (cermin event.setChances)', () => {
