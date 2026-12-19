@@ -1,5 +1,7 @@
 ---
-// Ketentuan dan Kebijakan Refund Vanillate Store (docs/BERANDA-TOKO.md §4).
+// Syarat dan Ketentuan Vanillate Store (docs/BERANDA-TOKO.md §4 dan §4a).
+// Kebijakan refund lengkap ada di /topup/refund; §5 di sini ringkasannya dan
+// id #refund dipertahankan karena alamat lama mungkin sudah dibagikan.
 // Terpisah dari /terms karena /terms adalah ketentuan bot Discord yang
 // ditautkan dari Discord Developer Portal. Isi mengikuti cara kerja toko di
 // docs/TOPUP.md; perubahan alur pesanan wajib ikut memperbarui halaman ini.
@@ -9,21 +11,23 @@ import BaseLayout from '@layouts/BaseLayout.astro';
 import { site } from '@data/site';
 import { buildDirectMailtoUrl, buildDirectWhatsappUrl, formatWhatsappNumber, supportEmail } from '@data/support';
 import { url } from '@utils/url';
+import StoreInfoNav from '@components/topup/StoreInfoNav.astro';
 
-const lastUpdated = '14 Desember 2026';
+const lastUpdated = '19 Desember 2026';
 const H2 = 'font-display text-2xl font-semibold tracking-tightest mt-12 mb-4 scroll-mt-24';
 const P = 'text-ink-700 dark:text-cream-200/90 leading-relaxed';
 const UL = 'mt-3 space-y-2 list-disc pl-5 text-ink-700 dark:text-cream-200/90 leading-relaxed';
 ---
 
 <BaseLayout
-  title="Ketentuan dan Kebijakan Refund"
+  title="Syarat dan Ketentuan Top Up"
   description={`Ketentuan pembelian top up game di ${site.name}: proses pesanan, pembayaran, pesanan gagal, pengembalian dana, dan data pembeli.`}
 >
   <section class="container-page max-w-3xl pt-16 md:pt-24 pb-24">
-    <h1 class="font-display font-semibold tracking-tightest text-4xl md:text-5xl leading-tight">Ketentuan dan Kebijakan Refund</h1>
+    <h1 class="font-display font-semibold tracking-tightest text-4xl md:text-5xl leading-tight">Syarat dan Ketentuan</h1>
     <p class="mt-4 text-sm text-ink-500 dark:text-cream-300/70">Terakhir diperbarui {lastUpdated}</p>
-    <p class={`mt-6 ${P}`}>
+    <div class="mt-5"><StoreInfoNav current="ketentuan" /></div>
+    <p class={`mt-8 ${P}`}>
       Halaman ini berlaku untuk setiap pembelian top up game di {site.name} (vanillate.id). Dengan membuat pesanan, kamu menyetujui ketentuan di bawah.
       Ketentuan bot Discord Vanillate.ID ada di halaman terpisah, <a href={url('/terms')} class="text-amber-600 dark:text-amber-400 underline">Ketentuan Bot</a>.
     </p>
@@ -56,22 +60,16 @@ const UL = 'mt-3 space-y-2 list-disc pl-5 text-ink-700 dark:text-cream-200/90 le
 
     <h2 id="refund" class={H2}>5. Pesanan gagal dan pengembalian dana</h2>
     <ul class={UL}>
-      <li>Bila pesanan berstatus <strong>Gagal</strong> setelah kamu membayar, dana kamu berhak dikembalikan penuh. Di halaman pesanan kamu memilih salah satu cara: <strong>jadikan saldo</strong> atau <strong>transfer</strong>.</li>
-      <li><strong>Jadikan saldo</strong> berlaku seketika. Saldo tercatat pada email yang kamu isi di pesanan itu dan bisa dipakai untuk pembelian berikutnya.</li>
-      <li><strong>Transfer</strong> diproses manual oleh tim kami. Hubungi bantuan dengan nomor invoice dan rekening atau e-wallet tujuan. Setelah dana dikirim, status pesanan berubah menjadi <strong>Dikembalikan</strong>.</li>
-      <li>Pilihan yang sudah diambil tidak bisa diubah. Bila pesanan dibayar sebagian atau seluruhnya dengan saldo, bagian saldo itu selalu kembali menjadi saldo.</li>
-      <li>Top up yang sudah <strong>Berhasil</strong> terkirim tidak bisa dibatalkan atau dikembalikan, termasuk bila ID akun yang diisi ternyata salah. Pastikan ID benar sebelum membayar.</li>
-      <li>Pesanan yang belum dibayar tidak perlu dibatalkan. Cukup biarkan sampai kedaluwarsa.</li>
+      <li>Pesanan yang berstatus <strong>Gagal</strong> setelah dibayar dikembalikan penuh. Kamu memilih <strong>jadikan saldo</strong> (seketika) atau <strong>transfer</strong> (paling lambat 2 x 24 jam kerja setelah data rekening kami terima) di halaman invoice.</li>
+      <li>Top up yang sudah <strong>Berhasil</strong> terkirim tidak bisa dibatalkan atau dikembalikan, termasuk bila ID akun yang diisi ternyata salah.</li>
+      <li>Aturan lengkap, keadaan pesanan lain, dan langkah meminta transfer ada di <a href={url('/topup/refund')} class="text-amber-600 dark:text-amber-400 underline">Kebijakan Refund</a>, yang menjadi bagian dari ketentuan ini.</li>
     </ul>
 
     <h2 id="saldo" class={H2}>6. Saldo Vanillate Store</h2>
-    <ul class={UL}>
-      <li>Saldo hanya berasal dari pengembalian dana pesanan yang gagal. Saldo tidak bisa diisi sendiri, ditarik menjadi uang, atau dipindahkan ke email lain.</li>
-      <li>Saldo tidak punya masa berlaku.</li>
-      <li>Saldo terikat pada email pesanan. Untuk memakainya, masuk dengan akun Google yang memakai email yang sama, lalu centang <strong>Pakai saldo</strong> saat membeli.</li>
-      <li>Bila saldo tidak cukup, sisanya dibayar dengan metode pembayaran biasa. Bila pesanan itu kedaluwarsa atau dibatalkan, saldo yang terpakai kembali utuh.</li>
-      <li>Riwayat saldo bisa dilihat di halaman <a href={url('/topup/riwayat')} class="text-amber-600 dark:text-amber-400 underline">Transaksi</a> setelah masuk.</li>
-    </ul>
+    <p class={P}>
+      Saldo berasal dari pengembalian dana, tidak punya masa berlaku, terikat pada email pesanan, dan tidak bisa ditarik menjadi uang atau dipindahkan.
+      Aturan lengkapnya ada di <a href={url('/topup/refund#saldo')} class="text-amber-600 dark:text-amber-400 underline">Kebijakan Refund bagian Saldo</a>.
+    </p>
 
     <h2 id="data" class={H2}>7. Data pembeli</h2>
     <p class={P}>
@@ -89,7 +87,8 @@ const UL = 'mt-3 space-y-2 list-disc pl-5 text-ink-700 dark:text-cream-200/90 le
     <ul class={UL}>
       <li>WhatsApp: <a href={buildDirectWhatsappUrl()} target="_blank" rel="noopener noreferrer" class="text-amber-600 dark:text-amber-400 underline">{formatWhatsappNumber()}</a></li>
       <li>Email: <a href={buildDirectMailtoUrl()} class="text-amber-600 dark:text-amber-400 underline">{supportEmail}</a></li>
-      <li>Formulir bantuan: <a href={url('/support')} class="text-amber-600 dark:text-amber-400 underline">vanillate.id/support</a></li>
+      <li>Halaman kontak: <a href={url('/topup/kontak')} class="text-amber-600 dark:text-amber-400 underline">vanillate.id/topup/kontak</a></li>
+      <li>Pertanyaan umum: <a href={url('/topup/faq')} class="text-amber-600 dark:text-amber-400 underline">vanillate.id/topup/faq</a></li>
     </ul>
     <p class={`mt-6 ${P}`}>Ketentuan ini dapat diperbarui. Perubahan berlaku untuk pesanan yang dibuat setelah tanggal pembaruan di atas.</p>
   </section>

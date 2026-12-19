@@ -1,0 +1,139 @@
+---
+// Kebijakan Refund Vanillate Store (docs/BERANDA-TOKO.md §4a). Halaman
+// mandiri supaya punya alamat sendiri untuk pembeli dan pemeriksaan payment
+// gateway. Isi mengikuti docs/TOPUP.md (status pesanan) dan docs/TOPUP-SALDO.md
+// (pilihan saldo atau transfer, buku saldo); perubahan alur refund wajib ikut
+// memperbarui halaman ini dan ringkasannya di /topup/ketentuan §5.
+// Nama payment gateway dan distributor sengaja tidak ditulis (BERANDA-TOKO §6).
+import BaseLayout from '@layouts/BaseLayout.astro';
+import StoreInfoNav from '@components/topup/StoreInfoNav.astro';
+import { site } from '@data/site';
+import { buildDirectMailtoUrl, buildDirectWhatsappUrl, formatWhatsappNumber, supportEmail } from '@data/support';
+import { url } from '@utils/url';
+
+const lastUpdated = '19 Desember 2026';
+const H2 = 'font-display text-2xl font-semibold tracking-tightest mt-12 mb-4 scroll-mt-24';
+const P = 'text-ink-700 dark:text-cream-200/90 leading-relaxed';
+const UL = 'mt-3 space-y-2 list-disc pl-5 text-ink-700 dark:text-cream-200/90 leading-relaxed';
+const OL = 'mt-3 space-y-2 list-decimal pl-5 text-ink-700 dark:text-cream-200/90 leading-relaxed';
+const A = 'text-amber-700 dark:text-amber-400 underline';
+const TH = 'px-4 py-3 text-left font-semibold';
+const TD = 'px-4 py-3 align-top';
+
+const kasus = [
+  { kondisi: 'Pesanan Gagal setelah kamu membayar', hasil: 'Dana kembali penuh. Kamu memilih jadikan saldo atau transfer di halaman invoice.' },
+  { kondisi: 'Pembayaran diterima setelah pesanan kedaluwarsa', hasil: 'Pesanan tidak dikirim. Dana otomatis masuk saldo pada email pesanan.' },
+  { kondisi: 'Pesanan dibayar dengan saldo lalu kedaluwarsa', hasil: 'Saldo yang terpakai kembali utuh secara otomatis.' },
+  { kondisi: 'Pesanan dibayar penuh dengan saldo lalu Gagal', hasil: 'Seluruhnya otomatis kembali menjadi saldo.' },
+  { kondisi: 'Pesanan Berhasil terkirim', hasil: 'Tidak bisa dikembalikan.' },
+  { kondisi: 'Pesanan belum dibayar', hasil: 'Tidak ada yang perlu dikembalikan. Pesanan kedaluwarsa sendiri.' },
+];
+---
+
+<BaseLayout
+  title="Kebijakan Refund"
+  description={`Kebijakan pengembalian dana top up di ${site.name}: kapan dana kembali, pilihan saldo atau transfer, langkahnya, dan pesanan yang tidak bisa dikembalikan.`}
+>
+  <section class="container-page max-w-3xl pt-10 md:pt-16 pb-24">
+    <h1 class="font-display font-semibold tracking-tightest text-3xl md:text-4xl leading-tight">Kebijakan Refund</h1>
+    <p class="mt-3 text-sm text-ink-500 dark:text-cream-300/70">Terakhir diperbarui {lastUpdated}</p>
+    <div class="mt-5"><StoreInfoNav current="refund" /></div>
+
+    <p class={`mt-8 ${P}`}>
+      Kebijakan ini menjelaskan kapan dana pembelian top up di {site.name} (vanillate.id) dikembalikan dan bagaimana caranya.
+      Kebijakan ini bagian dari <a href={url('/topup/ketentuan')} class={A}>Syarat dan Ketentuan</a> toko.
+    </p>
+
+    <div class="mt-6 rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5">
+      <h2 class="font-semibold">Ringkasnya</h2>
+      <ul class={UL}>
+        <li>Pesanan yang <strong>Gagal</strong> setelah dibayar: dana kembali penuh, termasuk biaya metode pembayaran.</li>
+        <li>Kamu memilih sendiri: <strong>jadikan saldo</strong> (seketika) atau <strong>transfer</strong> (dikirim paling lambat 2 x 24 jam kerja setelah data rekening kami terima).</li>
+        <li>Pesanan yang sudah <strong>Berhasil</strong> terkirim tidak bisa dibatalkan atau dikembalikan.</li>
+      </ul>
+    </div>
+
+    <h2 id="kapan" class={H2}>1. Kapan dana dikembalikan</h2>
+    <div class="overflow-x-auto rounded-2xl border border-ink-900/10 dark:border-cream-100/10">
+      <table class="w-full text-sm">
+        <thead class="bg-ink-900/5 dark:bg-cream-100/5">
+          <tr><th scope="col" class={TH}>Keadaan pesanan</th><th scope="col" class={TH}>Yang terjadi</th></tr>
+        </thead>
+        <tbody class="divide-y divide-ink-900/10 dark:divide-cream-100/10 text-ink-700 dark:text-cream-200/90">
+          {kasus.map((k) => (<tr><td class={`${TD} font-medium`}>{k.kondisi}</td><td class={TD}>{k.hasil}</td></tr>))}
+        </tbody>
+      </table>
+    </div>
+    <p class={`mt-4 ${P}`}>
+      Pesanan berstatus Gagal bila item tidak bisa dikirim ke akun game, misalnya karena gangguan dari pihak pengirim atau produk tidak tersedia.
+      Sebelum menandai Gagal, sistem mencoba mengirim ulang secara otomatis, jadi pesanan yang sedang diproses lebih lama belum tentu gagal.
+    </p>
+
+    <h2 id="tidak" class={H2}>2. Yang tidak bisa dikembalikan</h2>
+    <ul class={UL}>
+      <li>Top up yang sudah <strong>Berhasil</strong> terkirim ke akun game, karena item digital yang sudah masuk tidak bisa ditarik kembali.</li>
+      <li>Top up yang terkirim ke ID atau server yang salah karena kesalahan pengisian. Periksa ID, server, dan nama akun yang tampil sebelum membayar.</li>
+      <li>Pembatalan karena berubah pikiran setelah pesanan dibayar dan terkirim.</li>
+      <li>Kerugian di dalam game, misalnya akun dibatasi oleh penerbit game karena pelanggaran aturan game itu.</li>
+    </ul>
+    <p class={`mt-4 ${P}`}>
+      Bila status Berhasil tetapi item belum masuk, itu bukan refund melainkan laporan pesanan. Hubungi kami lewat halaman <a href={url('/topup/kontak')} class={A}>Kontak</a> dan kami periksa bersama.
+    </p>
+
+    <h2 id="pilihan" class={H2}>3. Pilihan pengembalian: saldo atau transfer</h2>
+    <p class={P}>Saat pesananmu berstatus Gagal, halaman invoice menampilkan dua pilihan. Pilih salah satu.</p>
+    <div class="mt-4 overflow-x-auto rounded-2xl border border-ink-900/10 dark:border-cream-100/10">
+      <table class="w-full text-sm">
+        <thead class="bg-ink-900/5 dark:bg-cream-100/5">
+          <tr><th scope="col" class={TH}></th><th scope="col" class={TH}>Jadikan saldo</th><th scope="col" class={TH}>Transfer</th></tr>
+        </thead>
+        <tbody class="divide-y divide-ink-900/10 dark:divide-cream-100/10 text-ink-700 dark:text-cream-200/90">
+          <tr><th scope="row" class={TH}>Waktu</th><td class={TD}>Seketika setelah kamu memilih</td><td class={TD}>Dikirim paling lambat 2 x 24 jam kerja setelah data rekening kami terima</td></tr>
+          <tr><th scope="row" class={TH}>Tujuan dana</th><td class={TD}>Saldo {site.name} pada email pesanan</td><td class={TD}>Rekening bank atau e-wallet atas namamu</td></tr>
+          <tr><th scope="row" class={TH}>Dipakai untuk</th><td class={TD}>Pembelian berikutnya di {site.name}</td><td class={TD}>Bebas</td></tr>
+          <tr><th scope="row" class={TH}>Yang perlu kamu lakukan</th><td class={TD}>Tekan Jadikan saldo di halaman invoice</td><td class={TD}>Tekan Transfer, lalu kirim data tujuan lewat WhatsApp</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <ul class={UL}>
+      <li>Pilihan yang sudah diambil tidak bisa diubah dari halaman invoice. Bila kamu berubah pikiran setelah memilih transfer dan dana belum dikirim, hubungi kami.</li>
+      <li>Bila pesanan dibayar sebagian dengan saldo, bagian saldo itu selalu kembali menjadi saldo. Pilihan transfer hanya berlaku untuk bagian yang kamu bayar dengan uang.</li>
+      <li>Setelah dana masuk saldo atau sudah ditransfer, status pesanan berubah menjadi <strong>Dana dikembalikan</strong>.</li>
+    </ul>
+
+    <h2 id="langkah" class={H2}>4. Langkah meminta transfer</h2>
+    <ol class={OL}>
+      <li>Buka halaman invoice pesanan yang Gagal, dari tautan di email atau dari menu <a href={url('/topup/riwayat')} class={A}>Transaksi</a>.</li>
+      <li>Pilih <strong>Transfer</strong>.</li>
+      <li>Tekan tautan <strong>Laporkan lewat WhatsApp</strong> di halaman itu. Nomor invoice sudah terisi otomatis.</li>
+      <li>Tulis nama bank atau e-wallet, nomor tujuan, dan nama pemilik rekening di catatan, lalu kirim.</li>
+      <li>Tim kami mengirim dana ke rekening itu paling lambat 2 x 24 jam kerja setelah data lengkap kami terima, lalu mengubah status pesanan menjadi Dana dikembalikan. Simpan halaman invoice sebagai bukti.</li>
+    </ol>
+    <p class={`mt-4 ${P}`}>
+      Jam kerja dihitung Senin sampai Jumat, di luar hari libur nasional. Waktu dihitung sejak nama bank atau e-wallet, nomor tujuan, dan nama pemilik rekening kami terima lengkap.
+      Bila dana belum masuk setelah paling lambat 2 x 24 jam kerja, hubungi kami dengan nomor invoice.
+    </p>
+    <p class={`mt-4 ${P}`}>
+      Kami hanya mengirim dana ke rekening atau e-wallet yang kamu sebutkan sendiri lewat WhatsApp atau email resmi di bawah.
+      Kami tidak pernah meminta PIN, kode OTP, atau kata sandi, dan tidak pernah meminta biaya untuk memproses refund.
+    </p>
+
+    <h2 id="saldo" class={H2}>5. Aturan saldo</h2>
+    <ul class={UL}>
+      <li>Saldo hanya berasal dari pengembalian dana. Saldo tidak bisa diisi sendiri, ditarik menjadi uang, atau dipindahkan ke email lain.</li>
+      <li>Saldo tidak punya masa berlaku.</li>
+      <li>Saldo terikat pada email pesanan. Untuk memakainya, masuk dengan akun Google yang memakai email yang sama, lalu centang <strong>Pakai saldo</strong> saat membeli.</li>
+      <li>Bila saldo tidak cukup, sisanya dibayar dengan metode pembayaran biasa. Bila pesanan itu kedaluwarsa, saldo yang terpakai kembali utuh.</li>
+      <li>Setiap perubahan saldo tercatat dan bisa kamu lihat di <a href={url('/topup/riwayat')} class={A}>Transaksi</a> setelah masuk.</li>
+    </ul>
+
+    <h2 id="kontak" class={H2}>6. Bantuan refund</h2>
+    <p class={P}>Sertakan nomor invoice setiap kali menghubungi kami supaya pesananmu bisa langsung ditemukan.</p>
+    <ul class={UL}>
+      <li>WhatsApp: <a href={buildDirectWhatsappUrl()} target="_blank" rel="noopener noreferrer" class={A}>{formatWhatsappNumber()}</a></li>
+      <li>Email: <a href={buildDirectMailtoUrl()} class={A}>{supportEmail}</a></li>
+      <li>Semua cara menghubungi kami: <a href={url('/topup/kontak')} class={A}>halaman Kontak</a></li>
+    </ul>
+    <p class={`mt-6 ${P}`}>Kebijakan ini dapat diperbarui. Perubahan berlaku untuk pesanan yang dibuat setelah tanggal pembaruan di atas.</p>
+  </section>
+</BaseLayout>

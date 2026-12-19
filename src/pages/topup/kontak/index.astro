@@ -1,0 +1,110 @@
+---
+// Kontak Vanillate Store (docs/BERANDA-TOKO.md §4a). Halaman mandiri supaya
+// punya alamat sendiri untuk pembeli dan pemeriksaan payment gateway.
+// Nomor WhatsApp dan email dari src/data/support.ts (env saat build), tidak
+// ditulis ulang di sini. Laporan pesanan yang terisi otomatis tetap di
+// /support#lapor-pesanan. Halaman statis, nol query.
+import BaseLayout from '@layouts/BaseLayout.astro';
+import Icon from '@components/Icon.astro';
+import StoreInfoNav from '@components/topup/StoreInfoNav.astro';
+import { site } from '@data/site';
+import { buildDirectMailtoUrl, buildDirectWhatsappUrl, formatWhatsappNumber, supportEmail } from '@data/support';
+import { url } from '@utils/url';
+
+const A = 'font-medium text-amber-700 dark:text-amber-400 underline';
+const UL = 'mt-3 space-y-2 list-disc pl-5 text-ink-700 dark:text-cream-200/90 leading-relaxed';
+const H2 = 'font-display text-xl md:text-2xl font-semibold tracking-tight';
+
+const kanal = [
+  {
+    icon: 'whatsapp' as const,
+    title: 'WhatsApp',
+    value: formatWhatsappNumber(),
+    href: buildDirectWhatsappUrl(),
+    newTab: true,
+    note: 'Paling cepat untuk masalah pesanan.',
+  },
+  {
+    icon: 'mail' as const,
+    title: 'Email',
+    value: supportEmail,
+    href: buildDirectMailtoUrl(),
+    newTab: false,
+    note: 'Untuk pertanyaan yang butuh lampiran atau penjelasan panjang.',
+  },
+];
+
+const siapkan = [
+  'Nomor invoice (contoh: VT261213XXXXXXXX), ada di email dan di halaman invoice.',
+  'Email atau nomor WhatsApp yang kamu pakai saat membeli.',
+  'Bukti pembayaran bila status masih Menunggu pembayaran padahal dana sudah terpotong.',
+  'Tangkapan layar akun game bila status Berhasil tetapi item belum masuk.',
+];
+---
+
+<BaseLayout
+  title="Kontak"
+  description={`Hubungi ${site.name} lewat WhatsApp atau email untuk pertanyaan top up, laporan pesanan, dan pengembalian dana.`}
+>
+  <section class="container-page max-w-3xl pt-10 md:pt-16 pb-8">
+    <h1 class="font-display font-semibold tracking-tightest text-3xl md:text-4xl leading-tight">Kontak {site.name}</h1>
+    <p class="mt-3 text-ink-600 dark:text-cream-200/80 leading-relaxed">
+      Ada pertanyaan tentang top up, pembayaran, atau pengembalian dana? Hubungi kami lewat salah satu kanal di bawah.
+    </p>
+    <div class="mt-5"><StoreInfoNav current="kontak" /></div>
+  </section>
+
+  <section class="container-page max-w-3xl pb-10">
+    <h2 class={H2}>Kanal resmi</h2>
+    <div class="mt-4 grid gap-3 sm:grid-cols-2">
+      {kanal.map((k) => (
+        <a
+          href={k.href}
+          target={k.newTab ? '_blank' : undefined}
+          rel={k.newTab ? 'noopener noreferrer' : undefined}
+          class="flex gap-4 rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 hover:border-amber-500 focus-visible:border-amber-500"
+        >
+          <Icon name={k.icon} class="h-6 w-6 flex-none text-amber-700 dark:text-amber-400" />
+          <span class="min-w-0">
+            <span class="block text-sm text-ink-500 dark:text-cream-300/70">{k.title}</span>
+            <span class="block font-semibold break-all">{k.value}</span>
+            <span class="mt-1 block text-sm text-ink-600 dark:text-cream-200/80">{k.note}</span>
+          </span>
+        </a>
+      ))}
+    </div>
+    <p class="mt-4 text-sm text-ink-600 dark:text-cream-200/80">
+      Hanya nomor dan email di atas yang resmi. Kami tidak pernah meminta PIN, kode OTP, kata sandi akun game, atau biaya untuk memproses pengembalian dana.
+    </p>
+  </section>
+
+  <section class="container-page max-w-3xl pb-10">
+    <h2 class={H2}>Melaporkan pesanan</h2>
+    <p class="mt-2 text-ink-700 dark:text-cream-200/90 leading-relaxed">
+      Cara tercepat: buka <a href={url('/support#lapor-pesanan')} class={A}>Lapor pesanan</a>, pilih pesananmu dan masalahnya, lalu kirim lewat WhatsApp.
+      Pesannya terisi otomatis dengan nomor invoice. Dari halaman invoice, tautan <strong>Laporkan pesanan ini</strong> melakukan hal yang sama.
+    </p>
+    <h3 class="mt-6 font-semibold">Siapkan sebelum menghubungi kami</h3>
+    <ul class={UL}>
+      {siapkan.map((s) => <li>{s}</li>)}
+    </ul>
+    <p class="mt-4 text-sm text-ink-600 dark:text-cream-200/80">
+      Cek dulu status terbaru di <a href={url('/topup/riwayat')} class={A}>Transaksi</a>. Banyak pertanyaan sudah terjawab di <a href={url('/topup/faq')} class={A}>FAQ</a>.
+    </p>
+  </section>
+
+  <section class="container-page max-w-3xl pb-24">
+    <div class="rounded-2xl bg-ink-900/5 dark:bg-cream-100/5 p-5">
+      <h2 class="font-semibold">Tentang {site.name}</h2>
+      <dl class="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[10rem_1fr]">
+        <dt class="text-ink-500 dark:text-cream-300/70">Nama toko</dt><dd>{site.name}</dd>
+        <dt class="text-ink-500 dark:text-cream-300/70">Situs</dt><dd><a href={url('/')} class={A}>vanillate.id</a></dd>
+        <dt class="text-ink-500 dark:text-cream-300/70">Layanan</dt><dd>Top up diamond, koin, dan voucher game</dd>
+        <dt class="text-ink-500 dark:text-cream-300/70">Aturan pembelian</dt><dd><a href={url('/topup/ketentuan')} class={A}>Syarat dan Ketentuan</a> · <a href={url('/topup/refund')} class={A}>Kebijakan Refund</a></dd>
+      </dl>
+      <p class="mt-4 text-sm text-ink-600 dark:text-cream-200/80">
+        Pertanyaan tentang bot Discord Vanillate.ID atau kerja sama? Pakai <a href={url('/support#lainnya')} class={A}>formulir bantuan</a>.
+      </p>
+    </div>
+  </section>
+</BaseLayout>

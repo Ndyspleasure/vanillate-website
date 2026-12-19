@@ -68,7 +68,7 @@ admin diberi tahu di Discord. Admin bisa menekan **Coba kirim lagi** atau
 | Halaman | Isi |
 |---|---|
 | `/` (beranda) | Katalog game (RPC `topup_catalog`, komponen `src/components/topup/StoreCatalog.astro`). `/topup` sejak 2026-12-14 hanya pengalihan ke beranda (`docs/BERANDA-TOKO.md`) |
-| `/topup/ketentuan` | Ketentuan dan Kebijakan Refund toko (terpisah dari `/terms` bot) |
+| `/topup/ketentuan` | Syarat dan Ketentuan toko (terpisah dari `/terms` bot). FAQ, refund, dan kontak di `/topup/faq`, `/topup/refund`, `/topup/kontak` (`docs/BERANDA-TOKO.md` §4a) |
 | `/topup/beli/?g=<slug>` | Form beli (RPC `topup_game`) |
 | `/topup/invoice/?id=<invoice>&k=<kunci>` | Status pesanan. Memeriksa ulang tiap 10 detik hanya saat belum final dan tab terlihat, maks. 30 menit |
 | `/topup/riwayat` | Cari pesanan (invoice + email/WA) atau riwayat akun Google (`topup_my_orders`). Tombol **Beli lagi** muncul bila toko buka, game aktif, dan nominal yang sama masih dijual (`buy_again`); game, nominal, dan ID akun dibawa ke `/topup/beli` lewat `sessionStorage` (bukan URL). Bila tidak, tombol **Cari produk serupa**: game masih aktif ke `/topup/beli/?g=` (nominal lain), game tutup ke katalog kategori yang sama (`/?kat=`). Tanpa query tambahan |
