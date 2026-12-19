@@ -15,9 +15,12 @@ Cara kerja toko (Duitku, Sancay, relay, Edge Function) tetap di `docs/TOPUP.md`.
 | Menu bawah (ponsel) | `StoreBottomNav`: Beranda, Transaksi, Bantuan. Hanya di `/`, `/topup/*`, `/support`; tombol kembali ke atas dinaikkan, Vani kontak disembunyikan di ponsel |
 | Transaksi `/topup/riwayat` | Lacak pesanan (invoice + kontak) dan riwayat pembeli yang login Google, dengan empat saringan status berangka (Semua, Belum Bayar, Diproses, Selesai) yang muat satu baris di ponsel, dihitung di browser tanpa query tambahan, dan tombol Beli lagi yang mengisi ulang formulir beli |
 | Menu atas | Top Up, Cek Pesanan, Ketentuan, Bantuan, dan tombol "Top Up Sekarang" (sebelumnya "Gabung Discord") |
-| Footer | Kolom **Vanillate Store** (Top Up, Cek Pesanan, Ketentuan dan Refund, Bantuan) dan **Lainnya** (Bot Vanillate.ID, Dashboard Server, Blog, Kerja Sama, Ketentuan Bot, Privacy) |
+| Footer | Kolom **Vanillate Store** (Top Up, Cek Pesanan, FAQ, Kebijakan Refund, Syarat dan Ketentuan, Kontak, Bantuan) dan **Lainnya** (Bot Vanillate.ID, Dashboard Server, Blog, Kerja Sama, Ketentuan Bot, Privacy) |
 | `/topup` | Pengalihan ke `/` (RedirectStub, `noindex`) |
-| `/topup/ketentuan` | Ketentuan dan Kebijakan Refund toko |
+| `/topup/faq` | FAQ lengkap toko per kelompok, data terstruktur `FAQPage` (§4a) |
+| `/topup/refund` | Kebijakan Refund lengkap (§4a) |
+| `/topup/ketentuan` | Syarat dan Ketentuan toko; refund dan saldo diringkas dan menautkan ke `/topup/refund` |
+| `/topup/kontak` | Kontak toko: WhatsApp, email, cara lapor pesanan (§4a) |
 | Bantuan `/support` | Pilihan produk baru "Vanillate Store (Top Up)" di formulir |
 
 Teks beranda bisa diubah dari `/admin/halaman` tab Beranda (skema dan teks
@@ -57,6 +60,24 @@ yang ditautkan dari Discord Developer Portal. Isinya mengikuti alur di
 manual). **Perubahan alur pesanan wajib ikut memperbarui halaman ini.**
 Payment gateway (Duitku) biasanya memeriksa halaman ketentuan, refund, dan
 kontak sebelum akun produksi aktif.
+
+## 4a. Empat halaman informasi toko (2026-12-19)
+
+Permintaan pemilik: tautan khusus untuk FAQ, kebijakan refund, syarat dan
+ketentuan, dan kontak (juga yang biasa diminta payment gateway).
+
+| Alamat | Isi | Catatan |
+|---|---|---|
+| `/topup/faq` | FAQ lengkap: Pemesanan, Pembayaran, Proses dan status, Pesanan gagal dan refund, Saldo | Isi di `src/data/store-info.ts` (satu sumber dengan `FAQPage`). FAQ ringkas beranda tetap dari CMS |
+| `/topup/refund` | Kapan dana kembali (tabel keadaan), yang tidak bisa dikembalikan, saldo atau transfer, langkah transfer, aturan saldo | Satu-satunya tempat aturan refund lengkap |
+| `/topup/ketentuan` | Syarat dan Ketentuan (alamat lama, sudah ada) | §5 dan §6 hanya ringkasan supaya aturan tidak tertulis dua kali; id `#refund` tetap |
+| `/topup/kontak` | Kanal resmi, cara lapor pesanan, yang perlu disiapkan, identitas toko | Laporan pesanan terisi otomatis tetap di `/support#lapor-pesanan` |
+
+Keempatnya saling menaut lewat `src/components/topup/StoreInfoNav.astro`,
+statis, nol query. Teks dijaga `tests/store-info.test.ts` (tanpa tanda pisah,
+tanpa nama penyedia). Belum ada janji waktu proses transfer refund atau jam
+layanan karena belum diputuskan pemilik; tambahkan di `/topup/refund` §3 dan
+`/topup/kontak` bila sudah ada.
 
 ## 5. Biaya sumber daya
 
