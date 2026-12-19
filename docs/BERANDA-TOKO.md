@@ -75,9 +75,11 @@ ketentuan, dan kontak (juga yang biasa diminta payment gateway).
 
 Keempatnya saling menaut lewat `src/components/topup/StoreInfoNav.astro`,
 statis, nol query. Teks dijaga `tests/store-info.test.ts` (tanpa tanda pisah,
-tanpa nama penyedia). Belum ada janji waktu proses transfer refund atau jam
-layanan karena belum diputuskan pemilik; tambahkan di `/topup/refund` §3 dan
-`/topup/kontak` bila sudah ada.
+tanpa nama penyedia). Waktu transfer refund (keputusan pemilik 2026-12-19): **paling lambat
+2 x 24 jam kerja** (Senin sampai Jumat, di luar libur nasional) sejak data
+rekening lengkap diterima; tertulis di `/topup/refund` §3 dan §4,
+`/topup/ketentuan` §5, dan FAQ. Bukan penarikan Vanillate Wallet di bot (aturan
+sendiri, `docs/wallet.md`). Jam layanan belum diputuskan.
 
 ## 5. Biaya sumber daya
 

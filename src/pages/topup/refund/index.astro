@@ -48,7 +48,7 @@ const kasus = [
       <h2 class="font-semibold">Ringkasnya</h2>
       <ul class={UL}>
         <li>Pesanan yang <strong>Gagal</strong> setelah dibayar: dana kembali penuh, termasuk biaya metode pembayaran.</li>
-        <li>Kamu memilih sendiri: <strong>jadikan saldo</strong> (seketika) atau <strong>transfer</strong> (diproses manual oleh tim kami).</li>
+        <li>Kamu memilih sendiri: <strong>jadikan saldo</strong> (seketika) atau <strong>transfer</strong> (dikirim paling lambat 2 x 24 jam kerja setelah data rekening kami terima).</li>
         <li>Pesanan yang sudah <strong>Berhasil</strong> terkirim tidak bisa dibatalkan atau dikembalikan.</li>
       </ul>
     </div>
@@ -88,7 +88,7 @@ const kasus = [
           <tr><th scope="col" class={TH}></th><th scope="col" class={TH}>Jadikan saldo</th><th scope="col" class={TH}>Transfer</th></tr>
         </thead>
         <tbody class="divide-y divide-ink-900/10 dark:divide-cream-100/10 text-ink-700 dark:text-cream-200/90">
-          <tr><th scope="row" class={TH}>Waktu</th><td class={TD}>Seketika setelah kamu memilih</td><td class={TD}>Diproses manual oleh tim setelah data tujuan kami terima</td></tr>
+          <tr><th scope="row" class={TH}>Waktu</th><td class={TD}>Seketika setelah kamu memilih</td><td class={TD}>Dikirim paling lambat 2 x 24 jam kerja setelah data rekening kami terima</td></tr>
           <tr><th scope="row" class={TH}>Tujuan dana</th><td class={TD}>Saldo {site.name} pada email pesanan</td><td class={TD}>Rekening bank atau e-wallet atas namamu</td></tr>
           <tr><th scope="row" class={TH}>Dipakai untuk</th><td class={TD}>Pembelian berikutnya di {site.name}</td><td class={TD}>Bebas</td></tr>
           <tr><th scope="row" class={TH}>Yang perlu kamu lakukan</th><td class={TD}>Tekan Jadikan saldo di halaman invoice</td><td class={TD}>Tekan Transfer, lalu kirim data tujuan lewat WhatsApp</td></tr>
@@ -107,8 +107,12 @@ const kasus = [
       <li>Pilih <strong>Transfer</strong>.</li>
       <li>Tekan tautan <strong>Laporkan lewat WhatsApp</strong> di halaman itu. Nomor invoice sudah terisi otomatis.</li>
       <li>Tulis nama bank atau e-wallet, nomor tujuan, dan nama pemilik rekening di catatan, lalu kirim.</li>
-      <li>Tim kami mengirim dana ke rekening itu dan mengubah status pesanan menjadi Dana dikembalikan. Simpan halaman invoice sebagai bukti.</li>
+      <li>Tim kami mengirim dana ke rekening itu paling lambat 2 x 24 jam kerja setelah data lengkap kami terima, lalu mengubah status pesanan menjadi Dana dikembalikan. Simpan halaman invoice sebagai bukti.</li>
     </ol>
+    <p class={`mt-4 ${P}`}>
+      Jam kerja dihitung Senin sampai Jumat, di luar hari libur nasional. Waktu dihitung sejak nama bank atau e-wallet, nomor tujuan, dan nama pemilik rekening kami terima lengkap.
+      Bila dana belum masuk setelah paling lambat 2 x 24 jam kerja, hubungi kami dengan nomor invoice.
+    </p>
     <p class={`mt-4 ${P}`}>
       Kami hanya mengirim dana ke rekening atau e-wallet yang kamu sebutkan sendiri lewat WhatsApp atau email resmi di bawah.
       Kami tidak pernah meminta PIN, kode OTP, atau kata sandi, dan tidak pernah meminta biaya untuk memproses refund.

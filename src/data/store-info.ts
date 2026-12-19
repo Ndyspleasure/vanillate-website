@@ -140,7 +140,7 @@ export const storeFaq: StoreFaqGroup[] = [
     items: [
       {
         q: 'Bagaimana kalau pesanan saya gagal?',
-        a: 'Bila pesanan berstatus Gagal setelah kamu membayar, dana kamu dikembalikan penuh. Di halaman invoice kamu memilih jadikan saldo (seketika) atau transfer (diproses manual oleh tim kami). Rincian lengkap ada di halaman Kebijakan Refund.',
+        a: 'Bila pesanan berstatus Gagal setelah kamu membayar, dana kamu dikembalikan penuh. Di halaman invoice kamu memilih jadikan saldo (seketika) atau transfer (dikirim paling lambat 2 x 24 jam kerja setelah data rekening kami terima, jam kerja Senin sampai Jumat di luar hari libur nasional). Rincian lengkap ada di halaman Kebijakan Refund.',
       },
       {
         q: 'Apakah pesanan yang Berhasil bisa dibatalkan atau dikembalikan?',
