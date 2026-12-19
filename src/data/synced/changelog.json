@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.92.0",
+    "date": "2026-12-19",
+    "title": "Vanillate Chess hadir di Game Hub (dibuka bertahap)",
+    "highlights": [
+      "♟️ Game baru Vanillate Chess: main catur langsung di Discord dengan papan bergambar dan jam pertandingan",
+      "🤝 Tantang teman, buat ruang privat berkode, cari lawan acak lintas server, atau lawan bot lima tingkat",
+      "🏆 Mode Ranked dengan rating Elo, leaderboard, statistik, dan riwayat pertandingan",
+      "🔁 Rematch sekali klik, tawaran remis, klaim remis, dan jam yang dijeda otomatis saat bot sedang restart",
+      "🔒 Dibuka bertahap oleh tim, jadi game ini belum tampil di semua server sampai diumumkan"
+    ]
+  },
+  {
     "version": "3.91.1",
     "date": "2026-12-15",
     "title": "Vanillate Store: dua pilihan payment gateway",
