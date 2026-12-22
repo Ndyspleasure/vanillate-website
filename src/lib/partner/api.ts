@@ -198,8 +198,13 @@ export async function changeCredentials(a: {
     return { ok: false, error: 'Gagal menyimpan. Coba lagi.' };
   }
   if (!(data as any)?.ok) return { ok: false, error: String((data as any)?.message ?? 'Gagal menyimpan.') };
-  // Email berubah: sesi lama tetap sah sampai token diperbarui; segarkan.
-  await sb.auth.refreshSession();
+  // Mengganti password mencabut semua sesi di server (token lama dijawab "Sesi login
+  // tidak valid"), jadi masuk lagi dengan kredensial baru, bukan refreshSession().
+  const masuk = await signIn(a.username, a.password);
+  if (!masuk.ok) {
+    await sb.auth.signOut({ scope: 'local' });
+    return { ok: false, error: 'Username dan password baru sudah tersimpan. Muat ulang halaman, lalu masuk lagi dengan yang baru.' };
+  }
   return { ok: true };
 }
 
