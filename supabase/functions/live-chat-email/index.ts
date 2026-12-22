@@ -11,7 +11,10 @@
 //    • UPDATE public.live_chat_tickets   → cek status open→closed
 //
 //  Secrets (supabase secrets set …):
-//    RESEND_API_KEY        API key Resend (https://resend.com).
+//    LIVE_CHAT_MAIL_KEY    API key Vanillate Mail. Diisi = email lewat api.vanillate.id;
+//                          dihapus = kembali lewat Resend langsung.
+//    LIVE_CHAT_MAIL_FROM   (opsional) pengirim Vanillate Mail, bawaan support@notify.vanillate.id.
+//    RESEND_API_KEY        API key Resend (https://resend.com), dipakai tanpa LIVE_CHAT_MAIL_KEY.
 //    LIVE_CHAT_FROM_EMAIL  Pengirim terverifikasi, mis. "Vanillate <support@vanillate.id>".
 //    LIVE_CHAT_REPLY_TO    (opsional) balasan diarahkan ke, mis. vanillatestudio@gmail.com.
 //    LIVE_CHAT_SITE_URL    (opsional) URL untuk tombol "Buka Chat", default https://vanillate.id/chat.
@@ -22,6 +25,11 @@
 //  (webhook memanggil tanpa JWT; keamanan lewat LIVE_CHAT_WEBHOOK_SECRET.)
 // ════════════════════════════════════════════════════════════════════════════
 
+import { sendViaVanillateMail } from '../_shared/mail.ts';
+import { closedKey, closedMail, plainAddress, replyKey, replyMail, type ChatMail } from './logic.ts';
+
+const MAIL_KEY = Deno.env.get('LIVE_CHAT_MAIL_KEY') ?? '';
+const MAIL_FROM = Deno.env.get('LIVE_CHAT_MAIL_FROM') ?? 'support@notify.vanillate.id';
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY') ?? '';
 const FROM = Deno.env.get('LIVE_CHAT_FROM_EMAIL') ?? 'Vanillate <support@vanillate.id>';
 const REPLY_TO = Deno.env.get('LIVE_CHAT_REPLY_TO') ?? '';
@@ -41,29 +49,19 @@ interface WebhookPayload {
   old_record: Record<string, unknown> | null;
 }
 
-function esc(s: string): string {
-  return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
-}
-
-function shell(title: string, bodyHtml: string): string {
-  return `<!doctype html><html><body style="margin:0;background:#f5f3ee;font-family:Inter,Arial,sans-serif;color:#111015">
-  <div style="max-width:520px;margin:0 auto;padding:32px 20px">
-    <div style="background:#fff;border-radius:16px;padding:28px;border:1px solid #eee">
-      <h1 style="margin:0 0 12px;font-size:20px">${esc(title)}</h1>
-      ${bodyHtml}
-    </div>
-    <p style="text-align:center;color:#8a8577;font-size:12px;margin-top:16px">
-      Vanillate Studio • Email ini dikirim otomatis, mohon tidak membalas ke alamat ini.
-    </p>
-  </div></body></html>`;
-}
-
-async function sendEmail(to: string, subject: string, html: string): Promise<boolean> {
+async function sendEmail(to: string, mail: ChatMail, idempotencyKey: string): Promise<boolean> {
+  if (MAIL_KEY) {
+    const r = await sendViaVanillateMail(MAIL_KEY, {
+      from: { email: MAIL_FROM, name: 'Vanillate Support' }, to, ...mail, idempotencyKey, replyTo: plainAddress(REPLY_TO),
+    });
+    if (!r.ok) console.error(`[live-chat-email] ${r.error}`);
+    return r.ok;
+  }
   if (!RESEND_API_KEY) {
     console.error('[live-chat-email] RESEND_API_KEY belum di-set.');
     return false;
   }
-  const body: Record<string, unknown> = { from: FROM, to, subject, html };
+  const body: Record<string, unknown> = { from: FROM, to, ...mail };
   if (REPLY_TO) body.reply_to = REPLY_TO;
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -111,16 +109,7 @@ async function handleAdminReply(record: Record<string, unknown>): Promise<Respon
   const last = ticket.last_reply_email_at ? new Date(String(ticket.last_reply_email_at)).getTime() : 0;
   if (Date.now() - last < REPLY_THROTTLE_MS) return new Response('throttled', { status: 200 });
 
-  const name = String(ticket.customer_name || 'Customer');
-  const subject = ticket.subject ? ` (${esc(String(ticket.subject))})` : '';
-  const html = shell(
-    'Tim kami membalas tiketmu',
-    `<p style="font-size:14px;line-height:1.6">Halo <strong>${esc(name)}</strong>,</p>
-     <p style="font-size:14px;line-height:1.6">Tim support Vanillate baru saja membalas percakapan live chat-mu${subject}.
-     Buka kembali chat untuk melihat balasan dan melanjutkan percakapan.</p>
-     <p style="margin:24px 0"><a href="${esc(SITE_URL)}" style="background:#e8b84a;color:#111015;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:600;font-size:14px">Buka Live Chat</a></p>`,
-  );
-  const ok = await sendEmail(String(ticket.customer_email), 'Tim kami membalas tiketmu — Vanillate', html);
+  const ok = await sendEmail(String(ticket.customer_email), replyMail(ticket, SITE_URL), replyKey(record.id));
   if (ok) await restPatch(`live_chat_tickets?id=eq.${ticket.id}`, { last_reply_email_at: new Date().toISOString() });
   return new Response(ok ? 'sent' : 'send-failed', { status: 200 });
 }
@@ -132,16 +121,7 @@ async function handleTicketClosed(
   if (record.status !== 'closed' || oldRecord?.status === 'closed') {
     return new Response('skip', { status: 200 });
   }
-  const name = String(record.customer_name || 'Customer');
-  const subject = record.subject ? ` (${esc(String(record.subject))})` : '';
-  const html = shell(
-    'Tiketmu telah ditutup',
-    `<p style="font-size:14px;line-height:1.6">Halo <strong>${esc(name)}</strong>,</p>
-     <p style="font-size:14px;line-height:1.6">Sesi live chat-mu${subject} telah ditutup oleh tim support kami.
-     Terima kasih telah menghubungi Vanillate. Jika masih ada yang perlu dibantu, kamu bisa memulai chat baru kapan saja.</p>
-     <p style="margin:24px 0"><a href="${esc(SITE_URL)}" style="background:#e8b84a;color:#111015;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:600;font-size:14px">Mulai Chat Baru</a></p>`,
-  );
-  const ok = await sendEmail(String(record.customer_email), 'Tiketmu telah ditutup — Vanillate', html);
+  const ok = await sendEmail(String(record.customer_email), closedMail(record, SITE_URL), closedKey(record));
   return new Response(ok ? 'sent' : 'send-failed', { status: 200 });
 }
 

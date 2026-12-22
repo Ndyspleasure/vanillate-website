@@ -17,6 +17,7 @@ export interface MailInput {
   text: string;
   idempotencyKey: string;
   correlationId?: string;
+  replyTo?: string;
   priority?: 'normal' | 'critical';
 }
 
@@ -37,6 +38,7 @@ export async function sendViaVanillateMail(key: string, m: MailInput, fetcher: t
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'Idempotency-Key': m.idempotencyKey },
       body: JSON.stringify({
         from: m.from, to: m.to, subject: rapikanSubjek(m.subject), html: m.html, text: m.text, priority: m.priority ?? 'normal',
+        ...(m.replyTo ? { reply_to: m.replyTo } : {}),
         ...(m.correlationId ? { metadata: { correlation_id: m.correlationId } } : {}),
       }),
       signal: AbortSignal.timeout(25_000),
