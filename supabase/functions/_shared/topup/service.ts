@@ -5,6 +5,7 @@
 //  (tests/topup-service.test.ts). Edge Function hanya merakit io dari env.
 // ════════════════════════════════════════════════════════════════════════════
 
+import { finalMail, finalMailKey, sendTopupMail, type TopupMail } from './mail.ts';
 import {
   dokuBase, dokuHeaders, dokuPaid, dokuStatusPath, DOKU_CHECKOUT_PATH,
   duitkuBase, duitkuDatetime, duitkuInquirySignature, duitkuMethodMinimum, duitkuMethodsSignature, duitkuStatusSignature,
@@ -40,6 +41,9 @@ export interface TopupEnv {
   discordWebhook: string;
   resendKey: string;
   mailFrom: string;
+  /** API key Vanillate Mail. Diisi = lewat api.vanillate.id, kosong = Resend langsung. */
+  mailKey?: string;
+  mailSender?: string;
 }
 
 export interface RelayResult { status: number; data: any }
@@ -56,7 +60,8 @@ export interface IO {
   /** DOKU Direct API SNAP: token B2B (di-cache) + tanda tangan simetris. Opsional supaya io uji lama tetap jalan. */
   snap?(method: 'POST', path: string, body: unknown): Promise<{ status: number; data: any }>;
   discord(payload: Record<string, unknown>): Promise<void>;
-  email(to: string, subject: string, html: string): Promise<void>;
+  /** false = gagal terkirim padahal email diatur. */
+  email(to: string, mail: TopupMail, idempotencyKey: string): Promise<boolean>;
   env: TopupEnv;
 }
 
@@ -162,14 +167,7 @@ export function createIO(env: TopupEnv, fetchImpl: typeof fetch = fetch): IO {
       if (!env.discordWebhook) return;
       await fetchImpl(env.discordWebhook, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(payload) }).catch(() => {});
     },
-    async email(to, subject, html) {
-      if (!env.resendKey || !env.mailFrom) return;
-      await fetchImpl('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: { ...JSON_HEADERS, Authorization: `Bearer ${env.resendKey}` },
-        body: JSON.stringify({ from: env.mailFrom, to: [to], subject, html }),
-      }).catch(() => {});
-    },
+    email: (to, mail, key) => sendTopupMail(env, to, mail, key, fetchImpl),
   };
 }
 
@@ -719,7 +717,6 @@ export async function notify(io: IO, o: any): Promise<void> {
   const ok = o.status === 'success';
   // Dibayar penuh dengan saldo lalu gagal: saldo sudah kembali otomatis.
   const backToCredit = o.status === 'refunded' && o.refund_choice === 'credit';
-  const link = `${io.env.siteUrl}/topup/invoice/?id=${o.invoice}&k=${o.lookup_key ?? ''}`;
   await io.discord({
     content: ok
       ? `✅ Top up **${o.invoice}** berhasil: ${o.game_name} ${o.product_name}, Rp${rupiah(o.total)}.`
@@ -728,12 +725,7 @@ export async function notify(io: IO, o: any): Promise<void> {
         : `❌ Top up **${o.invoice}** GAGAL setelah dibayar (Rp${rupiah(o.total)}). Menunggu pembeli memilih saldo atau transfer. Kode: ${o.error_code ?? 'tidak ada'}.`,
   });
   if (o.contact_email) {
-    const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-    const html = ok
-      ? `<p>Top up kamu berhasil.</p><p><b>${esc(o.game_name)}</b> ${esc(o.product_name)}<br>ID: ${esc(o.target)}${o.zone ? ` (${esc(o.zone)})` : ''}<br>Invoice: ${esc(o.invoice)}${o.sn ? `<br>SN: ${esc(o.sn)}` : ''}</p><p>Lihat pesanan: <a href="${esc(link)}">${esc(link)}</a></p><p>Terima kasih sudah top up di Vanillate.</p>`
-      : backToCredit
-        ? `<p>Maaf, top up dengan invoice ${esc(o.invoice)} gagal diproses.</p><p>Saldo Rp${rupiah(o.credit_used)} yang kamu pakai sudah dikembalikan dan bisa dipakai lagi.</p><p>Lihat pesanan: <a href="${esc(link)}">${esc(link)}</a></p>`
-        : `<p>Maaf, top up dengan invoice ${esc(o.invoice)} gagal diproses.</p><p>${esc(o.public_message ?? DEFAULT_FAIL)}</p><p>Buka halaman pesanan untuk memilih pengembalian dana: <b>jadikan saldo</b> (langsung bisa dipakai belanja lagi) atau <b>transfer</b> ke rekening atau e-wallet.</p><p><a href="${esc(link)}">${esc(link)}</a></p>`;
-    await io.email(o.contact_email, ok ? `Top up berhasil (${o.invoice})` : `Top up gagal (${o.invoice})`, html);
+    const sent = await io.email(o.contact_email, finalMail(o, io.env.siteUrl, DEFAULT_FAIL), finalMailKey(o.invoice));
+    if (!sent) await io.discord({ content: `📭 Email hasil top up **${o.invoice}** gagal dikirim ke pembeli. Hasil pesanan tidak berubah.` });
   }
 }

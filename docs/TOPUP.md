@@ -49,7 +49,7 @@ repo bot: `topup/relay/` dan `docs/topup-relay.md`.
    cek malas saat pembeli membuka halaman invoice. Webhook Sancay **tidak
    dipercaya isinya** (tanda tangannya memakai API key yang sengaja tidak kita
    simpan); ia hanya memicu cek ulang lewat relay.
-6. Pesanan akhir memicu notifikasi: Discord (webhook staff) dan email (Resend)
+6. Pesanan akhir memicu notifikasi: Discord (webhook staff) dan email pembeli (gagal kirim dikabarkan ke Discord)
    berisi tautan invoice.
 
 Status: `unpaid → paid → processing → success | failed`, plus `expired`
@@ -350,6 +350,9 @@ tambahan. Tes: `tests/topup-service.test.ts`, `supabase/tests/topup.test.sql`
    `supabase/topup-rollback.sql`. Tes `npm run test:sql`.
 6. **Edge Function**: deploy `topup`, `topup-admin` (verify_jwt aktif) dan
    `topup-webhook` (**verify_jwt = false**, karena dipanggil Duitku/Sancay).
+   Fungsi yang terpasang hanya berisi satu `import` ke berkas repo ini di
+   `raw.githubusercontent.com` yang **dikunci ke SHA commit** (dikemas saat deploy).
+   Memperbarui = deploy ulang dengan SHA merge yang baru; kembali = SHA lama.
    Secret:
 
 | Secret | Isi |
@@ -363,7 +366,9 @@ tambahan. Tes: `tests/topup-service.test.ts`, `supabase/tests/topup.test.sql`
 | `TOPUP_SITE_URL` | `https://vanillate.id` |
 | `TOPUP_CALLBACK_URL` | opsional, bawaan URL `topup-webhook` |
 | `TOPUP_DISCORD_WEBHOOK_URL` | opsional, notifikasi staff |
-| `RESEND_API_KEY`, `TOPUP_MAIL_FROM` | opsional, email pembeli |
+| `TOPUP_MAIL_KEY` | opsional, API key Vanillate Mail. Diisi = email pembeli lewat `api.vanillate.id` dengan satu kunci anti ganda per invoice (diulang sekali bila gagal sementara); dihapus = kembali ke Resend langsung |
+| `TOPUP_MAIL_SENDER` | opsional, alamat pengirim Vanillate Mail, bawaan `topup@notify.vanillate.id` |
+| `RESEND_API_KEY`, `TOPUP_MAIL_FROM` | opsional, email pembeli tanpa `TOPUP_MAIL_KEY` |
 
 7. Di `/admin/topup/katalog`: **Sinkron**, tambah game dari pencarian Sancay,
    atur markup, lalu nyalakan toko. Untuk mengimpor seluruh katalog sekaligus, siapkan

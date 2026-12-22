@@ -27,7 +27,7 @@ function fakeIO(o: {
     async midtrans() { return { status: 500, data: {} }; },
     async doku() { return { status: 500, data: {} }; },
     async discord() {},
-    async email() {},
+    async email() { return true; },
   } as unknown as IO;
   return { io, calls };
 }

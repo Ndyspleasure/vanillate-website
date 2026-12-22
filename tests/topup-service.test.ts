@@ -50,7 +50,7 @@ function fakeIO(o: {
     async doku(method, path, body) { calls.push({ kind: 'doku', name: `${method} ${path}`, args: body }); return o.doku?.(method, path, body) ?? { status: 500, data: {} }; },
     ...(o.snap ? { async snap(method: 'POST', path: string, body: unknown) { calls.push({ kind: 'snap', name: `${method} ${path}`, args: body }); return o.snap!(method, path, body); } } : {}),
     async discord(p) { calls.push({ kind: 'discord', name: 'post', args: p }); },
-    async email(to) { calls.push({ kind: 'email', name: to }); },
+    async email(to) { calls.push({ kind: 'email', name: to }); return true; },
   };
   return { io, calls };
 }

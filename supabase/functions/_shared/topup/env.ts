@@ -31,6 +31,8 @@ export function readEnv(): TopupEnv {
     discordWebhook: clean(Deno.env.get('TOPUP_DISCORD_WEBHOOK_URL')),
     resendKey: clean(Deno.env.get('RESEND_API_KEY')),
     mailFrom: clean(Deno.env.get('TOPUP_MAIL_FROM')),
+    mailKey: clean(Deno.env.get('TOPUP_MAIL_KEY')),
+    mailSender: clean(Deno.env.get('TOPUP_MAIL_SENDER')),
   };
 }
 
