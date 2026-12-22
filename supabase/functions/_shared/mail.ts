@@ -25,13 +25,18 @@ export interface MailResult { ok: boolean; error: string; retry: boolean }
 
 const TERKIRIM = new Set(['accepted', 'delivered', 'delivery_failed']);
 
+/** API menolak subjek dengan baris baru atau karakter kontrol. */
+function rapikanSubjek(s: string): string {
+  return s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim();
+}
+
 export async function sendViaVanillateMail(key: string, m: MailInput, fetcher: typeof fetch = fetch): Promise<MailResult> {
   try {
     const res = await fetcher(MAIL_API, {
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'Idempotency-Key': m.idempotencyKey },
       body: JSON.stringify({
-        from: m.from, to: m.to, subject: m.subject, html: m.html, text: m.text, priority: m.priority ?? 'normal',
+        from: m.from, to: m.to, subject: rapikanSubjek(m.subject), html: m.html, text: m.text, priority: m.priority ?? 'normal',
         ...(m.correlationId ? { metadata: { correlation_id: m.correlationId } } : {}),
       }),
       signal: AbortSignal.timeout(25_000),

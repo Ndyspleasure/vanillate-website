@@ -32,7 +32,7 @@ tetap menjadi tempat tulisan **yang sudah terbit**.
 | 1 | Pendaftaran terbuka untuk semua orang. |
 | 2 | Tulisan ditolak **tidak** langsung dihapus. Penulis merevisi dan mengajukan ulang. Riwayat menyimpan tulisan yang ditolak beserta alasannya. CMS punya tombol **hapus permanen**. |
 | 3 | Penulis boleh mengunggah gambar sendiri. Editor memberi info bahwa gambar boleh dibuat dengan AI dan alt text boleh dibantu AI. |
-| 4 | Email lewat Resend, sama seperti `live-chat-email`. |
+| 4 | Email lewat Vanillate Mail bila secret `BLOG_MAIL_KEY` diisi (pengirim `BLOG_MAIL_FROM`, bawaan `blog@notify.vanillate.id`); tanpa itu lewat Resend langsung. |
 | 5 | Editor lama di `/admin/blog/tulis` diganti seluruhnya oleh portal. Tim Vanillate juga menulis lewat portal. |
 | 6 | Login **Google** (sumber email notifikasi). **Discord wajib ditautkan** sebelum mengajukan tulisan (verifikasi). |
 | 7 | Tiap penulis punya dasbor sendiri dan halaman profil publik `/blog/penulis/<slug>`. Tim Vanillate (peran di `admin_users`) terbit langsung tanpa antrean. |
