@@ -36,6 +36,9 @@
 //  Email penulis: RESEND_API_KEY (sama dengan live-chat-email), BLOG_FROM_EMAIL
 //            (default "Vanillate Blog <blog@vanillate.id>"), BLOG_SITE_URL
 //            (default https://vanillate.id).
+//            BLOG_MAIL_KEY (opsional, API key Vanillate Mail): bila diisi, email
+//            lewat api.vanillate.id dengan pengirim BLOG_MAIL_FROM (default
+//            blog@notify.vanillate.id). Hapus untuk kembali ke Resend langsung.
 //  Opsional: GITHUB_DISPATCH_TOKEN (fine-grained PAT repo website, izin
 //            Contents: read & write) → terbit langsung memicu deploy.
 //            BLOG_ALLOWED_ORIGINS (koma; default vanillate.id + localhost),
@@ -68,10 +71,12 @@ import {
 import {
   allImagePaths,
   reviewEmail,
+  reviewMailKey,
   rewriteBodyImages,
   submissionToPostFields,
   submitProblems,
 } from './review.ts';
+import { sendViaVanillateMail } from '../_shared/mail.ts';
 
 const SUPABASE_URL = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/+$/, '');
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -82,6 +87,8 @@ const SANITY_API = `https://${SANITY_PROJECT}.api.sanity.io/v2025-02-19`;
 const GITHUB_TOKEN = Deno.env.get('GITHUB_DISPATCH_TOKEN') ?? '';
 const GITHUB_REPO = Deno.env.get('GITHUB_REPO') ?? 'Ndyspleasure/vanillate-website';
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY') ?? '';
+const MAIL_KEY = Deno.env.get('BLOG_MAIL_KEY') ?? '';
+const MAIL_FROM = Deno.env.get('BLOG_MAIL_FROM') ?? 'blog@notify.vanillate.id';
 const EMAIL_FROM = Deno.env.get('BLOG_FROM_EMAIL') ?? 'Vanillate Blog <blog@vanillate.id>';
 const SITE_URL = (Deno.env.get('BLOG_SITE_URL') ?? 'https://vanillate.id').replace(/\/+$/, '');
 const BUCKET = 'blog-penulis';
@@ -424,9 +431,15 @@ async function authEmail(userId: string): Promise<string | null> {
   return typeof email === 'string' && email.includes('@') ? email : null;
 }
 
-/** Kirim email lewat Resend. Gagal tidak membatalkan aksi (hasilnya dilaporkan). */
-async function sendEmail(to: string | null, mail: { subject: string; html: string; text: string }): Promise<boolean> {
-  if (!to || !RESEND_API_KEY) return false;
+/** Kirim email lewat Vanillate Mail, atau Resend bila BLOG_MAIL_KEY kosong. Gagal tidak membatalkan aksi (hasilnya dilaporkan). */
+async function sendEmail(to: string | null, mail: { subject: string; html: string; text: string }, idempotencyKey: string): Promise<boolean> {
+  if (!to) return false;
+  if (MAIL_KEY) {
+    const r = await sendViaVanillateMail(MAIL_KEY, { from: { email: MAIL_FROM, name: 'Vanillate Blog' }, to, ...mail, idempotencyKey });
+    if (!r.ok) console.error(`[blog-admin] ${r.error}`);
+    return r.ok;
+  }
+  if (!RESEND_API_KEY) return false;
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -551,6 +564,7 @@ async function approve(body: any, admin: { userId: string; role: string }) {
   const emailed = await sendEmail(
     await authEmail(writer.user_id),
     reviewEmail({ kind: 'setujui', writerName: writer.display_name, title: row.title, url: `${SITE_URL}/blog/${fields.slug}/` }),
+    reviewMailKey('setujui', row),
   );
   return { id, approved: true, slug: fields.slug, rebuild, emailed };
 }
@@ -564,6 +578,7 @@ async function reject(body: any, admin: { userId: string }) {
   const emailed = await sendEmail(
     await authEmail(writer.user_id),
     reviewEmail({ kind: 'tolak', writerName: writer.display_name, title: row.title, reason, url: `${SITE_URL}/blog/dashboard/` }),
+    reviewMailKey('tolak', row),
   );
   return { id: row.id, rejected: true, emailed };
 }

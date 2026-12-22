@@ -10,6 +10,7 @@ import {
   discordFromUser,
   isStoragePath,
   reviewEmail,
+  reviewMailKey,
   rewriteBodyImages,
   submitProblems,
   submissionToPostFields,
@@ -153,4 +154,12 @@ test('writer-model: status, tag, poin penting, pratinjau, petunjuk', () => {
   assert.ok(bad.every((h) => !h.ok));
   const good = quickChecks({ title: 'Judul bagus', body: kata(60), excerpt: 'r', mainImagePath: P1, mainImageAlt: 'alt', categories: [CAT] });
   assert.ok(good.every((h) => h.ok));
+});
+
+test('reviewMailKey: tetap per pengajuan, baru saat diajukan ulang', () => {
+  const row = { id: '11111111-2222-4333-8444-555555555555', submitted_at: '2026-12-22T06:00:00+00:00' };
+  assert.equal(reviewMailKey('tolak', row), reviewMailKey('tolak', { ...row }));
+  assert.notEqual(reviewMailKey('tolak', row), reviewMailKey('setujui', row));
+  assert.notEqual(reviewMailKey('tolak', row), reviewMailKey('tolak', { ...row, submitted_at: '2026-12-23T06:00:00+00:00' }));
+  assert.match(reviewMailKey('setujui', { id: row.id, submitted_at: null }), /^[A-Za-z0-9_:.-]{8,100}$/);
 });

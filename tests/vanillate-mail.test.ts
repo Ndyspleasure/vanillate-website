@@ -48,3 +48,9 @@ test('kunci pemberitahuan tetap sama di setiap percobaan', () => {
   assert.equal(noticeKey({ ...n, attempts: 2 }), noticeKey(n));
   assert.notEqual(noticeKey({ ...n, kind: 'habis' }), noticeKey(n));
 });
+
+test('subjek dengan baris baru dirapikan sebelum dikirim', async () => {
+  let isi: { subject?: string } = {};
+  await sendViaVanillateMail('k', { ...mail, subject: ' Judul\r\nbaris\tdua ' }, (async (_u: string, i: RequestInit) => { isi = JSON.parse(String(i.body)); return Response.json({ status: 'accepted', mode: 'live' }); }) as unknown as typeof fetch);
+  assert.equal(isi.subject, 'Judul baris dua');
+});

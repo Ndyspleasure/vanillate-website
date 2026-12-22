@@ -234,3 +234,9 @@ export function reviewEmail(i: ReviewEmailInput): { subject: string; html: strin
   const text = `Halo ${i.writerName},\n\n${pesan.replace(/<[^>]+>/g, '')}\n${!ok && i.reason ? `\nAlasan dari tim:\n${i.reason}\n` : ''}\n${tombol}: ${i.url}\n`;
   return { subject, html, text };
 }
+
+/** Kunci anti ganda email tinjauan: satu pengajuan = satu email per keputusan. Pengajuan ulang mendapat kunci baru. */
+export function reviewMailKey(kind: 'setujui' | 'tolak', row: { id: string; submitted_at?: string | null }): string {
+  const t = Date.parse(row.submitted_at ?? '');
+  return `blog-${kind}-${row.id}-${Number.isFinite(t) ? t : 0}`;
+}
