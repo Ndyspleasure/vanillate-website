@@ -76,6 +76,11 @@ export function buildMail(n: NoticeRow, dashboardUrl: string, waUrl: string): Ma
   return { subject: judul, html, text: teks };
 }
 
+/** Kunci anti ganda: satu baris pemberitahuan = satu email, berapa kali pun dicoba. */
+export function noticeKey(n: NoticeRow): string {
+  return `partner-notice-${n.id}-${n.kind}`;
+}
+
 /** Hasil kirim → pembaruan baris. Gagal 3 kali menjadi 'failed'; sisanya tetap 'pending'. */
 export function nextState(
   attempts: number,
