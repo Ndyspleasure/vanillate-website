@@ -6,7 +6,8 @@
 // diubah dari /admin/halaman (tab Beranda); field kosong kembali ke teks
 // bawaan di src/data/pages.ts.
 // Banner dan Flash Sale dari CMS (docs/TOPUP-PROMO.md) ikut RPC yang sama.
-// Biaya: halaman statis + satu RPC topup_catalog saat dibuka, tanpa polling.
+// Biaya: halaman statis (berisi daftar game saat terbit) + satu RPC
+// topup_catalog saat dibuka untuk harga dan stok terbaru, tanpa polling.
 import BaseLayout from '@layouts/BaseLayout.astro';
 import StoreCatalog from '@components/topup/StoreCatalog.astro';
 import StoreBanner from '@components/topup/StoreBanner.astro';
@@ -47,6 +48,7 @@ const faqLd = {
   description={site.description}
 >
   <script type="application/ld+json" set:html={JSON.stringify(faqLd)} slot="head" />
+  {import.meta.env.PUBLIC_SUPABASE_URL && <link rel="preconnect" href={import.meta.env.PUBLIC_SUPABASE_URL} crossorigin slot="head" />}
 
   <!-- PITA ATAS: judul satu baris + kolom cari, langsung ke katalog -->
   <section class="relative overflow-hidden bg-ink-900 text-cream-50 rounded-b-2xl">

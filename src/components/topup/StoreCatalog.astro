@@ -1,34 +1,40 @@
 ---
 // Katalog game Vanillate Store (docs/TOPUP.md §3, docs/BERANDA-TOKO.md).
 // Tab kategori + grid ikon game ala aplikasi. Kolom cari ada di pita atas
-// beranda (#toko-cari). Data dari RPC publik topup_catalog(): SATU panggilan
-// saat halaman dibuka, tanpa polling dan tanpa modal atau data pembeli.
+// beranda (#toko-cari). Daftar game dari saat website terbit langsung tertulis
+// di halaman, lalu diganti data RPC publik topup_catalog(): SATU panggilan saat
+// halaman dibuka, tanpa polling dan tanpa modal atau data pembeli.
 // Tab = Populer lalu kategori toko (store_tags, docs/TOPUP-KATALOG-BESAR.md).
 // Katalog besar digambar bertahap (48 kartu, tombol Tampilkan lagi), saring
 // dan cari tetap atas seluruh katalog di memori.
 // Game satu grup (Free Fire Indonesia, Brazil, ...) tampil sebagai satu kartu
 // (src/lib/topup/groups.ts, docs/TOPUP.md §3b).
 import Vani from '@components/mascot/Vani.astro';
+import { tabKategori } from '@/lib/topup/groups';
+import { jsonAman, PER, tabsHtml, tile } from '@/lib/topup/kartu';
+import { simpanan } from '@/lib/topup/simpanan';
+const awal = simpanan.kartu;
 ---
 
 <div id="katalog-toko">
   <p id="toko-notice" class="hidden mb-5 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm"></p>
 
-  <div id="toko-tabs-wrap" class="hidden sticky top-16 z-20 -mx-4 sm:mx-0 mb-5 bg-cream-50/95 dark:bg-ink-950/95 backdrop-blur border-b border-ink-900/10 dark:border-cream-100/10">
-    <div id="toko-tabs" role="tablist" aria-label="Kategori game" class="flex overflow-x-auto no-scrollbar px-4 sm:px-0"></div>
+  <div id="toko-tabs-wrap" class:list={[{ hidden: !awal.length }, 'sticky top-16 z-20 -mx-4 sm:mx-0 mb-5 bg-cream-50/95 dark:bg-ink-950/95 backdrop-blur border-b border-ink-900/10 dark:border-cream-100/10']}>
+    <div id="toko-tabs" role="tablist" aria-label="Kategori game" class="flex overflow-x-auto no-scrollbar px-4 sm:px-0" set:html={awal.length ? tabsHtml(tabKategori(awal), '') : ''} />
   </div>
 
-  <div id="toko-grid" class="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-x-3 gap-y-6 sm:gap-x-5" aria-live="polite">
-    {Array.from({ length: 8 }).map(() => (
+  <div id="toko-grid" class="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-x-3 gap-y-6 sm:gap-x-5">
+    {awal.length ? <Fragment set:html={awal.slice(0, PER).map((g, i) => tile(g, i, false)).join('')} /> : Array.from({ length: 8 }).map(() => (
       <div class="animate-pulse">
         <div class="aspect-square rounded-2xl bg-ink-900/10 dark:bg-cream-100/10"></div>
         <div class="mx-auto mt-2 h-3 w-3/4 rounded bg-ink-900/10 dark:bg-cream-100/10"></div>
       </div>
     ))}
   </div>
+  <script type="application/json" id="toko-awal" is:inline set:html={jsonAman(awal)} />
 
-  <div id="toko-lagi-wrap" class="hidden mt-8 flex-col items-center gap-2">
-    <p id="toko-jumlah" class="text-xs text-ink-500 dark:text-cream-300/70" role="status"></p>
+  <div id="toko-lagi-wrap" class:list={[awal.length > PER ? 'flex' : 'hidden', 'mt-8 flex-col items-center gap-2']}>
+    <p id="toko-jumlah" class="text-xs text-ink-500 dark:text-cream-300/70" role="status">{awal.length > PER ? `Menampilkan ${PER} dari ${awal.length} game.` : ''}</p>
     <button type="button" id="toko-lagi" class="rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-5 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5">Tampilkan lagi</button>
   </div>
 
@@ -46,9 +52,8 @@ import Vani from '@components/mascot/Vani.astro';
 </style>
 
 <script>
-  import { esc } from '@/lib/admin-ui';
-  import { loadCatalog, rupiah } from '@/lib/topup/client';
-  import { ikon } from '@/lib/topup/ikon';
+  import { loadCatalog } from '@/lib/topup/client';
+  import { kelasTab, PER, tabsHtml, tile } from '@/lib/topup/kartu';
   import { kelompokkan, saringKartu, tabKategori, type KartuGame } from '@/lib/topup/groups';
 
   const grid = document.getElementById('toko-grid')!;
@@ -57,15 +62,12 @@ import Vani from '@components/mascot/Vani.astro';
   const tabsWrap = document.getElementById('toko-tabs-wrap')!;
   const tabs = document.getElementById('toko-tabs')!;
   const lagiWrap = document.getElementById('toko-lagi-wrap')!;
-  const PER = 48;
-  let games: KartuGame[] = [];
+  let games: KartuGame[] = JSON.parse(document.getElementById('toko-awal')?.textContent || '[]');
+  // false = masih memakai daftar yang tersimpan saat website terbit.
+  let terbaru = false;
   let aktif = '';
   let tutup = false;
   let batas = PER;
-
-  const TAB = 'relative flex-none px-4 py-3 text-sm font-medium whitespace-nowrap transition-colors';
-  const TAB_ON = 'text-amber-700 dark:text-amber-400 after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:rounded-full after:bg-amber-500';
-  const TAB_OFF = 'text-ink-500 dark:text-cream-300/70 hover:text-ink-900 dark:hover:text-cream-50';
 
   function tampilKosong(judul: string, teks: string) {
     grid.classList.add('hidden');
@@ -77,28 +79,21 @@ import Vani from '@components/mascot/Vani.astro';
     document.getElementById('toko-kosong-teks')!.textContent = teks;
   }
 
-  function inisial(nama: string): string {
-    return nama.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
-  }
-
-  // Baris pertama langsung dimuat, sisanya saat mendekati layar.
-  const AWAL = 16;
-  function tile(g: KartuGame, i: number): string {
-    const habis = !g.from_price;
-    const gambar = g.image
-      ? `<img src="${esc(ikon(g.image)!)}" alt="" width="96" height="96" decoding="async" ${i < AWAL ? '' : 'loading="lazy"'} class="h-full w-full object-cover ${habis ? 'grayscale' : ''}" />`
-      : `<span class="flex h-full w-full items-center justify-center bg-amber-400 font-display text-xl font-semibold text-ink-950">${esc(inisial(g.name))}</span>`;
-    const label = habis ? 'Stok habis' : `Mulai ${rupiah(g.from_price)}`;
-    const varian = g.varian > 1 ? `<span class="absolute right-1 bottom-1 rounded-md bg-ink-950/75 px-1.5 py-0.5 text-[10px] font-medium text-cream-50">${g.varian} pilihan</span>` : '';
-    return `
-      <a href="/topup/beli/?g=${encodeURIComponent(g.slug)}" class="group flex flex-col items-center text-center" title="${esc(g.name)}. ${esc(label)}">
-        <span class="relative block w-full max-w-[96px] aspect-square overflow-hidden rounded-2xl bg-ink-900/5 dark:bg-cream-100/5 shadow-sm ring-1 ring-ink-900/5 dark:ring-cream-100/10 group-hover:ring-amber-500/60 transition">
-          ${gambar}
-          ${g.popular && !habis ? '<span class="absolute left-1 top-1 rounded-md bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">Populer</span>' : ''}
-          ${habis ? '<span class="absolute inset-x-0 bottom-0 bg-ink-950/70 py-0.5 text-[10px] font-medium text-cream-50">Habis</span>' : varian}
-        </span>
-        <span class="mt-2 text-[12px] sm:text-sm leading-tight line-clamp-2 text-ink-800 dark:text-cream-100">${esc(g.name)}</span>
-      </a>`;
+  /** Ganti isi grid tanpa kedip: gambar yang sama dan fokus keyboard dipertahankan. */
+  function isiGrid(html: string) {
+    const fokus = grid.contains(document.activeElement) ? document.activeElement!.getAttribute('href') : null;
+    const lama = new Map([...grid.querySelectorAll('img')].map((x) => [x.getAttribute('src'), x]));
+    const t = document.createElement('template');
+    t.innerHTML = html;
+    t.content.querySelectorAll('img').forEach((x) => {
+      const l = lama.get(x.getAttribute('src'));
+      if (!l) return;
+      lama.delete(x.getAttribute('src'));
+      l.className = x.className;
+      x.replaceWith(l);
+    });
+    grid.replaceChildren(t.content);
+    if (fokus) grid.querySelector<HTMLElement>(`a[href="${CSS.escape(fokus)}"]`)?.focus({ preventScroll: true });
   }
 
   function render() {
@@ -109,7 +104,7 @@ import Vani from '@components/mascot/Vani.astro';
     kosong.classList.add('hidden');
     kosong.classList.remove('flex');
     grid.classList.remove('hidden');
-    grid.innerHTML = list.slice(0, batas).map(tile).join('');
+    isiGrid(list.slice(0, batas).map((g, i) => tile(g, i, terbaru)).join(''));
     const sisa = list.length > batas;
     lagiWrap.classList.toggle('hidden', !sisa);
     lagiWrap.classList.toggle('flex', sisa);
@@ -117,10 +112,9 @@ import Vani from '@components/mascot/Vani.astro';
   }
 
   function renderTabs(list: { key: string; label: string }[]) {
+    tabsWrap.classList.toggle('hidden', !list.length);
     if (!list.length) return;
-    tabsWrap.classList.remove('hidden');
-    tabs.innerHTML = [{ key: '', label: 'Semua' }, ...list].map((c) =>
-      `<button type="button" role="tab" data-cat="${esc(c.key)}" aria-selected="${c.key === aktif}" class="${TAB} ${c.key === aktif ? TAB_ON : TAB_OFF}">${esc(c.label)}</button>`).join('');
+    tabs.innerHTML = tabsHtml(list, aktif);
   }
 
   document.getElementById('toko-lagi')!.addEventListener('click', () => { batas += PER; render(); });
@@ -129,18 +123,32 @@ import Vani from '@components/mascot/Vani.astro';
     const b = (e.target as HTMLElement).closest('button');
     if (!b) return;
     aktif = b.dataset.cat ?? '';
+    katDipakai = true;
     batas = PER;
     tabs.querySelectorAll<HTMLButtonElement>('button').forEach((x) => {
       const on = x === b;
       x.setAttribute('aria-selected', String(on));
-      x.className = `${TAB} ${on ? TAB_ON : TAB_OFF}`;
+      x.className = kelasTab(on);
     });
     render();
   });
 
+  const kat = new URLSearchParams(location.search).get('kat') ?? '';
+  let katDipakai = false;
+  function pasang() {
+    const daftar = tabKategori(games);
+    // ?kat= dari tombol "Cari produk serupa" di halaman Transaksi: kategori toko,
+    // atau kategori Sancay lama (tab Semua tetap terpilih, daftar tetap disaring).
+    if (!katDipakai && kat && (daftar.some((t) => t.key === kat) || games.some((g) => g.kategori.includes(kat)))) { aktif = kat; katDipakai = true; }
+    renderTabs(daftar);
+    render();
+  }
+
   async function init() {
     const { data, error } = await loadCatalog();
     if (error || !data) {
+      // Daftar tersimpan tetap berguna: harga dan stok dimuat di halaman beli.
+      if (games.length) return;
       tampilKosong('Daftar game gagal dimuat', error ?? 'Periksa koneksi lalu muat ulang halaman.');
       return;
     }
@@ -151,13 +159,8 @@ import Vani from '@components/mascot/Vani.astro';
       notice.classList.remove('hidden');
     }
     games = kelompokkan(data.games ?? []);
-    const daftar = tabKategori(games);
-    // ?kat= dari tombol "Cari produk serupa" di halaman Transaksi: kategori toko,
-    // atau kategori Sancay lama (tab Semua tetap terpilih, daftar tetap disaring).
-    const kat = new URLSearchParams(location.search).get('kat') ?? '';
-    if (kat && (daftar.some((t) => t.key === kat) || games.some((g) => g.kategori.includes(kat)))) aktif = kat;
-    renderTabs(daftar);
-    render();
+    terbaru = true;
+    pasang();
   }
 
   cari?.addEventListener('input', () => { batas = PER; render(); });
@@ -167,5 +170,7 @@ import Vani from '@components/mascot/Vani.astro';
     cari.blur();
     document.getElementById('katalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
+  // Isi awal sudah tertulis di halaman; digambar ulang hanya bila ada saringan dari tautan atau kolom cari.
+  if (games.length && (kat || cari?.value)) pasang();
   init();
 </script>

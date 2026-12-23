@@ -31,9 +31,8 @@ export interface GameDetail { slug: string; name: string; category: string | nul
 /** Satu metode untuk pembeli (gateway sudah dipilih server: yang termurah). */
 export interface PayMethod { code: string; name: string; kind?: string; image: string | null; fee: number; min?: number }
 
-export function rupiah(n: number | null | undefined): string {
-  return `Rp${Math.round(Number(n) || 0).toLocaleString('id-ID')}`;
-}
+import { rupiah } from './rupiah';
+export { rupiah };
 
 async function call<T>(body: Record<string, unknown>): Promise<{ data?: T; error?: string }> {
   const sb = topupClient();

@@ -85,6 +85,13 @@ sendiri, `docs/wallet.md`). Jam layanan belum diputuskan.
 
 - Beranda statis. Satu panggilan RPC `topup_catalog` saat halaman dibuka, sama
   seperti `/topup` sebelumnya. Tanpa polling.
+- **Daftar game langsung tampil:** `npm prebuild` (`scripts/topup-ikon.mjs`)
+  menyimpan hasil `topup_catalog` yang sudah dipanggil untuk ikon, lalu nama,
+  ikon, dan tab ditulis ke HTML saat build (`src/lib/topup/kartu.ts`,
+  `simpanan.ts`). Harga dan status habis tidak ikut ditulis karena bisa berubah;
+  keduanya muncul setelah RPC selesai. Game yang baru dijual atau dimatikan
+  mengikuti RPC, dan daftar tersimpan diperbarui setiap website terbit (minimal
+  sekali sehari). Nol panggilan database tambahan.
 - Seksi yang dihapus mengurangi beban: `LiveGameCounter` (baca snapshot) tidak
   lagi dimuat di beranda, dan daftar Showcase tidak lagi dibaca saat build
   beranda (tetap dibaca untuk halaman produk).
