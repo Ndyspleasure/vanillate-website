@@ -58,6 +58,21 @@ test('isDocId & newDocId', () => {
   assert.equal(isDocId('author-11111111-2222-3333-4444-555555555555', 'post'), false);
 });
 
+test('isDocId menerima id dari konektor Sanity (tanpa awalan jenis)', () => {
+  const uuid = '71c59576-023d-4013-a263-cb2d1c3f311c';
+  assert.equal(isDocId(uuid, 'post'), true);
+  assert.equal(isDocId(uuid, 'category'), true);
+  assert.equal(isDocId('expansion-2026-cara-mencari-pesan-discord', 'post'), true);
+  assert.equal(isDocId(`category-${uuid}`, 'post'), false);
+  assert.equal(isDocId('pendek', 'post'), false);
+  assert.equal(isDocId(`drafts.${uuid}`), false);
+  assert.equal(isDocId(`${uuid}/../x`), false);
+  // Kategori dari konektor tidak hilang saat artikel disimpan ulang di CMS.
+  assert.deepEqual(cleanPostFields({ ...lengkap, categoryIds: [uuid] }).categoryIds, [uuid]);
+  // Artikel dari konektor tampil di daftar CMS.
+  assert.equal(buildListing([{ _id: uuid, title: 'A', slug: { current: 'a' }, publishedAt: '2026-10-01T00:00:00Z' }]).length, 1);
+});
+
 test('cleanPostFields: slug dari judul, input liar dibuang', () => {
   const f = cleanPostFields({
     title: '  Tips &   Trik\u0000 Main  ',

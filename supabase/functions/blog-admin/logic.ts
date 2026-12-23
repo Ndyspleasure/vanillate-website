@@ -47,6 +47,11 @@ const ASSET_ID = /^image-[a-f0-9]{20,64}-\d{1,5}x\d{1,5}-(jpg|jpeg|png|webp|gif|
 // dengan titik dari pembaca tanpa token walau dataset public, jadi build situs
 // tidak bisa melihatnya. '.' tetap diterima untuk dokumen lama.
 const DOC_ID = /^(post|author|category)[.-][a-z0-9-]{8,64}$/;
+// Dokumen yang dibuat lewat konektor Sanity (mis. routine blog GPT) ber-id tanpa
+// awalan jenis: UUID polos atau slug seperti `expansion-2026-bookmark-discord`.
+// Jenisnya tidak terbaca dari id, jadi `isDocId` menerimanya untuk jenis apa pun
+// dan index.ts wajib mencocokkan _type (docTypeProblem, wrongTypeRefs).
+const FOREIGN_ID = /^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|expansion-\d{4}-[a-z0-9-]{1,80})$/;
 const FAQ_REF = /^[a-z0-9-]{1,80}\/[a-z0-9-]{1,120}$/;
 
 export type Role = 'owner' | 'admin' | 'viewer';
@@ -60,8 +65,22 @@ export function allowedOrigin(origin: string | null, allowed: string[]): string 
 }
 
 export function isDocId(id: unknown, kind?: 'post' | 'author' | 'category'): id is string {
-  if (typeof id !== 'string' || !DOC_ID.test(id)) return false;
+  if (typeof id !== 'string') return false;
+  if (FOREIGN_ID.test(id)) return true;
+  if (!DOC_ID.test(id)) return false;
   return !kind || id.startsWith(`${kind}.`) || id.startsWith(`${kind}-`);
+}
+
+/**
+ * Boleh tidaknya id dipakai untuk `type`, dari `_type` dokumen (terbit & draft)
+ * yang sudah ada. Id tanpa awalan jenis hanya sah untuk dokumen yang SUDAH ada:
+ * CMS selalu membuat id berawalan (newDocId), dan menolak membuat id polos
+ * berarti dua permintaan berbeda jenis tidak bisa berebut id baru yang sama.
+ */
+export function docTypeProblem(id: string, type: string, found: string[]): 'BAD_REQUEST' | 'NOT_FOUND' | null {
+  if (found.some((t) => t !== type)) return 'BAD_REQUEST';
+  if (found.length === 0 && FOREIGN_ID.test(id)) return 'NOT_FOUND';
+  return null;
 }
 
 export function newDocId(kind: 'post' | 'author' | 'category'): string {
@@ -180,6 +199,21 @@ export function cleanPostFields(input: any): PostFields {
     relatedPostIds: uniq(list(input?.relatedPostIds).filter((s) => isDocId(s, 'post')) as string[]).slice(0, LIMITS.relatedPosts),
     ugc: input?.ugc === true,
   };
+}
+
+const postRefs = (f: PostFields): { id: string; type: string }[] => [
+  ...(f.authorId ? [{ id: f.authorId, type: TYPES.author }] : []),
+  ...f.categoryIds.map((id) => ({ id, type: TYPES.category })),
+  ...f.relatedPostIds.map((id) => ({ id, type: TYPES.post })),
+];
+
+/** Id rujukan artikel yang jenisnya tidak terbaca dari id, jadi perlu dicek ke Sanity. */
+export const foreignRefIds = (f: PostFields): string[] => uniq(postRefs(f).map((r) => r.id).filter((id) => FOREIGN_ID.test(id)));
+
+/** Rujukan yang menunjuk dokumen berjenis lain. Yang tidak ditemukan diurus Sanity (referensi kuat). */
+export function wrongTypeRefs(f: PostFields, found: { _id: string; _type: string }[]): string[] {
+  const types = new Map(found.map((d) => [d._id, d._type]));
+  return postRefs(f).filter((r) => types.has(r.id) && types.get(r.id) !== r.type).map((r) => r.id);
 }
 
 export function wordCount(md: string): number {
