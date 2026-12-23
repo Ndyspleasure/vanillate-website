@@ -1,0 +1,26 @@
+---
+// Logo Vanillate Store: emblem resmi (public/logos/mark) ditambah nama toko
+// sebagai teks. Berkas logo horizontal masih bertuliskan "Vanillate Studio",
+// sedangkan nama situs sudah Vanillate Store (docs/BERANDA-TOKO.md). Bila logo
+// Store resmi sudah ada, cukup ganti isi komponen ini.
+import { site } from '@data/site';
+import { url } from '@utils/url';
+export interface Props { class?: string; eager?: boolean }
+const { class: className = 'h-10', eager = false } = Astro.props;
+const [baris1, ...sisa] = site.name.split(' ');
+---
+
+<span class:list={['inline-flex items-center gap-2', className]}>
+  {(['light', 'dark'] as const).map((tema) => (
+    <img
+      src={url(`/logos/mark/${tema}/mark-96.png`)}
+      alt="" width="96" height="93"
+      class:list={['h-full w-auto', tema === 'dark' ? 'hidden dark:block' : 'dark:hidden']}
+      loading={eager ? 'eager' : 'lazy'} decoding="async"
+    />
+  ))}
+  <span class="font-display text-[1.05rem] font-bold leading-[1.02] tracking-tight text-ink-900 dark:text-cream-50">
+    <span class="block">{baris1}</span>
+    <span class="block">{sisa.join(' ')}</span>
+  </span>
+</span>

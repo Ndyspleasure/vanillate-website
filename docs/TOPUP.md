@@ -349,6 +349,23 @@ egress Supabase untuk ikon.
 Kartu toko membuka region Indonesia bila stoknya ada, dan tombol Indonesia
 selalu paling depan (`src/lib/topup/groups.ts`).
 
+### 3i. Daftar nominal di halaman beli
+
+`src/lib/topup/nominal.ts` (murni, tes `tests/topup-nominal.test.ts`) mengatur
+tampilan nominal di browser, **nol query tambahan**. ID produk, harga, dan nama
+di pesanan tidak berubah.
+
+- **Nama rapi** (`labelNominal`): nama game dan region milik game sendiri dibuang
+  ("MOBILE LEGENDS 11 Diamond" jadi "11 Diamond"), rincian bonus pindah ke baris
+  kecil. Teks yang tidak dikenali dibiarkan apa adanya.
+- **Tab** mata uang game dan "Paket dan pass": lebih dari 12 nominal dan kedua
+  jenis ada. Gift card dan voucher tidak memakai tab.
+- **Cari dan rentang harga**: lebih dari 24 nominal. Digambar 24 sekali tampil.
+- Nominal flash sale selalu di depan supaya tidak tersembunyi di balik
+  "Tampilkan lagi".
+- **Panduan ID** (`panduanId`): kalimat singkat letak ID. Catatan khusus tetap
+  dari kolom catatan game di CMS.
+
 ## 4. Biaya sumber daya
 
 - **Tanpa polling latar.** Tidak ada cron yang memanggil Sancay atau Duitku.

@@ -4,6 +4,7 @@
 // disimpan di memori), 1 panggilan metode bayar per nominal
 // (di-cache Edge Function), cek nama akun dan voucher hanya saat diklik.
 import BaseLayout from '@layouts/BaseLayout.astro';
+import { RENTANG } from '@/lib/topup/nominal';
 const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-4 py-2.5 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/30 transition-colors';
 const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/40 dark:bg-ink-900/40 p-5';
 const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-amber-500 text-sm font-semibold text-ink-900';
@@ -32,6 +33,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
         <section class={CARD}>
           <h2 class="flex items-center gap-3 font-semibold"><span class={STEP}>1</span> Data akun</h2>
           <div id="fields" class="mt-4 grid gap-4 sm:grid-cols-2"></div>
+          <p id="id-panduan" class="hidden mt-3 text-sm text-ink-600 dark:text-cream-200/80"></p>
           <div id="nick-wrap" class="hidden mt-4 flex-col items-center gap-3">
             <button type="button" id="b-nick" class="rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-5 py-2.5 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60">Cek nama akun</button>
             <div id="nick" class="w-full max-w-md scroll-mb-40 lg:scroll-mb-6" role="status" aria-live="polite"></div>
@@ -40,7 +42,17 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
 
         <section class={CARD}>
           <h2 class="flex items-center gap-3 font-semibold"><span class={STEP}>2</span> Pilih nominal</h2>
+          <!-- Tab, cari, dan rentang harga: hanya tampil bila daftarnya panjang (src/lib/topup/nominal.ts) -->
+          <div id="produk-tab" class="hidden mt-4 flex-wrap gap-2" role="group" aria-label="Jenis nominal"></div>
+          <div id="produk-alat" class="hidden mt-3 gap-3 grid-cols-1 sm:grid-cols-2">
+            <div><label class="sr-only" for="produk-cari">Cari nominal</label><input id="produk-cari" type="search" autocomplete="off" enterkeyhint="search" maxlength="40" class={INPUT} placeholder="Cari nominal, misalnya 86" /></div>
+            <div><label class="sr-only" for="produk-harga">Rentang harga</label><select id="produk-harga" class={INPUT}>{RENTANG.map((r) => <option value={r.key}>{r.label}</option>)}</select></div>
+          </div>
           <div id="produk" class="mt-4 grid gap-3 grid-cols-2 sm:grid-cols-3"></div>
+          <div id="produk-lagi-wrap" class="hidden mt-4 flex-col items-center gap-2">
+            <p id="produk-jumlah" class="text-xs text-ink-500 dark:text-cream-300/70" role="status"></p>
+            <button type="button" id="produk-lagi" class="rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-5 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5">Tampilkan lagi</button>
+          </div>
         </section>
 
         <section id="bagian-metode" class={`${CARD} scroll-mt-20`}>
@@ -145,11 +157,14 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
   import { urutVarian } from '@/lib/topup/groups';
   import { hasilNama, ISI_ID, SEDANG_CEK, type HasilNama, type NadaNama } from '@/lib/topup/cek-nama-hasil';
   import { esc } from '@/lib/admin-ui';
+  import { BATAS_ALAT, labelNominal, panduanId, PER_NOMINAL, rapikanNama, saringNominal, susunNominal, tabNominal, type Nominal } from '@/lib/topup/nominal';
   import { checkout, loadGame, methods, myCredit, nickname, rupiah, voucher, type VoucherInfo, type CreditInfo, type GameDetail, type PayMethod, type Product } from '@/lib/topup/client';
   import { getChatSupabase } from '@/lib/customer-auth';
 
   const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-4 py-2.5 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/30 transition-colors';
   const PILIH = 'border-amber-500 ring-2 ring-amber-500/40';
+  const BAYAR_SIAP = ['bg-amber-500', 'hover:bg-amber-400', 'text-ink-900'];
+  const BAYAR_BELUM = ['bg-ink-900/10', 'dark:bg-cream-100/10', 'hover:bg-ink-900/15', 'dark:hover:bg-cream-100/15'];
   const $ = (id: string) => document.getElementById(id)!;
   let slug = new URLSearchParams(location.search).get('g') ?? '';
 
@@ -171,11 +186,17 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
 
   const val = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value.trim() ?? '';
 
+  const namaProduk = () => {
+    if (!produk) return '';
+    const { judul, rincian } = labelNominal(produk.denom_label ?? produk.name, game!.name);
+    return rincian ? `${judul} (${rincian})` : judul;
+  };
+
   function ringkas() {
     const harga = produk?.price ?? 0;
     const k = kredit();
     const fee = metode && game?.fee_by_buyer && !lunasSaldo() ? metode.fee : 0;
-    $('r-produk').textContent = produk ? (produk.denom_label ?? produk.name) : 'Belum dipilih';
+    $('r-produk').textContent = produk ? namaProduk() : 'Belum dipilih';
     $('r-harga').textContent = rupiah(harga);
     $('r-diskon').textContent = diskon ? `−${rupiah(diskon)}` : 'Rp0';
     $('r-fee').textContent = rupiah(fee);
@@ -183,8 +204,13 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     $('r-saldo').textContent = `−${rupiah(k)}`;
     $('r-total').textContent = rupiah(Math.max(0, harga - diskon - k) + fee);
     $('bar').classList.toggle('hidden', !produk);
-    $('bar-produk').textContent = produk ? `${produk.denom_label ?? produk.name}${metode ? `, ${metode.name}` : ''}` : '';
+    $('bar-produk').textContent = produk ? `${namaProduk()}${metode ? `, ${metode.name}` : ''}` : '';
     $('bar-total').textContent = $('r-total').textContent;
+    // Belum ada nominal: tombol menyebut langkah berikutnya dan mengarah ke sana.
+    const bayar = $('b-bayar');
+    bayar.textContent = produk ? 'Bayar sekarang' : 'Pilih nominal dulu';
+    for (const k of BAYAR_SIAP) bayar.classList.toggle(k, Boolean(produk));
+    for (const k of BAYAR_BELUM) bayar.classList.toggle(k, !produk);
   }
 
   async function muatMetode() {
@@ -223,18 +249,85 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     ringkas();
   }
 
+  // Daftar nominal: disusun sekali per game, lalu disaring di memori (tanpa query).
+  let nominal: Nominal<Product>[] = [];
+  let saring = { jenis: '', rentang: '', q: '' };
+  let batas = PER_NOMINAL;
+
   function renderProduk() {
-    $('produk').innerHTML = game!.products.map((p) => {
+    nominal = susunNominal(game!.products, game!.name);
+    saring = { jenis: '', rentang: '', q: '' };
+    batas = PER_NOMINAL;
+    ($('produk-cari') as HTMLInputElement).value = '';
+    ($('produk-harga') as HTMLSelectElement).value = '';
+    const alat = nominal.length > BATAS_ALAT;
+    $('produk-alat').classList.toggle('hidden', !alat);
+    $('produk-alat').classList.toggle('grid', alat);
+    gambarProduk();
+  }
+
+  function gambarProduk() {
+    const tab = tabNominal(nominal);
+    $('produk-tab').classList.toggle('hidden', !tab.length);
+    $('produk-tab').classList.toggle('flex', tab.length > 0);
+    // Tombol yang sudah ada dipakai lagi supaya fokus keyboard tidak hilang.
+    while ($('produk-tab').children.length > tab.length) $('produk-tab').lastElementChild!.remove();
+    while ($('produk-tab').children.length < tab.length) $('produk-tab').append(Object.assign(document.createElement('button'), { type: 'button' }));
+    $('produk-tab').querySelectorAll<HTMLButtonElement>('button').forEach((b, i) => {
+      const on = tab[i].key === saring.jenis;
+      b.dataset.jenis = tab[i].key;
+      b.textContent = tab[i].label;
+      b.setAttribute('aria-pressed', String(on));
+      b.className = `rounded-full border px-4 py-1.5 text-sm transition-colors ${on ? 'border-amber-500 bg-amber-500/15 font-semibold text-amber-800 dark:text-amber-300' : 'border-ink-900/15 dark:border-cream-100/15 hover:border-amber-500/60'}`;
+    });
+    const list = saringNominal(nominal, saring);
+    const sisa = list.length > batas;
+    $('produk-lagi-wrap').classList.toggle('hidden', !sisa);
+    $('produk-lagi-wrap').classList.toggle('flex', sisa);
+    $('produk-jumlah').textContent = sisa ? `Menampilkan ${batas} dari ${list.length} nominal.` : '';
+    if (nominal.length && !list.length) {
+      $('produk').innerHTML = '<p class="col-span-full text-sm">Tidak ada nominal yang cocok. <button type="button" data-reset class="font-medium text-amber-700 dark:text-amber-400 underline">Tampilkan semua</button></p>';
+      return;
+    }
+    $('produk').innerHTML = list.slice(0, batas).map(({ p, judul, rincian }) => {
+      const on = p.id === produk?.id;
       const flash = p.flash && p.normal_price && p.normal_price > p.price;
       return `
-      <button type="button" data-id="${p.id}" ${p.in_stock ? '' : 'disabled'} class="relative rounded-xl border ${flash ? 'border-rose-500/40 bg-rose-500/5' : 'border-ink-900/15 dark:border-cream-100/15'} p-3 text-left disabled:opacity-40">
+      <button type="button" data-id="${p.id}" aria-pressed="${on}" ${p.in_stock ? '' : 'disabled'} class="${on ? PILIH : ''} relative rounded-xl border ${flash ? 'border-rose-500/40 bg-rose-500/5' : 'border-ink-900/15 dark:border-cream-100/15'} p-3 text-left disabled:opacity-40">
         ${flash ? '<span class="absolute -top-2 right-2 rounded-md bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">Flash sale</span>' : ''}
-        <span class="block text-sm font-medium">${esc(p.denom_label ?? p.name)}</span>
+        <span class="block text-sm font-medium">${esc(judul)}</span>
+        ${rincian ? `<span class="block text-xs text-ink-500 dark:text-cream-300/60">${esc(rincian)}</span>` : ''}
         <span class="mt-1 block text-sm ${flash ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-amber-700 dark:text-amber-400'}">${rupiah(p.price)}</span>
         ${flash ? `<span class="block text-xs text-ink-500 dark:text-cream-300/60"><s>${rupiah(p.normal_price)}</s>${p.flash!.left !== null ? `, sisa ${p.flash!.left}` : ''}</span>` : ''}
         ${p.in_stock ? '' : '<span class="mt-1 block text-xs">Stok habis</span>'}
       </button>`;
     }).join('') || '<p class="text-sm">Belum ada nominal yang dijual.</p>';
+  }
+
+  $('produk-tab').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest('button');
+    if (!b) return;
+    saring.jenis = b.dataset.jenis ?? ''; batas = PER_NOMINAL;
+    gambarProduk();
+  });
+  $('produk-cari').addEventListener('input', () => { saring.q = val('produk-cari'); batas = PER_NOMINAL; gambarProduk(); });
+  $('produk-harga').addEventListener('change', () => { saring.rentang = ($('produk-harga') as HTMLSelectElement).value; batas = PER_NOMINAL; gambarProduk(); });
+  $('produk-lagi').addEventListener('click', () => {
+    const dari = batas;
+    batas += PER_NOMINAL;
+    gambarProduk();
+    // Fokus keyboard pindah ke nominal baru yang pertama.
+    ($('produk').querySelectorAll('button')[dari] as HTMLButtonElement | undefined)?.focus({ preventScroll: true });
+  });
+
+  // Pilih nominal dari luar daftar (Beli lagi, flash sale, harga berubah):
+  // daftar dibuka sampai nominal itu tergambar, lalu diklik seperti biasa.
+  function pilihNominal(id: number) {
+    const i = nominal.findIndex((n) => n.p.id === id);
+    if (i < 0) return;
+    if (i >= batas) { batas = Math.ceil((i + 1) / PER_NOMINAL) * PER_NOMINAL; gambarProduk(); }
+    const b = $('produk').querySelector(`button[data-id="${id}"]`) as HTMLButtonElement | null;
+    if (b && !b.disabled) b.click();
   }
 
   // Grup game (docs/TOPUP.md §3b): tombol varian satu grup di atas. Pindah
@@ -305,8 +398,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     $('metode').innerHTML = '';
     renderProduk();
     ringkas();
-    const b = id ? ($('produk').querySelector(`button[data-id="${id}"]`) as HTMLButtonElement | null) : null;
-    if (b && !b.disabled) b.click();
+    if (id) pilihNominal(id);
   }
 
   async function init() {
@@ -338,10 +430,13 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
   const isian: Record<string, string> = {};
   function tampilGame() {
     const g = game!;
-    document.title = `Top Up ${g.name} | Vanillate`;
+    document.title = `Top Up ${rapikanNama(g.name)} | Vanillate`;
     // Nama grup hanya bila ada tombol varian; bila tinggal satu varian aktif,
     // nama game lengkap (mis. "Free Fire Brazil") supaya region tetap terlihat.
-    $('g-nama').textContent = (g.variants?.length ?? 0) > 1 ? (g.group ?? g.name) : g.name;
+    $('g-nama').textContent = rapikanNama((g.variants?.length ?? 0) > 1 ? (g.group ?? g.name) : g.name);
+    const panduan = panduanId(g.group ?? g.name, g.fields.length > 0);
+    $('id-panduan').textContent = panduan;
+    $('id-panduan').classList.toggle('hidden', !panduan);
     renderVarian();
     $('g-pub').textContent = g.publisher ?? '';
     if (g.image) { (($('g-img')) as HTMLImageElement).src = ikon(g.image)!; $('g-img').classList.remove('hidden'); }
@@ -401,8 +496,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     const isi = (id: string, v?: string) => { const el = document.getElementById(id) as HTMLInputElement | null; if (el && v) el.value = String(v).slice(0, el.maxLength > 0 ? el.maxLength : 64); };
     isi('f-target', d.t);
     isi('f-zone', d.z);
-    const b = $('produk').querySelector(`button[data-id="${Number(d.p)}"]`) as HTMLButtonElement | null;
-    if (b && !b.disabled) b.click();
+    pilihNominal(Number(d.p));
   }
 
   // Hasil cek nama: warna, ikon, dan teks (tidak hanya dibedakan lewat warna).
@@ -441,16 +535,19 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
   });
 
   $('produk').addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('[data-reset]')) { renderProduk(); return; }
     const b = (e.target as HTMLElement).closest('button[data-id]') as HTMLButtonElement | null;
     if (!b || b.disabled) return;
     produk = game!.products.find((p) => p.id === Number(b.dataset.id)) ?? null;
-    $('produk').querySelectorAll('button').forEach((x) => x.classList.remove(...PILIH.split(' ')));
+    $('produk').querySelectorAll('button').forEach((x) => { x.classList.remove(...PILIH.split(' ')); x.setAttribute('aria-pressed', String(x === b)); });
     b.classList.add(...PILIH.split(' '));
     diskon = 0; kodeVoucher = ''; $('v-msg').textContent = ''; detailVoucher(null);
-    muatMetode();
+    void muatMetode();
+    ringkas();
     // Klik pembeli (bukan pilihan otomatis dari Beli lagi atau flash sale):
     // gulir ke Metode pembayaran bila bagian itu belum terlihat di layar.
-    if (e.isTrusted) keMetode();
+    // Pesan galat lama (misalnya "Pilih nominal.") dihapus, pesan harga berubah tetap tampil.
+    if (e.isTrusted) { $('msg').textContent = ''; $('bar-msg').textContent = ''; keMetode(); }
   });
 
   function keMetode() {
@@ -520,9 +617,9 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     const msg = $('msg');
     msg.textContent = '';
     $('bar-msg').textContent = '';
+    if (!produk) return salah('Pilih nominal.', 'produk');
     if (!val('f-target')) return salah('Isi ID akun.', 'f-target');
     if (game!.fields.some((f) => f.name === 'zone' && f.required) && !val('f-zone')) return salah('Isi server atau zone.', 'f-zone');
-    if (!produk) return salah('Pilih nominal.', 'produk');
     if (!metode && !lunasSaldo()) return salah('Pilih metode pembayaran.', 'metode');
     if (!val('email')) return salah('Isi email.', 'email');
     bukaKonfirmasi();
@@ -547,9 +644,9 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     };
     const g = game!;
     const varian = g.variants?.find((v) => v.slug === g.slug);
-    baris('Game', (g.variants?.length ?? 0) > 1 ? (g.group ?? g.name) : g.name);
+    baris('Game', rapikanNama((g.variants?.length ?? 0) > 1 ? (g.group ?? g.name) : g.name));
     if ((g.variants?.length ?? 0) > 1 && varian) baris('Region', varian.label);
-    baris('Nominal', produk!.denom_label ?? produk!.name);
+    baris('Nominal', namaProduk());
     const fields = g.fields.length ? g.fields : [{ name: 'target', label: 'ID Akun', required: true }];
     for (const f of fields) {
       const v = val(`f-${f.name}`);

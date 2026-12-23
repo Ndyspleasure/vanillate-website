@@ -101,6 +101,14 @@
     opacity: 1;
     transform: none;
   }
+  /* Pengaman: bila skrip halaman lambat atau gagal dimuat (kelas reveal-siap
+     tidak pernah dipasang), isi tetap muncul sendiri setelah 2,5 detik. */
+  html.js:not(.reveal-siap) .reveal {
+    animation: reveal-pengaman 0.4s ease-out 2.5s forwards;
+  }
+  @keyframes reveal-pengaman {
+    to { opacity: 1; transform: none; }
+  }
 }
 
 /* ─────────────────────────────────────────────────────────────────────────

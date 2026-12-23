@@ -52,6 +52,11 @@ export function urutVarian<T extends { label: string }>(list: T[]): T[] {
   return [...list].sort((a, b) => Number(labelUtama(b.label)) - Number(labelUtama(a.label)));
 }
 
+/** "Honkai : Star Rail" jadi "Honkai: Star Rail", "King of Avalon (ID )" jadi "King of Avalon (ID)". */
+export function rapikanNama(nama: string): string {
+  return (nama ?? '').replace(/\s+([:,)])/g, '$1').replace(/\(\s+/g, '(').replace(/\s+/g, ' ').trim();
+}
+
 /** Satukan game per grup. Urutan kartu = urutan kemunculan pertama di katalog. */
 export function kelompokkan(games: GameKatalog[]): KartuGame[] {
   const peta = new Map<string, GameKatalog[]>();
@@ -69,8 +74,9 @@ export function kelompokkan(games: GameKatalog[]): KartuGame[] {
     return {
       key,
       slug: buka.slug,
-      name: grup || pertama.name,
-      image: list.find((g) => g.image)?.image ?? null,
+      name: rapikanNama(grup || pertama.name),
+      // Gambar varian yang dibuka (Indonesia bila ada) didahulukan daripada region lain.
+      image: buka.image ?? list.find((g) => g.image)?.image ?? null,
       popular: list.some((g) => g.popular),
       from_price: harga.length ? Math.min(...harga) : null,
       kategori: [...new Set(list.map((g) => g.category).filter((c): c is string => Boolean(c)))],

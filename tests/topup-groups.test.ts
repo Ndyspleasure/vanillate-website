@@ -22,7 +22,7 @@ test('kelompokkan: satu kartu per grup, urutan kemunculan pertama', () => {
   assert.equal(ff.varian, 3);
   assert.equal(ff.from_price, 900);
   assert.equal(ff.popular, true);
-  assert.equal(ff.image, 'https://x/br.png');
+  assert.equal(ff.image, 'https://x/id.png'); // gambar varian yang dibuka
   assert.deepEqual(ff.kategori, ['Mobile', 'Global']);
 });
 

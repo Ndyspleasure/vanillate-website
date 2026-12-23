@@ -118,6 +118,7 @@ const { title, description, image, imageAlt, noindex, article, rawTitle } = Astr
             { threshold: 0, rootMargin: '0px 0px -8% 0px' },
           );
           revealEls.forEach((el) => io.observe(el));
+          document.documentElement.classList.add('reveal-siap');
         }
       }
     </script>

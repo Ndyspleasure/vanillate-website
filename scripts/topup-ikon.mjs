@@ -30,7 +30,7 @@ async function jalan() {
   if (!r.ok) throw new Error(`katalog HTTP ${r.status}`);
   const katalog = await r.json();
   await mkdir(new URL('.', SIMPANAN), { recursive: true });
-  await writeFile(SIMPANAN, JSON.stringify({ enabled: katalog?.enabled, games: katalog?.games, banner: katalog?.banners?.length ?? 0 }));
+  await writeFile(SIMPANAN, JSON.stringify({ enabled: katalog?.enabled, games: katalog?.games, banner: katalog?.banners?.length ?? 0, bannerTeks: (katalog?.banners ?? []).some((b) => !b.image) }));
   await mkdir(DIR, { recursive: true });
   const ada = new Set((await readdir(DIR)).filter((f) => f.endsWith('.webp')).map((f) => f.slice(0, -5)));
   const tugas = new Map();
