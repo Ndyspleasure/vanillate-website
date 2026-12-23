@@ -55,18 +55,22 @@ import {
   canWrite,
   categoryDocument,
   cleanPostFields,
+  docTypeProblem,
   draftId,
   fieldsFromDocument,
   IMAGE_TYPES,
+  foreignRefIds,
   isDocId,
   LIMITS,
   newDocId,
   nextPreviousSlugs,
   postDocument,
+  type PostFields,
   publishErrors,
   safeFilename,
   TYPES,
   withoutSystemFields,
+  wrongTypeRefs,
 } from './logic.ts';
 import {
   allImagePaths,
@@ -216,12 +220,24 @@ async function list() {
 
 /**
  * Id tanpa awalan jenis (dibuat lewat konektor) tidak menunjukkan jenis
- * dokumennya. Tolak bila id itu ternyata milik dokumen berjenis lain, supaya aksi
- * artikel tidak pernah menimpa atau menghapus penulis/kategori, dan sebaliknya.
+ * dokumennya. Tolak bila id itu milik dokumen berjenis lain, supaya aksi artikel
+ * tidak pernah menimpa atau menghapus penulis/kategori dan sebaliknya, dan tolak
+ * bila dokumennya belum ada (lihat docTypeProblem).
  */
 async function assertDocType(id: string, type: string) {
-  const n = await sanityQuery<number>(`count(*[_id in [$id, $draft] && _type != $type])`, { id, draft: draftId(id), type });
-  if (n > 0) throw new HttpError(400, 'BAD_REQUEST');
+  const found = await sanityQuery<string[]>(`*[_id in [$id, $draft]]._type`, { id, draft: draftId(id) });
+  const problem = docTypeProblem(id, type, found ?? []);
+  if (problem) throw new HttpError(problem === 'NOT_FOUND' ? 404 : 400, problem);
+}
+
+/** Penulis, kategori, dan artikel terkait harus menunjuk dokumen berjenis benar. */
+async function assertRefTypes(f: PostFields) {
+  const ids = foreignRefIds(f);
+  if (!ids.length) return;
+  const found = await sanityQuery<{ _id: string; _type: string }[]>(`*[_id in $ids]{ _id, _type }`, { ids });
+  if (wrongTypeRefs(f, found ?? []).length) {
+    throw new HttpError(422, 'VALIDATION', { details: ['Penulis, kategori, atau artikel terkait tidak valid. Muat ulang halaman lalu pilih lagi.'] });
+  }
 }
 
 async function loadPair(id: string): Promise<{ pub: any | null; draft: any | null }> {
@@ -267,6 +283,7 @@ async function save(body: any) {
   if (!isDocId(id, 'post')) throw new HttpError(400, 'BAD_REQUEST');
   const f = cleanPostFields(body?.post);
   if (!f.title && !f.body) throw new HttpError(422, 'VALIDATION', { details: ['Isi judul atau isi artikel dulu.'] });
+  await assertRefTypes(f);
   if (f.slug) await assertSlugFree(id, f.slug);
   const { pub } = await loadPair(id);
   const doc = postDocument(draftId(id), f, {
@@ -289,6 +306,7 @@ async function publish(body: any) {
   const f = cleanPostFields(sumber);
   const errors = publishErrors(f);
   if (errors.length) throw new HttpError(422, 'VALIDATION', { details: errors });
+  await assertRefTypes(f);
   await assertSlugFree(id, f.slug);
 
   const now = new Date().toISOString();
@@ -561,6 +579,7 @@ async function approve(body: any, admin: { userId: string; role: string }) {
   if (errors.length) throw new HttpError(422, 'VALIDATION', { details: errors });
 
   const id = row.revision_of && isDocId(row.revision_of, 'post') ? row.revision_of : `post-${row.id}`;
+  await assertRefTypes(fields);
   await assertSlugFree(id, fields.slug);
   const { pub } = await loadPair(id);
   const now = new Date().toISOString();

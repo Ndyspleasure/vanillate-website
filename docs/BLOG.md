@@ -180,6 +180,8 @@ titik di id dokumen terbit: Sanity menyembunyikan id bertitik dari pembaca tanpa
 diterima `isDocId`, tetapi sudah dimigrasi ke format baru.
 Dokumen yang dibuat lewat konektor Sanity ber-id UUID polos (atau `expansion-<tahun>-…`); `isDocId`
 menerimanya, dan `assertDocType` di `index.ts` memastikan `_type` sebelum menulis atau menghapus.
+Id tanpa awalan jenis hanya sah untuk dokumen yang sudah ada (CMS tidak pernah membuatnya, jawabannya
+`NOT_FOUND`), dan `assertRefTypes` menolak penulis, kategori, atau artikel terkait yang jenisnya salah.
 Penulis/kategori yang masih dipakai artikel (termasuk draft) tidak bisa dihapus.
 
 ### Kuota Sanity (paket Free)
