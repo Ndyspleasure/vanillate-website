@@ -7,7 +7,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { allStoreFaq, storeFaq, storeLink, storeLinks } from '../src/data/store-info.ts';
 
 const PAGES = ['faq', 'refund', 'ketentuan', 'kontak'].map((k) => `src/pages/topup/${k}/index.astro`);
-const PROVIDER = /duitku|midtrans|doku|sancay|resend|supabase/i;
+const PROVIDER = /duitku|midtrans|doku|ipaymu|sancay|resend|supabase/i;
 const DASH = /—|–| - /;
 
 test('empat tautan toko, masing-masing punya halaman', () => {

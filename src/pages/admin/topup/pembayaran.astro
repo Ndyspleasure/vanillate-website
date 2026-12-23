@@ -1,9 +1,9 @@
 ---
-// Top Up: Pembayaran. Rute per metode untuk tiga gateway (Duitku, Midtrans, DOKU).
+// Top Up: Pembayaran. Rute per metode untuk empat gateway (Duitku, Midtrans, DOKU, iPaymu).
 // Pembeli melihat setiap metode SATU kali; gateway dipilih dari biaya termurah.
 // Biaya Duitku langsung dari API getpaymentmethod (aksi pay_preview, satu
-// panggilan per klik Bandingkan). Midtrans dan DOKU tidak punya API biaya, jadi
-// tarifnya diisi di sini dari dashboard atau kontrak masing-masing. Rute dibaca dan diubah
+// panggilan per klik Bandingkan). Tarif Midtrans, DOKU, dan iPaymu
+// diisi di sini dari dashboard atau kontrak masing-masing. Rute dibaca dan diubah
 // lewat RLS (viewer baca, editor ubah). Tanpa polling. docs/TOPUP-PEMBAYARAN.md.
 import AdminLayout from '@layouts/AdminLayout.astro';
 import AdminPageHeader from '@components/AdminPageHeader.astro';
@@ -12,7 +12,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
 ---
 
 <AdminLayout title="Top Up: Pembayaran" active="topup-pembayaran">
-  <AdminPageHeader eyebrow="Top Up" title="Pembayaran" description="Duitku, Midtrans, dan DOKU. Setiap metode tampil satu kali ke pembeli, lewat gateway yang biayanya paling murah." />
+  <AdminPageHeader eyebrow="Top Up" title="Pembayaran" description="Duitku, Midtrans, DOKU, dan iPaymu. Setiap metode tampil satu kali ke pembeli, lewat gateway yang biayanya paling murah." />
   <div class="px-6 lg:px-10 py-8 space-y-6">
     <section class="rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 space-y-3">
       <div class="flex flex-wrap items-end gap-3">
@@ -24,7 +24,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
         <span id="status" class="text-sm" role="status"></span>
       </div>
       <p class="text-xs text-ink-500 dark:text-cream-300/60">
-        Biaya Duitku diambil langsung dari Duitku untuk nominal ini. Biaya Midtrans dan DOKU dihitung dari tarif di tabel, karena keduanya tidak menyediakan API biaya.
+        Biaya Duitku diambil langsung dari Duitku untuk nominal ini. Biaya Midtrans, DOKU, dan iPaymu dihitung dari tarif yang diisi di tabel.
         Mode <b>Otomatis</b> memilih gateway termurah untuk setiap pesanan sesuai nominalnya, jadi metode berbiaya tetap (VA) dan berbiaya persen (QRIS, e-wallet) tetap adil di semua harga.
       </p>
       <div id="bulk" class="hidden flex flex-wrap gap-3">
@@ -36,7 +36,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     <div id="tabel" class="overflow-x-auto"></div>
     <section id="tambah" class="hidden rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 space-y-3">
       <h2 class="font-semibold">Tambah metode</h2>
-      <form id="f-tambah" class="grid gap-3 sm:grid-cols-6" novalidate>
+      <form id="f-tambah" class="grid gap-3 sm:grid-cols-4" novalidate>
         <div><label class="block text-sm mb-1" for="t-code">Kode</label><input id="t-code" maxlength="24" class={`${INPUT} w-full uppercase`} placeholder="JENIUS" /></div>
         <div><label class="block text-sm mb-1" for="t-name">Nama untuk pembeli</label><input id="t-name" maxlength="60" class={`${INPUT} w-full`} placeholder="Jenius Pay" /></div>
         <div>
@@ -46,7 +46,8 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
         <div><label class="block text-sm mb-1" for="t-dk">Kode Duitku</label><input id="t-dk" class={`${INPUT} w-full uppercase`} placeholder="JP atau SP,NQ" /></div>
         <div><label class="block text-sm mb-1" for="t-mt">Kode Midtrans</label><input id="t-mt" class={`${INPUT} w-full`} placeholder="kosong bila tidak ada" /></div>
         <div><label class="block text-sm mb-1" for="t-doku">Kode DOKU</label><input id="t-doku" class={`${INPUT} w-full uppercase`} placeholder="mis. JENIUS_PAY" /></div>
-        <div class="sm:col-span-6 flex items-center gap-3"><button class={BTN}>Tambah</button><span id="t-msg" class="text-sm" role="status"></span></div>
+        <div><label class="block text-sm mb-1" for="t-ip">Kode iPaymu</label><input id="t-ip" class={`${INPUT} w-full`} placeholder="mis. va:btn" /></div>
+        <div class="sm:col-span-4 flex items-center gap-3"><button class={BTN}>Tambah</button><span id="t-msg" class="text-sm" role="status"></span></div>
       </form>
     </section>
   </div>
@@ -56,19 +57,21 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
   import { getSupabase } from '@/lib/supabase';
   import { esc, stateBlock, pesanError } from '@/lib/admin-ui';
   import { adminAction, rp, tgl } from '@/lib/topup/admin';
-  import { GATEWAY_LABEL, MODE_LABEL, parseDokuCode, parseDuitkuCodes, parseSnapVa, tarifBasi, type PreviewRow } from '@/lib/topup/payment';
+  import { GATEWAY_LABEL, MODE_LABEL, kolomTerkunci, parseDokuCode, parseDuitkuCodes, parseIpaymuCode, parseSnapVa, tarifBasi, type PreviewRow } from '@/lib/topup/payment';
 
   type Route = {
     code: string; name: string; kind: string; sort: number; mode: string; duitku_codes: string[]; midtrans_code: string | null;
     mt_fee_pct: number; mt_fee_flat: number; mt_min: number; mt_fee_checked_at: string | null;
     doku_code?: string | null; doku_fee_pct?: number; doku_fee_flat?: number; doku_min?: number; doku_fee_checked_at?: string | null;
     doku_snap_channel?: string | null; doku_snap_psid?: string | null;
+    ip_code?: string | null; ip_fee_pct?: number; ip_fee_flat?: number; ip_min?: number; ip_fee_checked_at?: string | null;
   };
 
-  // Midtrans dan DOKU sama-sama memakai tarif yang diisi admin: satu bentuk sel, beda awalan kolom.
+  // Midtrans, DOKU, dan iPaymu sama-sama memakai tarif yang diisi admin: satu bentuk sel, beda awalan kolom.
   const TARIF = {
     midtrans: { label: 'Midtrans', code: 'midtrans_code', pct: 'mt_fee_pct', flat: 'mt_fee_flat', min: 'mt_min', checked: 'mt_fee_checked_at', ph: 'tidak ada', cls: 'w-28' },
     doku: { label: 'DOKU', code: 'doku_code', pct: 'doku_fee_pct', flat: 'doku_fee_flat', min: 'doku_min', checked: 'doku_fee_checked_at', ph: 'tidak ada', cls: 'w-44 uppercase' },
+    ipaymu: { label: 'iPaymu', code: 'ip_code', pct: 'ip_fee_pct', flat: 'ip_fee_flat', min: 'ip_min', checked: 'ip_fee_checked_at', ph: 'tidak ada', cls: 'w-36' },
   } as const;
   type TarifGw = keyof typeof TARIF;
 
@@ -117,7 +120,8 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     if (!data.enabled.duitku) warn.push('Duitku belum dikonfigurasi (secret DUITKU_MERCHANT_CODE dan DUITKU_API_KEY).');
     if (!data.enabled.midtrans) warn.push('Midtrans belum dikonfigurasi (secret MIDTRANS_SERVER_KEY). Metode tidak lewat Midtrans.');
     if (!data.enabled.doku) warn.push('DOKU belum dikonfigurasi (secret DOKU_CLIENT_ID dan DOKU_SECRET_KEY). Metode tidak lewat DOKU.');
-    if (data.duitku_error) warn.push(`Duitku tidak menjawab: ${esc(data.duitku_error)}. Pembeli tetap bisa membayar lewat Midtrans atau DOKU untuk metode yang tarifnya sudah diisi.`);
+    if (!data.enabled.ipaymu) warn.push('iPaymu belum dinyalakan (secret IPAYMU_ENABLED = 1, kunci iPaymu di .env VPS). Metode tidak lewat iPaymu.');
+    if (data.duitku_error) warn.push(`Duitku tidak menjawab: ${esc(data.duitku_error)}. Pembeli tetap bisa membayar lewat gateway lain untuk metode yang tarifnya sudah diisi.`);
     const box = warn.map((w) => `<p class="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm">${w}</p>`);
     if (data.unmapped?.length) {
       box.push(`<div class="rounded-xl border border-ink-900/10 dark:border-cream-100/10 px-4 py-3 text-sm space-y-2">
@@ -146,6 +150,8 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
 
   function tarifCell(r: Route, gw: TarifGw, dis: string) {
     const t = TARIF[gw];
+    const kunci = kolomTerkunci(r, t.code, t.label);
+    if (kunci) return `<td class="py-2 pr-3" data-gw="${gw}"><p class="max-w-xs text-xs text-amber-700 dark:text-amber-400">${esc(kunci)}</p></td>`;
     const x = r as unknown as Record<string, any>;
     const checked = x[t.checked] as string | null;
     const basi = tarifBasi(checked);
@@ -179,7 +185,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     if (gw === 'midtrans') {
       if (code && !/^[a-z][a-z0-9_]{1,31}$/.test(code)) { alert('Kode Midtrans huruf kecil, angka, dan garis bawah (contoh: other_qris, bca_va).'); return null; }
     } else {
-      const d = parseDokuCode(code);
+      const d = gw === 'ipaymu' ? parseIpaymuCode(code) : parseDokuCode(code);
       if (!d.ok) { alert(d.error); return null; }
       code = d.code;
     }
@@ -203,7 +209,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     const dis = edit ? '' : 'disabled';
     el('tabel').innerHTML = `<table class="w-full text-sm">
       <thead><tr class="text-left ${MUTED}">
-        <th class="py-2 pr-3">Metode</th><th class="pr-3">Duitku</th><th class="pr-3">Midtrans (tarif dari dashboard Midtrans)</th><th class="pr-3">DOKU (tarif dari DOKU Back Office)</th>
+        <th class="py-2 pr-3">Metode</th><th class="pr-3">Duitku</th><th class="pr-3">Midtrans (tarif dari dashboard Midtrans)</th><th class="pr-3">DOKU (tarif dari DOKU Back Office)</th><th class="pr-3">iPaymu (tarif dari dashboard iPaymu)</th>
         <th class="pr-3">Gateway</th>${preview ? `<th class="pr-3">Biaya di ${rp(preview.amount)}</th>` : ''}<th></th>
       </tr></thead>
       <tbody>${routes.map((r) => {
@@ -213,9 +219,10 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
           <td class="py-2 pr-3"><input data-f="duitku_codes" value="${esc((r.duitku_codes ?? []).join(','))}" class="${SMALL} w-28 uppercase" ${dis} placeholder="tidak ada" /></td>
           ${tarifCell(r, 'midtrans', dis)}
           ${tarifCell(r, 'doku', dis)}
+          ${tarifCell(r, 'ipaymu', dis)}
           <td class="py-2 pr-3"><select data-f="mode" class="${SMALL}" ${dis}>${Object.entries(MODE_LABEL).map(([v, l]) => `<option value="${v}" ${r.mode === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
             ${p ? `<span class="block ${MUTED}">${p.chosen ? `Dipakai: ${GATEWAY_LABEL[p.chosen]}` : 'Tidak tampil'}${p.cheapest && p.chosen && p.cheapest !== p.chosen ? `. Termurah: ${GATEWAY_LABEL[p.cheapest]}` : ''}</span>` : ''}</td>
-          ${preview ? `<td class="py-2 pr-3"><div class="grid grid-cols-[auto_auto] gap-x-2"><span class="${MUTED}">Duitku</span><span>${biaya(p?.duitku ?? null, p?.chosen === 'duitku')}</span><span class="${MUTED}">Midtrans</span><span>${biaya(p?.midtrans ?? null, p?.chosen === 'midtrans')}</span><span class="${MUTED}">DOKU</span><span>${biaya(p?.doku ?? null, p?.chosen === 'doku')}</span></div></td>` : ''}
+          ${preview ? `<td class="py-2 pr-3"><div class="grid grid-cols-[auto_auto] gap-x-2"><span class="${MUTED}">Duitku</span><span>${biaya(p?.duitku ?? null, p?.chosen === 'duitku')}</span><span class="${MUTED}">Midtrans</span><span>${biaya(p?.midtrans ?? null, p?.chosen === 'midtrans')}</span><span class="${MUTED}">DOKU</span><span>${biaya(p?.doku ?? null, p?.chosen === 'doku')}</span><span class="${MUTED}">iPaymu</span><span>${biaya(p?.ipaymu ?? null, p?.chosen === 'ipaymu')}</span></div></td>` : ''}
           <td class="py-2">${edit ? `<div class="flex gap-1"><button type="button" class="${BTN}" data-a="simpan">Simpan</button><button type="button" class="${BTN}" data-a="hapus">Hapus</button></div>` : ''}</td>
         </tr>`;
       }).join('')}</tbody></table>`;
@@ -241,6 +248,9 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     if (!mt) return;
     const dc = tarifPatch(tr, r, 'doku');
     if (!dc) return;
+    // Kolom belum ada: selnya hanya berisi penjelasan (tarifCell), jadi tidak ada yang disimpan.
+    const ip = kolomTerkunci(r, 'ip_code', 'iPaymu') ? {} : tarifPatch(tr, r, 'ipaymu');
+    if (!ip) return;
     const snapIn = tr.querySelector<HTMLInputElement>('[data-f="doku_snap_channel"]');
     let snap: Record<string, unknown> = {};
     if (snapIn) {
@@ -248,7 +258,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
       if (!sv.ok) { alert(sv.error); return; }
       snap = { doku_snap_channel: sv.channel, doku_snap_psid: sv.psid };
     }
-    const patch: Record<string, unknown> = { duitku_codes: dk.codes, ...mt, ...dc, ...snap, mode: v('mode'), updated_at: new Date().toISOString() };
+    const patch: Record<string, unknown> = { duitku_codes: dk.codes, ...mt, ...dc, ...ip, ...snap, mode: v('mode'), updated_at: new Date().toISOString() };
     b.disabled = true;
     const { error } = await sb().from('topup_pay_methods').update(patch).eq('code', code);
     b.disabled = false;
@@ -265,16 +275,17 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
 
   async function kunciTermurah() {
     if (!preview) return;
-    const grup: Record<string, string[]> = { duitku: [], midtrans: [], doku: [] };
+    const grup: Record<string, string[]> = { duitku: [], midtrans: [], doku: [], ipaymu: [] };
     for (const p of preview.rows) {
       const r = routes.find((x) => x.code === p.code);
       if (r && r.mode !== 'off' && p.cheapest) grup[p.cheapest].push(p.code);
     }
-    if (!confirm(`Kunci ${grup.duitku.length} metode ke Duitku, ${grup.midtrans.length} ke Midtrans, dan ${grup.doku.length} ke DOKU sesuai biaya di ${rp(preview.amount)}? Untuk nominal lain biayanya bisa berbalik. Mode Otomatis biasanya lebih hemat.`)) return;
+    if (!confirm(`Kunci ${grup.duitku.length} metode ke Duitku, ${grup.midtrans.length} ke Midtrans, ${grup.doku.length} ke DOKU, dan ${grup.ipaymu.length} ke iPaymu sesuai biaya di ${rp(preview.amount)}? Untuk nominal lain biayanya bisa berbalik. Mode Otomatis biasanya lebih hemat.`)) return;
     for (const [gw, codes] of Object.entries(grup)) {
       if (!codes.length) continue;
       const { error } = await sb().from('topup_pay_methods').update({ mode: gw, updated_at: new Date().toISOString() }).in('code', codes);
-      if (error) { alert(pesanError(error)); return; }
+      // Grup sebelumnya mungkin sudah tersimpan: muat ulang supaya tabel sesuai database.
+      if (error) { alert(`${pesanError(error)} Sebagian metode mungkin sudah berubah, periksa tabel.`); await muat(); return; }
     }
     await muat();
   }
@@ -286,15 +297,17 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     const dk = parseDuitkuCodes(el<HTMLInputElement>('t-dk').value);
     const mt = el<HTMLInputElement>('t-mt').value.trim();
     const dc = parseDokuCode(el<HTMLInputElement>('t-doku').value);
+    const ip = parseIpaymuCode(el<HTMLInputElement>('t-ip').value);
     const msg = el('t-msg');
     if (!/^[A-Z][A-Z0-9_]{1,23}$/.test(code)) { msg.textContent = 'Kode 2 sampai 24 huruf besar, angka, atau garis bawah, diawali huruf.'; return; }
     if (!name) { msg.textContent = 'Isi nama untuk pembeli.'; return; }
     if (!dk.ok) { msg.textContent = dk.error; return; }
     if (mt && !/^[a-z][a-z0-9_]{1,31}$/.test(mt)) { msg.textContent = 'Kode Midtrans tidak valid.'; return; }
     if (!dc.ok) { msg.textContent = dc.error; return; }
-    if (!dk.codes.length && !mt && !dc.code) { msg.textContent = 'Isi kode Duitku, Midtrans, atau DOKU.'; return; }
+    if (!ip.ok) { msg.textContent = ip.error; return; }
+    if (!dk.codes.length && !mt && !dc.code && !ip.code) { msg.textContent = 'Isi kode Duitku, Midtrans, DOKU, atau iPaymu.'; return; }
     const sort = Math.max(0, ...routes.map((r) => r.sort)) + 1;
-    const { error } = await sb().from('topup_pay_methods').insert({ code, name, kind: el<HTMLSelectElement>('t-kind').value, sort, duitku_codes: dk.codes, midtrans_code: mt || null, ...(dc.code ? { doku_code: dc.code } : {}) });
+    const { error } = await sb().from('topup_pay_methods').insert({ code, name, kind: el<HTMLSelectElement>('t-kind').value, sort, duitku_codes: dk.codes, midtrans_code: mt || null, ...(dc.code ? { doku_code: dc.code } : {}), ...(ip.code ? { ip_code: ip.code } : {}) });
     if (error) { msg.textContent = pesanError(error); return; }
     msg.textContent = 'Ditambahkan.';
     (ev.target as HTMLFormElement).reset();

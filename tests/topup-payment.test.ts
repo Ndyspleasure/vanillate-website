@@ -1,13 +1,15 @@
 // Tes dua gateway: logika murni (logic.ts) dan model halaman CMS Pembayaran.
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
 import {
   dokuComponent, dokuDigest, dokuHeaders, dokuPaid, dokuReady, dokuSignature, dokuTimestamp, parseDokuNotification, verifyDokuNotification,
   midtransAuth, midtransFee, midtransPaid, parseCheckout, parseMidtransNotification, payTotal, pickCandidate,
+  ipaymuReady, relayHeaders, verifyRelayHook, IPAYMU_HOOK_PATH,
   resolveRoutes, routeCandidates, sha512Hex, verifyMidtransNotification, type PayRoute,
 } from '../supabase/functions/_shared/topup/logic.ts';
-import { parseDokuCode, parseDuitkuCodes, parseSnapVa, tarifBasi } from '../src/lib/topup/payment.ts';
+import { kolomTerkunci, parseDokuCode, parseDuitkuCodes, parseIpaymuCode, parseSnapVa, tarifBasi } from '../src/lib/topup/payment.ts';
 
 const route = (code: string, extra: Partial<PayRoute> = {}): PayRoute => ({
   code, name: code, kind: 'other', sort: 10, mode: 'auto', duitku_codes: [], midtrans_code: null,
@@ -195,4 +197,53 @@ test('parseSnapVa: channel dan partnerServiceId diisi berdua atau kosong berdua'
   assert.equal(parseSnapVa('QRIS', '13925').ok, false);
   assert.equal(parseSnapVa('VIRTUAL_ACCOUNT_BRI', '12 345').ok, false);
   assert.equal(parseSnapVa('VIRTUAL_ACCOUNT_BRI', '123456789').ok, false);
+});
+
+// ─── iPaymu ──────────────────────────────────────────────────────────────────
+
+test('iPaymu: ikut pemilihan termurah, butuh tarif tercek dan sakelar', () => {
+  const r = route('BRI_VA', { doku_code: 'VIRTUAL_ACCOUNT_BRI', doku_fee_flat: 4440, doku_fee_checked_at: READY, ip_code: 'va:bri', ip_fee_flat: 3500 });
+  const on = { duitku: false, midtrans: false, doku: true, ipaymu: true };
+  assert.equal(ipaymuReady(r), false);
+  assert.deepEqual(routeCandidates(r, [], 50000, on).map((c) => c.gateway), ['doku']);
+  const ready = { ...r, ip_fee_checked_at: READY };
+  const c = routeCandidates(ready, [], 50000, on);
+  assert.deepEqual(c.map((x) => [x.gateway, x.gatewayCode, x.fee]), [['doku', 'VIRTUAL_ACCOUNT_BRI', 4440], ['ipaymu', 'va:bri', 3500]]);
+  assert.equal(pickCandidate(ready, c, 50000, true)!.gateway, 'ipaymu');
+  assert.equal(pickCandidate(ready, routeCandidates({ ...ready, ip_fee_flat: 4440 }, [], 50000, on), 50000, true)!.gateway, 'doku', 'seri = gateway lama');
+  assert.deepEqual(routeCandidates(ready, [], 50000, { ...on, ipaymu: false }).map((x) => x.gateway), ['doku']);
+});
+
+test('iPaymu: kabar dari relay butuh tanda tangan sah untuk path webhook', async () => {
+  const S = 's'.repeat(40), body = '{"invoice":"VT261223IP000001"}', now = 1_900_000_000, nonce = 'n'.repeat(20);
+  const pack = (h: Record<string, string>) => ({ ts: h['x-relay-ts'], nonce: h['x-relay-nonce'], sig: h['x-relay-sig'] });
+  const h = pack(await relayHeaders(S, 'POST', IPAYMU_HOOK_PATH, body, now, nonce));
+  assert.equal(await verifyRelayHook(S, h, body, now), true);
+  assert.equal(await verifyRelayHook(S, h, body.replace('1"', '2"'), now), false);
+  assert.equal(await verifyRelayHook(S, h, body, now + 301), false);
+  assert.equal(await verifyRelayHook('', h, body, now), false);
+  assert.equal(await verifyRelayHook(S, { ts: null, nonce: null, sig: null }, body, now), false);
+  assert.equal(await verifyRelayHook(S, pack(await relayHeaders(S, 'POST', '/v1/order', body, now, nonce)), body, now), false, 'tanda tangan rute lain');
+});
+
+test('model CMS: kode iPaymu', () => {
+  assert.deepEqual(parseIpaymuCode(' VA:BRI '), { ok: true, code: 'va:bri' });
+  assert.deepEqual(parseIpaymuCode(''), { ok: true, code: null });
+  assert.equal(parseIpaymuCode('bri').ok, false);
+  assert.equal(parseIpaymuCode('cc:cc').ok, false);
+});
+
+test('iPaymu: nomor toko cadangan sama dengan nomor support di website', () => {
+  const pick = (p: string, re: RegExp) => re.exec(readFileSync(new URL(p, import.meta.url), 'utf8'))?.[1];
+  assert.equal(
+    pick('../supabase/functions/_shared/topup/service.ts', /STORE_PHONE = '([0-9]+)'/),
+    pick('../src/data/support.ts', /FALLBACK_WHATSAPP = '([0-9]+)'/),
+  );
+});
+
+test('model CMS: kolom iPaymu yang belum ada dijelaskan, bukan dibuang diam-diam', () => {
+  assert.match(kolomTerkunci({ code: 'QRIS' }, 'ip_code', 'iPaymu')!, /iPaymu belum bisa diisi.*topup\.sql/);
+  assert.equal(kolomTerkunci({ code: 'QRIS', ip_code: null }, 'ip_code', 'iPaymu'), null, 'kolom ada walau kosong');
+  const page = readFileSync(new URL('../src/pages/admin/topup/pembayaran.astro', import.meta.url), 'utf8');
+  assert.match(page, /const kunci = kolomTerkunci\(r, t\.code, t\.label\);\s+if \(kunci\) return/, 'sel terkunci menampilkan penjelasan');
 });

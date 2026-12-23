@@ -4,7 +4,7 @@
 //
 //  Aksi (body JSON { action, ... }):
 //    methods   { amount }                       → metode bayar (satu per metode, gateway termurah) + biaya
-//              Duitku, Midtrans, dan DOKU: docs/TOPUP-PEMBAYARAN.md
+//              Duitku, Midtrans, DOKU, dan iPaymu: docs/TOPUP-PEMBAYARAN.md
 //    nickname  { game, target, zone? }          → cek nama akun lewat relay VPS
 //    voucher   { code, product_id }             → pratinjau potongan + detail voucher (info)
 //    checkout  { product_id, target, zone, email, wa, method, voucher, nickname, use_credit }
@@ -150,7 +150,7 @@ Deno.serve(async (req) => {
         await io.rpc('topup_expire_unpaid', {});
         o = (await loadOrder(invoice)) ?? o;
       } else if (await recheckUnpaidSnap(io, o)) {
-        // VA SNAP terbayar tetapi notifikasi DOKU belum sampai.
+        // VA SNAP atau iPaymu terbayar tetapi notifikasinya belum sampai.
         o = (await loadOrder(invoice)) ?? o;
       }
       return reply(200, { order: publicOrder(o) });

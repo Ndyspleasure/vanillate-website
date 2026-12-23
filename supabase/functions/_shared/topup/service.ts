@@ -36,6 +36,8 @@ export interface TopupEnv {
   dokuPrivateKey?: string;
   /** PEM public key DOKU, untuk memverifikasi permintaan token notifikasi SNAP. */
   dokuPublicKey?: string;
+  /** iPaymu dipanggil lewat relay VPS (IP statis); kuncinya tidak pernah ada di sini. */
+  ipaymuOn?: boolean;
   siteUrl: string;
   callbackUrl: string;
   discordWebhook: string;
@@ -91,7 +93,7 @@ export function createIO(env: TopupEnv, fetchImpl: typeof fetch = fetch): IO {
       const headers = { ...(await relayHeaders(env.relaySecret, method, full, raw)), ...(raw ? JSON_HEADERS : {}) };
       try {
         const res = await fetchImpl(env.relayUrl.replace(/\/+$/, '') + full, {
-          method, headers, body: raw || undefined, signal: AbortSignal.timeout(path === '/order' ? 30_000 : 15_000),
+          method, headers, body: raw || undefined, signal: AbortSignal.timeout(path === '/order' ? 30_000 : path === '/ipaymu/payment' ? 25_000 : 15_000),
         });
         const data = await res.json().catch(() => ({}));
         return { status: res.status, data };
@@ -225,9 +227,10 @@ export type PayMethod = GatewayMethod;
 export const duitkuEnabled = (env: TopupEnv) => Boolean(env.duitkuMerchant && env.duitkuKey);
 export const midtransEnabled = (env: TopupEnv) => Boolean(env.midtransServerKey);
 export const dokuEnabled = (env: TopupEnv) => Boolean(env.dokuClientId && env.dokuSecretKey);
+export const ipaymuEnabled = (env: TopupEnv) => Boolean(env.ipaymuOn && env.relayUrl && env.relaySecret);
 /** Toko bisa menerima pembayaran bila minimal satu gateway terpasang. */
-export const anyGateway = (env: TopupEnv) => duitkuEnabled(env) || midtransEnabled(env) || dokuEnabled(env);
-export const gatewaysOn = (env: TopupEnv) => ({ duitku: duitkuEnabled(env), midtrans: midtransEnabled(env), doku: dokuEnabled(env) });
+export const anyGateway = (env: TopupEnv) => duitkuEnabled(env) || midtransEnabled(env) || dokuEnabled(env) || ipaymuEnabled(env);
+export const gatewaysOn = (env: TopupEnv) => ({ duitku: duitkuEnabled(env), midtrans: midtransEnabled(env), doku: dokuEnabled(env), ipaymu: ipaymuEnabled(env) });
 
 /** Metode aktif di akun Duitku beserta biaya nyata untuk nominal ini (API getpaymentmethod). */
 export async function paymentMethods(io: IO, amount: number): Promise<PayMethod[]> {
@@ -305,6 +308,23 @@ export async function dokuSnapStatus(io: IO, invoice: string, ref: string, expec
   return dokuStatus(io, invoice);
 }
 
+// ─── iPaymu (lewat relay VPS) ────────────────────────────────────────────────
+
+/** Nomor toko (WhatsApp support, sama dengan src/data/support.ts) bila pembeli tidak mengisi WA: iPaymu mewajibkan nomor. */
+export const STORE_PHONE = '6281540040115';
+
+/** ID transaksi iPaymu yang disimpan di pay_ref. */
+const ipaymuTrx = (ref: unknown): string | null => (/^[1-9][0-9]{0,19}$/.test(String(ref ?? '')) ? String(ref) : null);
+
+/** Status transaksi langsung dari iPaymu. Callback hanya pemicu; invoice harus cocok. */
+export async function ipaymuStatus(io: IO, invoice: string, ref: unknown): Promise<{ paid: boolean; amount: number; reference: string }> {
+  const trx = ipaymuTrx(ref);
+  if (!trx) return { paid: false, amount: 0, reference: '' };
+  const { status, data } = await io.relay('POST', '/ipaymu/transaction', { trx_id: trx });
+  if (status !== 200 || data?.invoice !== invoice || String(data?.trx_id) !== trx) return { paid: false, amount: 0, reference: '' };
+  return { paid: data.paid === true, amount: Math.round(Number(data.amount) || 0), reference: trx };
+}
+
 // ─── Rute metode (beberapa gateway) ──────────────────────────────────────────
 
 /** Rute metode dari CMS (/admin/topup/pembayaran). Satu SELECT kecil. */
@@ -316,6 +336,8 @@ export async function loadRoutes(io: IO): Promise<PayRoute[]> {
     doku_code: r.doku_code ?? null, doku_fee_pct: Number(r.doku_fee_pct) || 0, doku_fee_flat: Number(r.doku_fee_flat) || 0,
     doku_min: Number(r.doku_min) || 0, doku_fee_checked_at: r.doku_fee_checked_at ?? null,
     doku_snap_channel: r.doku_snap_channel ?? null, doku_snap_psid: r.doku_snap_psid ?? null,
+    ip_code: r.ip_code ?? null, ip_fee_pct: Number(r.ip_fee_pct) || 0, ip_fee_flat: Number(r.ip_fee_flat) || 0,
+    ip_min: Number(r.ip_min) || 0, ip_fee_checked_at: r.ip_fee_checked_at ?? null,
     duitku_codes: r.duitku_codes ?? [],
   }));
 }
@@ -502,6 +524,23 @@ export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult>
       return fail('Tagihan pembayaran gagal dibuat. Coba lagi atau pilih metode lain.', `doku: HTTP ${res.status} ${dokuError(res.data)}`.slice(0, 300));
     }
     pay = { ref: typeof token === 'string' && token ? token.slice(0, 200) : a.invoice, url, code: null, qr: null };
+  } else if (pick.gateway === 'ipaymu') {
+    // Direct Payment: nomor VA atau kode bayar tampil di invoice kita; QRIS dan
+    // e-wallet memakai halaman pembayaran iPaymu.
+    const [method, channel] = pick.gatewayCode.split(':');
+    const res = await io.relay('POST', '/ipaymu/payment', {
+      invoice: a.invoice, amount: total, method, channel, name: 'Vanillate Top Up',
+      email: a.input.email ?? 'topup@vanillate.id', phone: dokuPhone(a.input.wa) ?? STORE_PHONE,
+      product: productDetails.slice(0, 100), expiry_min: created.expiry_min, return_url: returnUrl,
+    });
+    const d = res.data ?? {};
+    const trx = ipaymuTrx(d.trx_id);
+    const code = (method === 'va' || method === 'cstore') && typeof d.code === 'string' && d.code ? d.code : null;
+    const url = typeof d.url === 'string' && d.url.startsWith('https://') ? d.url : null;
+    if (res.status !== 200 || !trx || d.invoice !== a.invoice || (!code && !url)) {
+      return fail('Tagihan pembayaran gagal dibuat. Coba lagi atau pilih metode lain.', `ipaymu: HTTP ${res.status} ${String(d.message ?? d.error ?? 'jawaban tanpa kode bayar')}`.slice(0, 300));
+    }
+    pay = { ref: trx, url, code, qr: typeof d.qr === 'string' ? d.qr : null };
   } else if (pick.gateway === 'midtrans') {
     let res: { status: number; data: any };
     try {
@@ -648,6 +687,7 @@ export async function handlePaid(io: IO, invoice: string, gateway: Gateway = 'du
   }
   const st = gateway === 'midtrans' ? await midtransStatus(io, invoice)
     : gateway === 'doku' ? await dokuSnapStatus(io, invoice, String(row.pay_ref ?? ''), Number(row.total) || 0)
+    : gateway === 'ipaymu' ? await ipaymuStatus(io, invoice, row.pay_ref)
     : await duitkuStatus(io, invoice);
   if (!st.paid) return 'not_paid';
   const o = await io.rpc('topup_order_mark_paid', { p_invoice: invoice, p_amount: st.amount, p_ref: st.reference });
@@ -658,16 +698,19 @@ export async function handlePaid(io: IO, invoice: string, gateway: Gateway = 'du
 }
 
 /**
- * Cadangan notifikasi SNAP: saat pembeli membuka halaman invoice pesanan SNAP VA
- * yang belum lunas, status dicek ulang ke DOKU paling sering sekali per 60 detik
+ * Cadangan notifikasi SNAP dan iPaymu: saat pembeli membuka halaman invoice pesanan
+ * SNAP VA atau iPaymu yang belum lunas, status dicek ulang ke gateway-nya paling sering sekali per 60 detik
  * per pesanan (satu UPDATE kecil lewat topup_order_claim_check). Tanpa polling
  * di server; hanya selama halaman invoice terbuka.
  */
 export async function recheckUnpaidSnap(io: IO, o: any, now = Date.now()): Promise<boolean> {
-  if (o?.status !== 'unpaid' || o.pay_gateway !== 'doku' || !parseSnapRef(o.pay_ref)) return false;
+  if (o?.status !== 'unpaid') return false;
+  const gateway: Gateway | null = o.pay_gateway === 'doku' && parseSnapRef(o.pay_ref) ? 'doku'
+    : o.pay_gateway === 'ipaymu' && ipaymuTrx(o.pay_ref) ? 'ipaymu' : null;
+  if (!gateway) return false;
   if (o.last_check_at && now - new Date(o.last_check_at).getTime() < 60_000) return false;
   if (!(await io.rpc('topup_order_claim_check', { p_invoice: o.invoice }))) return false;
-  return (await handlePaid(io, o.invoice, 'doku')) === 'paid';
+  return (await handlePaid(io, o.invoice, gateway)) === 'paid';
 }
 
 // ─── Katalog ─────────────────────────────────────────────────────────────────

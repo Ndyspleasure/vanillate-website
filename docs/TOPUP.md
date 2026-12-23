@@ -1,7 +1,7 @@
 # Top Up Game (vanillate.id/topup)
 
 Toko top up game yang terhubung ke distributor **SANCAY VAULT** (tier Secret,
-`https://sancayprotocol.com/api/vsecret`) dengan pembayaran **Duitku**, **Midtrans**, dan **DOKU** (gateway termurah per metode, `docs/TOPUP-PEMBAYARAN.md`)
+`https://sancayprotocol.com/api/vsecret`) dengan pembayaran **Duitku**, **Midtrans**, **DOKU**, dan **iPaymu** (gateway termurah per metode, `docs/TOPUP-PEMBAYARAN.md`)
 (QRIS, VA, e-wallet). Bawaan **mati** (`topup_settings.enabled = false`) sampai
 pemilik menyalakannya di `/admin/topup/katalog`.
 
@@ -344,6 +344,9 @@ tambahan. Tes: `tests/topup-service.test.ts`, `supabase/tests/topup.test.sql`
    Nomor VA langsung di invoice (DOKU Direct API SNAP): secret `DOKU_PRIVATE_KEY`
    dan `DOKU_PUBLIC_KEY`, lalu channel + partnerServiceId per VA di CMS.
    Rincian: `docs/TOPUP-PEMBAYARAN.md` §4b.
+3d. **iPaymu** (opsional, gateway keempat): VA dan API key di `.env` VPS (relay),
+   secret `IPAYMU_ENABLED=1` di Supabase. Tarif dan mode di
+   `/admin/topup/pembayaran`. Rincian: `docs/TOPUP-PEMBAYARAN.md` §4c.
 4. **Sancay**: URL webhook =
    `https://lvfwopnvvqncopvathop.supabase.co/functions/v1/topup-webhook`.
 5. **Database**: terapkan `supabase/topup.sql` (aditif, idempoten). Rollback
@@ -363,6 +366,7 @@ tambahan. Tes: `tests/topup-service.test.ts`, `supabase/tests/topup.test.sql`
 | `DUITKU_SANDBOX` | `1` (bawaan sandbox), `0` untuk produksi |
 | `MIDTRANS_SERVER_KEY` | opsional, gateway kedua (`docs/TOPUP-PEMBAYARAN.md`). Server Key sandbox (`SB-Mid-server-…`) atau produksi |
 | `MIDTRANS_SANDBOX` | `1` (bawaan sandbox), `0` untuk produksi |
+| `IPAYMU_ENABLED` | opsional, `1` = iPaymu dipakai (kuncinya hanya di `.env` VPS) |
 | `TOPUP_SITE_URL` | `https://vanillate.id` |
 | `TOPUP_CALLBACK_URL` | opsional, bawaan URL `topup-webhook` |
 | `TOPUP_DISCORD_WEBHOOK_URL` | opsional, notifikasi staff |

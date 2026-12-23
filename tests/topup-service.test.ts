@@ -1,7 +1,7 @@
 // Tes alur layanan Top Up (supabase/functions/_shared/topup/service.ts) dengan io palsu.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkout, recheckUnpaidSnap, dispatch, dokuError, dokuPhone, parseVaultBalance, inquiryErrorMessage, handlePaid, refresh, resolvePayment, previewSancayGame, syncGame, type IO } from '../supabase/functions/_shared/topup/service.ts';
+import { STORE_PHONE, checkout, recheckUnpaidSnap, dispatch, dokuError, dokuPhone, parseVaultBalance, inquiryErrorMessage, handlePaid, refresh, resolvePayment, previewSancayGame, syncGame, type IO } from '../supabase/functions/_shared/topup/service.ts';
 import type { PayRoute } from '../supabase/functions/_shared/topup/logic.ts';
 
 type Call = { kind: string; name: string; args?: any };
@@ -19,6 +19,7 @@ function fakeIO(o: {
   midtrans?: (method: string, path: string, body?: any) => { status: number; data: any };
   doku?: (method: string, path: string, body?: any) => { status: number; data: any };
   dokuKey?: string;
+  ipaymu?: boolean;
   snap?: (method: string, path: string, body?: any) => { status: number; data: any };
   privateKey?: string;
   orderRow?: Record<string, unknown>;
@@ -33,7 +34,7 @@ function fakeIO(o: {
       supabaseUrl: 'https://x.supabase.co', serviceKey: 'svc', relayUrl: 'https://relay', relaySecret: 's'.repeat(40),
       duitkuMerchant: 'D0001', duitkuKey: 'KEY', duitkuSandbox: true, midtransServerKey: o.midtransKey ?? '', midtransSandbox: true,
       dokuClientId: o.dokuKey ? 'BRN-0001' : '', dokuSecretKey: o.dokuKey ?? '', dokuSandbox: true,
-      dokuPrivateKey: o.privateKey ?? '',
+      dokuPrivateKey: o.privateKey ?? '', ipaymuOn: Boolean(o.ipaymu),
       siteUrl: 'https://vanillate.id',
       callbackUrl: 'https://cb', discordWebhook: 'https://discord', resendKey: '', mailFrom: '',
     },
@@ -616,4 +617,85 @@ test('recheckUnpaidSnap: hanya pesanan SNAP belum lunas, paling sering sekali pe
   assert.equal(await recheckUnpaidSnap(io, { ...base, pay_ref: 'tok-checkout' }), false);
   assert.equal(await recheckUnpaidSnap(io, { ...base, status: 'paid' }), false);
   assert.equal(calls.filter((c) => c.name === 'topup_order_claim_check').length, 1);
+});
+
+// ─── iPaymu (lewat relay VPS) ────────────────────────────────────────────────
+
+const IP_READY = '2026-12-23T00:00:00Z';
+const BRI_IP = [route('BRI_VA', 'BRI Virtual Account', [], { kind: 'va', ip_code: 'va:bri', ip_fee_flat: 3500, ip_fee_checked_at: IP_READY })];
+const IP_CREATE = { topup_order_create: () => ({ ok: true, subtotal: 50000, fee_by_buyer: true, expiry_min: 60, game_name: 'ML', product_name: '86' }) };
+const IP_INV = 'VT261223IP000001';
+const ipRelay = (payment: any, status = 200) => (_m: string, path: string) => (path === '/ipaymu/payment' ? { status, data: payment } : { status: 504, data: {} });
+
+test('checkout iPaymu: nomor VA tampil di invoice, ID transaksi disimpan untuk cek status', async () => {
+  const { io, calls } = fakeIO({
+    ipaymu: true, routes: BRI_IP, rpc: IP_CREATE,
+    relay: ipRelay({ trx_id: '77', invoice: IP_INV, code: '8808123', url: null, qr: null }),
+  });
+  const r = await checkout(io, { invoice: IP_INV, lookupKey: 'k', userId: null, input: { ...INPUT, method: 'BRI_VA' } });
+  assert.deepEqual(r, { ok: true, invoice: IP_INV, key: 'k', total: 53500, payUrl: null });
+  const gw = calls.findIndex((c) => c.name === 'topup_order_set_gateway');
+  const req = calls.findIndex((c) => c.name === 'POST /ipaymu/payment');
+  assert.equal(calls[gw].args.p_gateway, 'ipaymu');
+  assert.ok(gw < req, 'gateway dicatat sebelum tagihan dibuat');
+  const b = calls[req].args;
+  assert.deepEqual([b.invoice, b.amount, b.method, b.channel, b.expiry_min, b.phone], [IP_INV, 53500, 'va', 'bri', 60, STORE_PHONE]);
+  const set = calls.find((c) => c.name === 'topup_order_set_payment')!.args;
+  assert.deepEqual([set.p_ref, set.p_code, set.p_url, set.p_fee], ['77', '8808123', null, 3500]);
+});
+
+test('checkout iPaymu: ditolak, invoice lain, atau tanpa kode bayar → pesanan dibatalkan', async () => {
+  for (const [data, status] of [
+    [{ error: 'ipaymu_rejected', message: 'Invalid IP' }, 422],
+    [{ trx_id: '77', invoice: 'VT261223ZZZZZZZZ', code: '1' }, 200],
+    [{ trx_id: '77', invoice: IP_INV, code: null, url: null }, 200],
+    [{ trx_id: '', invoice: IP_INV, code: '1' }, 200],
+  ] as const) {
+    const { io, calls } = fakeIO({ ipaymu: true, routes: BRI_IP, rpc: IP_CREATE, relay: ipRelay(data, status) });
+    const r = await checkout(io, { invoice: IP_INV, lookupKey: 'k', userId: null, input: { ...INPUT, method: 'BRI_VA' } });
+    assert.equal(r.ok, false);
+    assert.match(calls.find((c) => c.name === 'topup_order_cancel')!.args.p_note, /^ipaymu: HTTP/);
+    assert.equal(calls.some((c) => c.name === 'topup_order_set_payment'), false);
+  }
+});
+
+test('checkout iPaymu: sakelar IPAYMU_ENABLED mati = metode tidak tersedia', async () => {
+  const { io, calls } = fakeIO({ routes: BRI_IP, rpc: IP_CREATE });
+  assert.equal((await checkout(io, { invoice: IP_INV, lookupKey: 'k', userId: null, input: { ...INPUT, method: 'BRI_VA' } })).ok, false);
+  assert.equal(calls.some((c) => c.name === 'POST /ipaymu/payment'), false);
+});
+
+test('handlePaid iPaymu: status dicek lewat ID transaksi, invoice harus sama', async () => {
+  const run = async (data: any, orderRow: any = { pay_ref: '77', total: 23200 }) => {
+    const f = fakeIO({
+      gateway: 'ipaymu', ipaymu: true, orderRow, relay: () => ({ status: 200, data }),
+      rpc: { topup_order_mark_paid: () => ORDER, topup_order_claim_dispatch: () => null },
+    });
+    return { r: await handlePaid(f.io, ORDER.invoice, 'ipaymu'), calls: f.calls };
+  };
+  const ok = { trx_id: '77', invoice: ORDER.invoice, amount: 23200, paid: true };
+  const lunas = await run(ok);
+  assert.equal(lunas.r, 'paid');
+  assert.deepEqual(lunas.calls.find((c) => c.name === 'POST /ipaymu/transaction')!.args, { trx_id: '77' });
+  assert.deepEqual(lunas.calls.find((c) => c.name === 'topup_order_mark_paid')!.args, { p_invoice: ORDER.invoice, p_amount: 23200, p_ref: '77' });
+  assert.equal((await run({ ...ok, paid: false })).r, 'not_paid');
+  assert.equal((await run({ ...ok, invoice: 'VT000000XXXXXXXX' })).r, 'not_paid');
+  assert.equal((await run({ ...ok, trx_id: '78' })).r, 'not_paid');
+  assert.equal((await run(ok, { pay_ref: null, total: 23200 })).r, 'not_paid', 'tagihan belum tercatat');
+  const salah = fakeIO({ gateway: 'doku', ipaymu: true });
+  assert.equal(await handlePaid(salah.io, ORDER.invoice, 'ipaymu'), 'wrong_gateway');
+});
+
+test('recheckUnpaidSnap: pesanan iPaymu ikut dicek dari halaman invoice, dibatasi 60 detik', async () => {
+  const o = { invoice: ORDER.invoice, status: 'unpaid', pay_gateway: 'ipaymu', pay_ref: '77', last_check_at: null };
+  const mk = () => fakeIO({
+    gateway: 'ipaymu', ipaymu: true, orderRow: { pay_ref: '77', total: 23200 },
+    relay: () => ({ status: 200, data: { trx_id: '77', invoice: ORDER.invoice, amount: 23200, paid: true } }),
+    rpc: { topup_order_claim_check: () => true, topup_order_mark_paid: () => ORDER, topup_order_claim_dispatch: () => null },
+  });
+  assert.equal(await recheckUnpaidSnap(mk().io, o), true);
+  const baru = mk();
+  assert.equal(await recheckUnpaidSnap(baru.io, { ...o, last_check_at: new Date().toISOString() }), false);
+  assert.equal(baru.calls.length, 0);
+  assert.equal(await recheckUnpaidSnap(mk().io, { ...o, pay_ref: null }), false);
 });
