@@ -8,7 +8,7 @@ import BaseLayout from '@layouts/BaseLayout.astro';
 import Icon from '@components/Icon.astro';
 import StoreInfoNav from '@components/topup/StoreInfoNav.astro';
 import { site } from '@data/site';
-import { businessAddress, buildDirectMailtoUrl, buildDirectWhatsappUrl, formatWhatsappNumber, supportEmail, whatsappNumber } from '@data/support';
+import { businessAddress, buildDirectMailtoUrl, buildDirectWhatsappUrl, formatWhatsappNumber, supportEmail } from '@data/support';
 import { url } from '@utils/url';
 
 const A = 'font-medium text-amber-700 dark:text-amber-400 underline';
@@ -18,7 +18,7 @@ const H2 = 'font-display text-xl md:text-2xl font-semibold tracking-tight';
 const kanal = [
   {
     icon: 'whatsapp' as const,
-    title: 'WhatsApp',
+    title: 'Telepon dan WhatsApp',
     value: formatWhatsappNumber(),
     href: buildDirectWhatsappUrl(),
     newTab: true,
@@ -79,13 +79,8 @@ const siapkan = [
   </section>
 
   <section class="container-page max-w-3xl pb-10">
-    <h2 class={H2}>Lokasi usaha dan telepon</h2>
-    <dl class="mt-4 grid gap-x-6 gap-y-1 sm:grid-cols-[10rem_1fr] sm:gap-y-3 leading-relaxed">
-      <dt class="text-ink-500 dark:text-cream-300/70">Alamat</dt>
-      <dd class="mb-3 sm:mb-0"><address class="not-italic">{businessAddress}</address></dd>
-      <dt class="text-ink-500 dark:text-cream-300/70">Nomor telepon</dt>
-      <dd><a href={`tel:+${whatsappNumber}`} class={A}>{formatWhatsappNumber()}</a></dd>
-    </dl>
+    <h2 class={H2}>Lokasi usaha</h2>
+    <address class="mt-3 not-italic text-ink-700 dark:text-cream-200/90 leading-relaxed">{businessAddress}</address>
   </section>
 
   <section class="container-page max-w-3xl pb-10">
