@@ -4,12 +4,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
 import {
+  payExpiryMin,
   dokuComponent, dokuDigest, dokuHeaders, dokuPaid, dokuReady, dokuSignature, dokuTimestamp, parseDokuNotification, verifyDokuNotification,
   midtransAuth, midtransFee, midtransPaid, parseCheckout, parseMidtransNotification, payTotal, pickCandidate,
   ipaymuReady, relayHeaders, verifyRelayHook, IPAYMU_HOOK_PATH,
   resolveRoutes, routeCandidates, sha512Hex, verifyMidtransNotification, type PayRoute,
 } from '../supabase/functions/_shared/topup/logic.ts';
-import { kolomTerkunci, parseDokuCode, parseDuitkuCodes, parseIpaymuCode, parseSnapVa, tarifBasi } from '../src/lib/topup/payment.ts';
+import { catatanBatasIpaymu, kolomTerkunci, parseBatasBayar, parseDokuCode, parseDuitkuCodes, parseIpaymuCode, parseSnapVa, tarifBasi } from '../src/lib/topup/payment.ts';
 
 const route = (code: string, extra: Partial<PayRoute> = {}): PayRoute => ({
   code, name: code, kind: 'other', sort: 10, mode: 'auto', duitku_codes: [], midtrans_code: null,
@@ -246,4 +247,27 @@ test('model CMS: kolom iPaymu yang belum ada dijelaskan, bukan dibuang diam-diam
   assert.equal(kolomTerkunci({ code: 'QRIS', ip_code: null }, 'ip_code', 'iPaymu'), null, 'kolom ada walau kosong');
   const page = readFileSync(new URL('../src/pages/admin/topup/pembayaran.astro', import.meta.url), 'utf8');
   assert.match(page, /const kunci = kolomTerkunci\(r, t\.code, t\.label\);\s+if \(kunci\) return/, 'sel terkunci menampilkan penjelasan');
+});
+
+test('payExpiryMin: setelan metode, batas toko, dan batas iPaymu', () => {
+  assert.equal(payExpiryMin(null, 'doku', 'QRIS', 60), 60);
+  assert.equal(payExpiryMin(120, 'doku', 'QRIS', 60), 120);
+  assert.equal(payExpiryMin(null, 'ipaymu', 'qris:mpm', 60), 5);
+  assert.equal(payExpiryMin(30, 'ipaymu', 'qris:mpm', 60), 5);
+  assert.equal(payExpiryMin(600, 'ipaymu', 'va:bri', 60), 120);
+  assert.equal(payExpiryMin(600, 'ipaymu', 'va:bsi', 60), 180);
+  assert.equal(payExpiryMin(600, 'ipaymu', 'va:bni', 60), 600);
+  assert.equal(payExpiryMin(null, 'ipaymu', 'va:bca', 60), 60);
+  for (const aneh of [0, 4, 1441, 7.5, undefined]) assert.equal(payExpiryMin(aneh, 'duitku', 'SP', 60), 60);
+});
+
+test('batas bayar CMS: kosong ikut toko, di luar 5 sampai 1440 ditolak, batas iPaymu dijelaskan', () => {
+  assert.deepEqual(parseBatasBayar(' '), { ok: true, minutes: null });
+  assert.deepEqual(parseBatasBayar('90'), { ok: true, minutes: 90 });
+  for (const v of ['4', '1441', '7.5', 'x']) assert.equal(parseBatasBayar(v).ok, false);
+  assert.match(catatanBatasIpaymu('qris:mpm')!, /5 menit/);
+  assert.match(catatanBatasIpaymu('va:bri')!, /maksimal 2 jam/);
+  assert.match(catatanBatasIpaymu('va:bca')!, /12 jam/);
+  assert.equal(catatanBatasIpaymu('va:bni'), null);
+  assert.equal(catatanBatasIpaymu(null), null);
 });

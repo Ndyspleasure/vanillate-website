@@ -715,6 +715,30 @@ begin
   raise notice 'LULUS: gateway iPaymu';
 end $$;
 
+-- Batas bayar per metode: kolom divalidasi, waktu pesanan ikut, terkunci setelah tagihan dibuat.
+do $$
+declare ok boolean;
+begin
+  if exists (select 1 from public.topup_pay_methods where expiry_min is not null) then raise exception 'GAGAL: batas bayar terisi sendiri'; end if;
+  update public.topup_pay_methods set expiry_min = 120 where code = 'BRI_VA';
+  begin
+    update public.topup_pay_methods set expiry_min = 4 where code = 'BRI_VA';
+    raise exception 'GAGAL: batas bayar 4 menit diterima';
+  exception when check_violation then null;
+  end;
+  if not public.topup_order_set_expiry('VT261223IP000001', 5) then raise exception 'GAGAL: batas bayar pesanan tidak diubah'; end if;
+  select pay_expires_at = created_at + interval '5 minutes' into ok from public.topup_orders where invoice = 'VT261223IP000001';
+  if not ok then raise exception 'GAGAL: batas bayar pesanan salah'; end if;
+  begin
+    perform public.topup_order_set_expiry('VT261223IP000001', 1441);
+    raise exception 'SALAH';
+  exception when raise_exception then
+    if sqlerrm = 'SALAH' then raise exception 'GAGAL: batas bayar 1441 menit diterima'; end if;
+  end;
+  if public.topup_order_set_expiry('VT261215GW000001', 30) then raise exception 'GAGAL: batas bayar berubah setelah tagihan dibuat'; end if;
+  raise notice 'LULUS: batas bayar per metode';
+end $$;
+
 -- DOKU SNAP VA: kolom channel + partnerServiceId, divalidasi.
 do $$
 declare ok boolean;
@@ -764,6 +788,11 @@ do $$ begin
   begin
     perform public.topup_order_set_gateway('VT261215GW000001', 'duitku');
     raise exception 'GAGAL: anon memanggil set_gateway';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.topup_order_set_expiry('VT261215GW000001', 30);
+    raise exception 'GAGAL: anon memanggil set_expiry';
   exception when insufficient_privilege then null;
   end;
 end $$;

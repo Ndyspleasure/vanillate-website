@@ -644,6 +644,21 @@ test('checkout iPaymu: nomor VA tampil di invoice, ID transaksi disimpan untuk c
   assert.deepEqual([set.p_ref, set.p_code, set.p_url, set.p_fee], ['77', '8808123', null, 3500]);
 });
 
+test('checkout: batas bayar per metode dipakai di pesanan dan tagihan, QRIS iPaymu 5 menit', async () => {
+  const run = async (r: PayRoute) => {
+    const f = fakeIO({ ipaymu: true, routes: [r], rpc: IP_CREATE, relay: ipRelay({ trx_id: '77', invoice: IP_INV, code: '1', url: 'https://my.ipaymu.com/x' }) });
+    assert.equal((await checkout(f.io, { invoice: IP_INV, lookupKey: 'k', userId: null, input: { ...INPUT, method: r.code } })).ok, true);
+    const set = f.calls.findIndex((c) => c.name === 'topup_order_set_expiry');
+    const bill = f.calls.findIndex((c) => c.name === 'POST /ipaymu/payment');
+    assert.ok(set < bill, 'batas bayar dicatat sebelum tagihan dibuat');
+    return [set < 0 ? null : f.calls[set].args, f.calls[bill].args.expiry_min];
+  };
+  const qris = route('QRIS', 'QRIS', [], { kind: 'qris', ip_code: 'qris:mpm', ip_fee_checked_at: IP_READY });
+  assert.deepEqual(await run(qris), [{ p_invoice: IP_INV, p_minutes: 5 }, 5]);
+  assert.deepEqual(await run({ ...BRI_IP[0], expiry_min: 90 }), [{ p_invoice: IP_INV, p_minutes: 90 }, 90]);
+  assert.deepEqual(await run(BRI_IP[0]), [null, 60], 'sama dengan batas toko: tanpa RPC tambahan');
+});
+
 test('checkout iPaymu: ditolak, invoice lain, atau tanpa kode bayar → pesanan dibatalkan', async () => {
   for (const [data, status] of [
     [{ error: 'ipaymu_rejected', message: 'Invalid IP' }, 422],

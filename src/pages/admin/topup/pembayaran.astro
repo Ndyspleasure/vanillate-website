@@ -57,7 +57,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
   import { getSupabase } from '@/lib/supabase';
   import { esc, stateBlock, pesanError } from '@/lib/admin-ui';
   import { adminAction, rp, tgl } from '@/lib/topup/admin';
-  import { GATEWAY_LABEL, MODE_LABEL, kolomTerkunci, parseDokuCode, parseDuitkuCodes, parseIpaymuCode, parseSnapVa, tarifBasi, type PreviewRow } from '@/lib/topup/payment';
+  import { GATEWAY_LABEL, MODE_LABEL, catatanBatasIpaymu, kolomTerkunci, parseBatasBayar, parseDokuCode, parseDuitkuCodes, parseIpaymuCode, parseSnapVa, tarifBasi, type PreviewRow } from '@/lib/topup/payment';
 
   type Route = {
     code: string; name: string; kind: string; sort: number; mode: string; duitku_codes: string[]; midtrans_code: string | null;
@@ -65,6 +65,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     doku_code?: string | null; doku_fee_pct?: number; doku_fee_flat?: number; doku_min?: number; doku_fee_checked_at?: string | null;
     doku_snap_channel?: string | null; doku_snap_psid?: string | null;
     ip_code?: string | null; ip_fee_pct?: number; ip_fee_flat?: number; ip_min?: number; ip_fee_checked_at?: string | null;
+    expiry_min?: number | null;
   };
 
   // Midtrans, DOKU, dan iPaymu sama-sama memakai tarif yang diisi admin: satu bentuk sel, beda awalan kolom.
@@ -176,6 +177,14 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
           </td>`;
   }
 
+  function batasCell(r: Route, dis: string) {
+    const kunci = kolomTerkunci(r, 'expiry_min', 'Batas bayar');
+    if (kunci) return `<td class="py-2 pr-3"><p class="max-w-xs text-xs text-amber-700 dark:text-amber-400">${esc(kunci)}</p></td>`;
+    const batas = r.mode === 'auto' || r.mode === 'ipaymu' ? catatanBatasIpaymu(r.ip_code) : null;
+    return `<td class="py-2 pr-3"><div class="flex items-center gap-1"><input data-f="expiry_min" type="number" min="5" max="1440" value="${r.expiry_min ?? ''}" class="${SMALL} w-24" ${dis} placeholder="ikut toko" aria-label="Batas bayar ${esc(r.name)} dalam menit" /><span class="${MUTED}">menit</span></div>
+      ${batas ? `<span class="block max-w-[12rem] ${MUTED}">${esc(batas)}</span>` : ''}</td>`;
+  }
+
   /** Nilai sel tarif satu gateway dari baris tabel, beserta patch untuk disimpan. null = tidak valid (sudah diberi tahu). */
   function tarifPatch(tr: HTMLTableRowElement, r: Route, gw: TarifGw): Record<string, unknown> | null {
     const t = TARIF[gw];
@@ -210,7 +219,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     el('tabel').innerHTML = `<table class="w-full text-sm">
       <thead><tr class="text-left ${MUTED}">
         <th class="py-2 pr-3">Metode</th><th class="pr-3">Duitku</th><th class="pr-3">Midtrans (tarif dari dashboard Midtrans)</th><th class="pr-3">DOKU (tarif dari DOKU Back Office)</th><th class="pr-3">iPaymu (tarif dari dashboard iPaymu)</th>
-        <th class="pr-3">Gateway</th>${preview ? `<th class="pr-3">Biaya di ${rp(preview.amount)}</th>` : ''}<th></th>
+        <th class="pr-3">Batas bayar</th><th class="pr-3">Gateway</th>${preview ? `<th class="pr-3">Biaya di ${rp(preview.amount)}</th>` : ''}<th></th>
       </tr></thead>
       <tbody>${routes.map((r) => {
         const p = pv.get(r.code);
@@ -220,6 +229,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
           ${tarifCell(r, 'midtrans', dis)}
           ${tarifCell(r, 'doku', dis)}
           ${tarifCell(r, 'ipaymu', dis)}
+          ${batasCell(r, dis)}
           <td class="py-2 pr-3"><select data-f="mode" class="${SMALL}" ${dis}>${Object.entries(MODE_LABEL).map(([v, l]) => `<option value="${v}" ${r.mode === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
             ${p ? `<span class="block ${MUTED}">${p.chosen ? `Dipakai: ${GATEWAY_LABEL[p.chosen]}` : 'Tidak tampil'}${p.cheapest && p.chosen && p.cheapest !== p.chosen ? `. Termurah: ${GATEWAY_LABEL[p.cheapest]}` : ''}</span>` : ''}</td>
           ${preview ? `<td class="py-2 pr-3"><div class="grid grid-cols-[auto_auto] gap-x-2"><span class="${MUTED}">Duitku</span><span>${biaya(p?.duitku ?? null, p?.chosen === 'duitku')}</span><span class="${MUTED}">Midtrans</span><span>${biaya(p?.midtrans ?? null, p?.chosen === 'midtrans')}</span><span class="${MUTED}">DOKU</span><span>${biaya(p?.doku ?? null, p?.chosen === 'doku')}</span><span class="${MUTED}">iPaymu</span><span>${biaya(p?.ipaymu ?? null, p?.chosen === 'ipaymu')}</span></div></td>` : ''}
@@ -258,7 +268,15 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
       if (!sv.ok) { alert(sv.error); return; }
       snap = { doku_snap_channel: sv.channel, doku_snap_psid: sv.psid };
     }
-    const patch: Record<string, unknown> = { duitku_codes: dk.codes, ...mt, ...dc, ...ip, ...snap, mode: v('mode'), updated_at: new Date().toISOString() };
+    const batasIn = tr.querySelector<HTMLInputElement>('[data-f="expiry_min"]');
+    let batas: Record<string, unknown> = {};
+    if (batasIn) {
+      // Isian angka yang tidak valid terbaca kosong oleh browser, jangan disimpan sebagai "ikut toko".
+      const bv = batasIn.validity.badInput ? parseBatasBayar('x') : parseBatasBayar(batasIn.value);
+      if (!bv.ok) { alert(bv.error); return; }
+      batas = { expiry_min: bv.minutes };
+    }
+    const patch: Record<string, unknown> = { duitku_codes: dk.codes, ...mt, ...dc, ...ip, ...snap, ...batas, mode: v('mode'), updated_at: new Date().toISOString() };
     b.disabled = true;
     const { error } = await sb().from('topup_pay_methods').update(patch).eq('code', code);
     b.disabled = false;

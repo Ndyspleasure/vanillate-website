@@ -249,7 +249,7 @@ lunas ─▶ iPaymu ─▶ https://topup-relay.vanillate.id/ipaymu/notify
   `ewallet:` dana, shopeepay. Isi awal mengisi 13 metode, tarif kosong.
 - Masa bayar iPaymu dihitung per jam dan dibulatkan ke atas: BRI maksimal 2 jam, BSI
   3 jam. BCA (12 jam), Alfamart (24 jam), dan **QRIS (5 menit)** tidak bisa diatur.
-  QRIS yang lewat 5 menit harus dipesan ulang walau batas bayar toko lebih lama.
+  Batas di invoice mengikuti angka ini (§4d), jadi QRIS iPaymu selalu 5 menit.
 - iPaymu mewajibkan nomor telepon. Bila pembeli tidak mengisi WhatsApp, nomor
   support toko yang dikirim (`STORE_PHONE`).
 - **Pagar sandbox.** Pembayaran sandbox bisa disimulasikan siapa saja. Selama
@@ -285,6 +285,23 @@ lunas ─▶ iPaymu ─▶ https://topup-relay.vanillate.id/ipaymu/notify
 - Nama kolom gambar QRIS di jawaban Direct Payment. Bila tidak ada tautan
   pembayaran, pesanan dibatalkan dengan pesan jelas.
 - Apakah subdomain `topup-relay.vanillate.id` tercakup oleh pendaftaran `vanillate.id`.
+
+## 4d. Batas bayar per metode
+
+Kolom **Batas bayar** di `/admin/topup/pembayaran` (`topup_pay_methods.expiry_min`,
+5 sampai 1440 menit). Kosong = ikut Batas bayar bawaan di `/admin/topup/katalog`.
+`payExpiryMin` (logic.ts) memilih setelan metode, lalu memotongnya dengan batas
+iPaymu (`IPAYMU_EXPIRY`) hanya bila pesanan itu lewat iPaymu. Angka yang sama
+dipakai untuk invoice (`topup_order_set_expiry`) dan tagihan di gateway.
+
+- iPaymu menghitung per jam, jadi kode bayar bisa hidup lebih lama daripada batas di
+  invoice (BCA selalu 12 jam). Pembayaran yang masuk setelah batas tetap ditangani
+  `topup_order_mark_paid`: diproses, atau menjadi saldo bila pesanan memakai saldo.
+- Batas khusus tiap metode di Duitku, Midtrans, dan DOKU tidak dicatat di kode. Bila
+  gateway memakai batasnya sendiri, isi angka yang sama di CMS.
+- Biaya: satu kolom, dan satu RPC kecil per checkout hanya bila batasnya berbeda dari
+  bawaan toko.
+- Urutan pasang: skema database dulu, baru fungsi `topup`.
 
 ## 5. Setup (pemilik)
 
