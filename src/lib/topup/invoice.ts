@@ -52,19 +52,9 @@ const STATUS_DOKUMEN: Record<string, string> = {
 /** Invoice hanya diterbitkan untuk pesanan yang sudah dibayar. */
 export const bisaCetak = (o: { paid_at?: string | null }) => Boolean(o.paid_at);
 
-/** Dokumen HTML utuh satu halaman A4, siap dicetak atau disimpan sebagai PDF. */
-export function invoiceHtml(o: InvoiceOrder, s: Seller): string {
-  const r = rincian(o);
-  const a = akunDanSn(o);
-  const email = samarkanEmail(o.contact_email);
-  const dl = (rows: [string, string | null | undefined][]) =>
-    `<dl>${rows.filter(([, v]) => v).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
-  const jumlah = (k: string, v: string, cls = '') => `<tr class="${cls}"><th scope="row">${esc(k)}</th><td>${v}</td></tr>`;
-  return `<!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Invoice ${esc(o.invoice)} ${esc(s.name)}</title>
-<style>
-*{box-sizing:border-box}
+// @page tanpa margin: browser jadi tidak mencetak judul dan alamat halaman di tepi
+// kertas (alamat itu bisa memuat nama situs atau kunci pesanan). Jarak tepi dari padding.
+const GAYA = `*{box-sizing:border-box}
 body{margin:0;background:#f1ede4;color:#1c1917;font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
 .alat{display:flex;gap:12px;align-items:center;justify-content:space-between;max-width:794px;margin:0 auto;padding:16px}
 .alat button{font:inherit;font-weight:600;padding:10px 18px;border:0;border-radius:10px;background:#f59e0b;color:#1c1917;cursor:pointer;white-space:nowrap}
@@ -85,10 +75,24 @@ table{width:100%;border-collapse:collapse}
 .uang .total th,.uang .total td{font-weight:700;font-size:17px;border-top:2px solid #1c1917;border-bottom:1px solid #d6d3d1;padding:8px 0}
 footer{margin-top:40px;border-top:1px solid #d6d3d1;padding-top:14px;font-size:12px;color:#57534e}footer p{margin:0 0 4px}
 @media(max-width:640px){.alat{flex-direction:column;align-items:stretch}main{padding:24px}header,.dua{display:block}.judul{text-align:left;margin-top:20px}.dua>*+*{margin-top:20px}.uang{width:100%}}
-@page{size:A4;margin:14mm}
-@media print{body{background:#fff}.alat{display:none}main{max-width:none;margin:0;padding:0}
+@page{size:A4;margin:0}
+@media print{body{background:#fff}.alat{display:none}main{max-width:none;margin:0;padding:14mm}
 header{display:flex}.judul{text-align:right;margin:0}.dua{display:grid}.dua>*+*{margin:0}.uang{width:340px}}
-</style></head><body>
+`;
+
+/** Dokumen HTML utuh satu halaman A4, siap dicetak atau disimpan sebagai PDF. */
+export function invoiceHtml(o: InvoiceOrder, s: Seller): string {
+  const r = rincian(o);
+  const a = akunDanSn(o);
+  const email = samarkanEmail(o.contact_email);
+  const dl = (rows: [string, string | null | undefined][]) =>
+    `<dl>${rows.filter(([, v]) => v).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+  const jumlah = (k: string, v: string, cls = '') => `<tr class="${cls}"><th scope="row">${esc(k)}</th><td>${v}</td></tr>`;
+  return `<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Invoice ${esc(o.invoice)} ${esc(s.name)}</title>
+<style>
+${GAYA}</style></head><body>
 <div class="alat"><span>Pilih "Simpan sebagai PDF" di jendela cetak untuk mengirimnya sebagai berkas.</span><button type="button" id="cetak">Cetak atau simpan PDF</button></div>
 <main>
 <header>
@@ -107,6 +111,33 @@ ${jumlah('Total', rp(r.total), 'total')}
 ${r.saldo ? jumlah('Dibayar dengan Saldo Vanillate', rp(r.saldo)) : ''}${r.sisa ? jumlah(`Dibayar dengan ${o.pay_name || o.pay_method || 'pembayaran online'}`, rp(r.sisa)) : ''}
 </tbody></table>
 <footer><p>Invoice ini dibuat otomatis oleh sistem ${esc(s.name)} dan bukan faktur pajak.</p><p>Pembeli bisa memeriksa pesanan ini di ${esc(s.site)}/topup/riwayat dengan nomor invoice dan email pesanan.</p></footer>
+</main></body></html>`;
+}
+
+/** Bukti pengiriman hanya untuk pesanan yang benar-benar terkirim. */
+export const bisaBukti = (o: { status: string }) => o.status === 'success';
+
+/**
+ * Bukti pengiriman untuk marketplace yang melarang identitas toko: hanya data
+ * pesanan dan status. TIDAK BOLEH memuat nama toko, situs, logo, kontak, harga,
+ * cara bayar, atau email pembeli (dites).
+ */
+export function buktiHtml(o: InvoiceOrder): string {
+  const a = akunDanSn(o);
+  const baris = ([['Game', o.game_name], ['Produk', o.product_name], ['Jumlah', '1'], ['ID akun', o.target], ['Server atau zone', o.zone],
+    ['Nama akun', a.nama], ['Nomor seri', a.sn], ['Waktu pesanan', waktuWib(o.created_at)], ['Waktu terkirim', o.done_at ? waktuWib(o.done_at) : null]] as [string, string | null | undefined][])
+    .filter(([, v]) => v).map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
+  return `<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
+<title>Bukti pengiriman ${esc(o.invoice)}</title>
+<style>${GAYA}
+.data th{text-align:left;font-weight:400;color:#57534e;width:40%}.data th,.data td{padding:11px 0;border-bottom:1px solid #d6d3d1;vertical-align:top;overflow-wrap:anywhere}.data td{font-weight:600}
+.data{margin-top:28px}.kirim{background:#0f766e;border-color:#0f766e;color:#fff;font-size:15px;padding:6px 14px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+header{align-items:center}</style></head><body>
+<div class="alat"><span>Simpan sebagai PDF lalu kirim berkasnya. Jangan kirim tangkapan layar yang memuat bilah alamat browser.</span><button type="button" id="cetak">Cetak atau simpan PDF</button></div>
+<main>
+<header><div><h1>Bukti pengiriman</h1><p class="no">Nomor transaksi ${esc(o.invoice)}</p></div><span class="status kirim">Berhasil terkirim</span></header>
+<table class="data"><tbody>${baris}</tbody></table>
 </main></body></html>`;
 }
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { akunDanSn, bisaCetak, invoiceHtml, jejak, rincian, samarkanEmail } from '../src/lib/topup/invoice.ts';
+import { akunDanSn, bisaBukti, bisaCetak, buktiHtml, invoiceHtml, jejak, rincian, samarkanEmail } from '../src/lib/topup/invoice.ts';
 
 const SELLER = { name: 'Toko', site: 'toko.id', address: 'Jalan 1', phone: '+62 800', email: 'cs@toko.id', logo: 'https://toko.id/l.png' };
 const O: any = {
@@ -43,4 +43,17 @@ test('bisaCetak, samarkanEmail, jejak', () => {
   assert.deepEqual(jejak('success', { ref: 'R1', error: null }), { judul: 'Top up berhasil', isi: 'ref R1' });
   assert.deepEqual(jejak('hal_baru', { actor: 'x', a_b: 1 }), { judul: 'hal baru', isi: 'a b: 1' });
   assert.doesNotThrow(() => jejak('paid', null));
+});
+
+test('bukti kirim: hanya data pesanan dan status, tanpa identitas toko', () => {
+  const h = buktiHtml({ ...O, pay_name: 'QRIS' });
+  for (const s of ['VT261223ABCDEFGH', 'Berhasil terkirim', 'Game', '5 Diamonds', '123', 'Nama Uji', '20.22 WIB']) assert.ok(h.includes(s), s);
+  assert.doesNotMatch(h, /vanillate|https?:|<img|<a |Rp\d|QRIS|saldo|contoh\.id|sancay|paymu|REF999|IGN:/i);
+  assert.ok(!buktiHtml({ ...O, sn: '<script>x</script>' }).includes('<script>'));
+  assert.equal(bisaBukti({ status: 'success' }), true);
+  for (const status of ['paid', 'processing', 'failed', 'refunded']) assert.equal(bisaBukti({ status }), false);
+});
+
+test('dokumen cetak tidak memberi ruang untuk alamat halaman dari browser', () => {
+  for (const h of [buktiHtml(O), invoiceHtml(O, SELLER)]) assert.match(h, /@page\{size:A4;margin:0\}/);
 });

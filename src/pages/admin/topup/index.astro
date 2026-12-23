@@ -41,8 +41,8 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
   import { esc, stateBlock, pesanError } from '@/lib/admin-ui';
   import { adminAction, rp, tgl } from '@/lib/topup/admin';
   import { STATUS_LABEL, STATUS_STYLE } from '@/lib/topup/client';
-  import { akunDanSn, bisaCetak, jejak, rincian } from '@/lib/topup/invoice';
-  import { bukaInvoice, POPUP_DIBLOKIR } from '@/lib/topup/invoice-print';
+  import { akunDanSn, bisaBukti, bisaCetak, jejak, rincian } from '@/lib/topup/invoice';
+  import { bukaBukti, bukaInvoice, POPUP_DIBLOKIR } from '@/lib/topup/invoice-print';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   let role = 'viewer';
@@ -127,7 +127,8 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-3"><h2 class="font-mono text-lg font-semibold">${esc(o.invoice)}</h2>
           <span class="rounded-full px-2 py-0.5 text-xs ${STATUS_STYLE[o.status] ?? ''}">${esc(STATUS_LABEL[o.status] ?? o.status)}</span></div>
-        <div class="flex gap-2">${bisaCetak(o) ? `<button type="button" class="${BTN} font-semibold" data-cetak="${esc(o.invoice)}">Invoice untuk mitra (PDF)</button>` : ''}
+        <div class="flex flex-wrap gap-2">${bisaBukti(o) ? `<button type="button" class="${BTN} font-semibold" data-cetak="${esc(o.invoice)}" data-jenis="bukti">Bukti kirim tanpa nama toko</button>` : ''}
+        ${bisaCetak(o) ? `<button type="button" class="${BTN}" data-cetak="${esc(o.invoice)}">Invoice toko</button>` : ''}
         <button type="button" class="${BTN}" data-tutup="1">Tutup</button></div></div>
       <div class="grid gap-x-10 gap-y-6 md:grid-cols-2">
         ${bagian('Pesanan', baris('Game', esc(o.game_name)) + baris('Nominal', esc(o.product_name))
@@ -166,7 +167,8 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     if (t.dataset.cetak) {
       const o = rows.find((x) => x.invoice === t.dataset.cetak);
       const pesan = document.getElementById('d-msg');
-      if (o && !bukaInvoice(o) && pesan) pesan.textContent = POPUP_DIBLOKIR;
+      const buka = t.dataset.jenis === 'bukti' ? bukaBukti : bukaInvoice;
+      if (o && !buka(o) && pesan) pesan.textContent = POPUP_DIBLOKIR;
       return;
     }
     const aksi = t.dataset.aksi;
