@@ -44,6 +44,11 @@ begin
     raise exception 'GAGAL: sakelar Tahu Bulat harus boolean, kategori activity dan bawaan false';
   end if;
   update public.bot_settings set value = 'true' where key = 'activity_tahu_enabled';
+  if not exists (select 1 from public.bot_settings where key = 'activity_chess_enabled'
+      and value = 'false' and kind = 'boolean' and category = 'activity') then
+    raise exception 'GAGAL: sakelar Vanillate Chess harus boolean, kategori activity dan bawaan false';
+  end if;
+  update public.bot_settings set value = 'true' where key = 'activity_chess_enabled';
   if not exists (select 1 from public.bot_settings where key = 'activity_guardian_enabled'
       and value = 'false' and kind = 'boolean' and category = 'activity') then
     raise exception 'GAGAL: sakelar Sambung Kata Solo harus boolean, kategori activity dan bawaan false';
@@ -94,6 +99,9 @@ begin
   if (select value from public.bot_settings where key = 'activity_tahu_enabled') is distinct from 'true' then
     raise exception 'GAGAL: pemasangan ulang menimpa sakelar Tahu Bulat';
   end if;
+  if (select value from public.bot_settings where key = 'activity_chess_enabled') is distinct from 'true' then
+    raise exception 'GAGAL: pemasangan ulang menimpa sakelar Vanillate Chess';
+  end if;
   if (select value from public.bot_settings where key = 'activity_guardian_enabled') is distinct from 'true' then
     raise exception 'GAGAL: pemasangan ulang menimpa sakelar Sambung Kata Solo';
   end if;
@@ -112,7 +120,7 @@ begin
         'activity_skbot_enabled', 'activity_skglobal_enabled', 'activity_vdungeon_party_enabled') and value = 'true') <> 5 then
     raise exception 'GAGAL: pemasangan ulang menimpa akses mode tambahan';
   end if;
-  if (select count(*) from public.bot_settings where key like 'activity\_%') <> 19 then
+  if (select count(*) from public.bot_settings where key like 'activity\_%') <> 20 then
     raise exception 'GAGAL: jumlah baris activity_ salah';
   end if;
 end $$;

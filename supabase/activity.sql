@@ -106,3 +106,8 @@ insert into public.bot_settings (key, label, value, kind, category, help, min_va
   ('activity_vdungeon_party_enabled', 'Vanillate Dungeon Party (Activity)', 'false', 'boolean', 'activity',
    '2 sampai 4 pemain, progres bersama layanan bot.', null, null, 121)
 on conflict (key) do nothing;
+
+insert into public.bot_settings (key, label, value, kind, category, help, min_value, max_value, sort) values
+  ('activity_chess_enabled', 'Vanillate Chess (Activity)', 'false', 'boolean', 'activity',
+   'Bawaan MATI. Menampilkan papan catur sentuh di lobby Activity: lawan komputer, teman di ruang yang sama, atau melanjutkan pertandingan dari thread. Aturan, jam, dan rating sama dengan Game Hub. Hanya berlaku bila Game Vanillate Chess juga hidup. Memerlukan jalur lokal bot yang aktif. Berlaku dalam 1 sampai 2 menit.', null, null, 95)
+on conflict (key) do nothing;
