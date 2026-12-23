@@ -318,6 +318,18 @@ akun tujuan, waktu, dan status. Nama toko, situs, logo, kontak, harga, cara baya
 dan email tidak boleh ditambahkan (dites). `@page` tanpa margin supaya browser
 tidak mencetak alamat halaman.
 
+### 3g. Cek nama akun
+
+Sancay menyediakan cek nama gratis (`GET /nickname`, tidak memotong saldo Vault).
+Tombolnya muncul di halaman beli bila `topup_games.nickname_code` terisi. SN dari
+pesanan tidak bisa dipakai karena baru ada setelah terkirim.
+
+`/admin/topup/katalog` › **Cocokkan Cek nama** mengusulkan kode untuk semua game
+dijual yang meminta ID akun (`src/lib/topup/cek-nama.ts`). Nama harus sama setelah
+region dibuang, kode region lain tidak pernah diusulkan, dan yang belum pasti
+tidak dicentang. Kode yang sudah ada tidak ditimpa. Biaya: satu SELECT dan satu
+panggilan relay saat dibuka, satu UPDATE per kode saat disimpan.
+
 ## 4. Biaya sumber daya
 
 - **Tanpa polling latar.** Tidak ada cron yang memanggil Sancay atau Duitku.

@@ -32,7 +32,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
           <button type="button" class={BTN} id="b-sync">Sinkron semua harga dari Sancay</button>
           <span id="set-msg" class="text-sm" role="status"></span>
         </div>
-        <p class="sm:col-span-3 text-xs text-ink-500 dark:text-cream-300/60">Harga jual = modal Sancay + markup, dibulatkan ke atas. Setelah mengubah markup, klik Sinkron supaya harga jual dihitung ulang. Tombol Sinkron di sini memproses 40 game pertama; untuk seluruh katalog pakai Sinkron seluruh katalog di halaman Antrean. Harga juga diperbarui otomatis saat Sancay mengirim kabar perubahan harga.</p>
+        <p class="sm:col-span-3 text-xs text-ink-500 dark:text-cream-300/60">Harga jual = modal Sancay + markup, dibulatkan ke atas. Setelah mengubah markup, klik Sinkron supaya harga jual dihitung ulang. Tombol Sinkron di sini memproses semua game yang dijual lewat halaman Antrean. Harga juga diperbarui otomatis saat Sancay mengirim kabar perubahan harga.</p>
       </form>
     </section>
 
@@ -75,8 +75,24 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
       </div>
     </dialog>
 
+    <dialog id="dlg-nama" aria-labelledby="nm-judul" class="w-[min(44rem,calc(100vw-2rem))] max-h-[85vh] rounded-2xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-50 dark:bg-ink-950 text-ink-900 dark:text-cream-100 p-0 backdrop:bg-black/50">
+      <div class="flex max-h-[85vh] flex-col">
+        <div class="border-b border-ink-900/10 dark:border-cream-100/10 p-5">
+          <h2 id="nm-judul" class="font-display text-lg font-semibold">Cocokkan Cek nama</h2>
+          <p class="mt-1 text-sm text-ink-600 dark:text-cream-200/80">Pembeli bisa melihat nama akunnya sebelum membayar. Periksa pasangan di bawah, lalu simpan. Pengaturan yang sudah ada tidak diubah.</p>
+        </div>
+        <div id="nm-isi" class="overflow-y-auto p-5 text-sm space-y-5"></div>
+        <div class="flex flex-wrap items-center justify-end gap-2 border-t border-ink-900/10 dark:border-cream-100/10 p-4">
+          <span id="nm-msg" class="mr-auto text-sm" role="status"></span>
+          <button type="button" id="nm-simpan" class={BTN} disabled>Simpan</button>
+          <button type="button" id="nm-tutup" class={BTN}>Tutup</button>
+        </div>
+      </div>
+    </dialog>
+
     <section class={CARD}>
-      <h2 class="font-display text-lg font-semibold">Game di toko</h2>
+      <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="font-display text-lg font-semibold">Game di toko</h2>
+        <button type="button" id="b-nama" class={BTN}>Cocokkan Cek nama</button></div>
       <form id="f-toko" class="flex flex-wrap items-end gap-3 text-sm" novalidate>
         <div class="flex-1 min-w-48"><label class="block text-xs mb-1" for="t-q">Cari nama atau slug</label><input id="t-q" class={INPUT} /></div>
         <div><label class="block text-xs mb-1" for="t-tag">Kategori toko</label><select id="t-tag" class={INPUT}><option value="">Semua</option></select></div>
@@ -115,13 +131,15 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
   import { adminAction, rp, tgl } from '@/lib/topup/admin';
   import { URUTAN, angkaHarga, daftarKategori, gabungHasil, saringHasil, type HasilGame, type Urutan } from '@/lib/topup/katalog-search';
   import { kunciNominal, statusNominal, type NominalKeluarga } from '@/lib/topup/katalog-admin';
+  import { cocokkan, perKode, type KodeNama, type Usulan } from '@/lib/topup/cek-nama';
   import { STORE_TAGS, STORE_TAG_LABEL } from '../../../../supabase/functions/_shared/topup/catalog';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const BTN = 'rounded-lg border border-ink-900/15 dark:border-cream-100/15 px-3 py-1.5 text-xs hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
   const INP = 'rounded-lg border border-ink-900/15 dark:border-cream-100/15 bg-transparent px-2 py-1 text-xs w-24';
   let edit = false;
-  let nickCodes: { code: string; label: string }[] = [];
+  let nickCodes: KodeNama[] = [];
+  let usulanNama: Usulan[] = [];
   // Pencarian Sancay: hasil semua halaman yang sudah dimuat + saringan di browser.
   let hasil: HasilGame[] = [];
   let cariOpsi: { q: string; pack?: string; category?: string } = { q: '' };
@@ -160,6 +178,18 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
     el('f-toko').addEventListener('submit', (ev) => { ev.preventDefault(); tokoHal = 1; void muatGame(); });
     el('t-prev').addEventListener('click', () => { tokoHal = Math.max(1, tokoHal - 1); void muatGame(); });
     el('t-next').addEventListener('click', () => { tokoHal += 1; void muatGame(); });
+    el('b-nama').classList.toggle('hidden', !edit);
+    el('b-nama').addEventListener('click', () => void bukaCekNama());
+    el('nm-tutup').addEventListener('click', () => el<HTMLDialogElement>('dlg-nama').close());
+    el('nm-simpan').addEventListener('click', () => void simpanCekNama());
+    el('nm-isi').addEventListener('change', hitungNama);
+    el('nm-isi').addEventListener('click', (ev) => {
+      if (!(ev.target as HTMLElement).closest('[data-semua]')) return;
+      const kotak = [...el('nm-ragu').querySelectorAll<HTMLInputElement>('input[data-nama]')];
+      const nyala = kotak.some((x) => !x.checked);
+      for (const x of kotak) x.checked = nyala;
+      hitungNama();
+    });
     void muatSetelan();
     void muatGame();
     if (edit) void adminAction('nickname_games').then(({ data }) => { nickCodes = data?.items ?? []; });
@@ -195,6 +225,67 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
     }).eq('id', 1);
     if (!error) pratinjau.clear(); // perkiraan harga jual memakai markup terbaru
     el('set-msg').textContent = error ? pesanError(error) : 'Tersimpan. Klik Sinkron bila markup berubah.';
+  }
+
+  // Cocokkan Cek nama (docs/TOPUP.md §3g): satu SELECT dan satu panggilan relay saat
+  // dibuka, satu UPDATE per kode saat disimpan. Tidak ada yang tersimpan sebelum klik Simpan.
+  async function bukaCekNama() {
+    const isi = el('nm-isi');
+    usulanNama = [];
+    el('nm-msg').textContent = '';
+    hitungNama();
+    isi.innerHTML = stateBlock('loading', '');
+    const dlg = el<HTMLDialogElement>('dlg-nama');
+    if (!dlg.open) dlg.showModal();
+    if (!nickCodes.length) {
+      const { data, error } = await adminAction('nickname_games');
+      nickCodes = data?.items ?? [];
+      if (!nickCodes.length) { isi.innerHTML = stateBlock('error', `Daftar game dari Sancay belum bisa dimuat (${error ?? 'daftarnya kosong'}). Coba lagi sebentar.`); return; }
+    }
+    const { data, error } = await getSupabase()!.from('topup_games').select('slug,name,group_name,variant_label,fields,nickname_code')
+      .eq('active', true).is('merge_into', null).contains('fields', JSON.stringify([{ name: 'target' }])).order('name').limit(1000);
+    if (error) { isi.innerHTML = stateBlock('error', pesanError(error)); return; }
+    const h = cocokkan(data ?? [], nickCodes);
+    usulanNama = h.usulan;
+    const baris = (u: Usulan) => `<li><label class="flex items-start gap-3 py-2"><input type="checkbox" class="mt-1 shrink-0" data-nama="${esc(u.slug)}" ${u.yakin ? 'checked' : ''} />
+      <span class="min-w-0"><span class="font-medium">${esc(u.name)}</span><br><span class="text-ink-600 dark:text-cream-200/80">Kode Sancay: ${esc(u.label)} <span class="font-mono text-xs">(${esc(u.code)})</span>${u.alasan ? `<br>Catatan: ${esc(u.alasan)}` : ''}</span></span></label></li>`;
+    const UL = 'class="mt-1 divide-y divide-ink-900/5 dark:divide-cream-100/5"';
+    const yakin = h.usulan.filter((u) => u.yakin);
+    const ragu = h.usulan.filter((u) => !u.yakin);
+    isi.innerHTML = (yakin.length ? `<section><h3 class="font-semibold">Cocok (${yakin.length})</h3><ul ${UL}>${yakin.map(baris).join('')}</ul></section>` : '')
+      + (ragu.length ? `<section id="nm-ragu"><div class="flex flex-wrap items-center justify-between gap-2"><h3 class="font-semibold">Perlu kamu periksa (${ragu.length})</h3><button type="button" class="${BTN}" data-semua="1">Centang atau kosongkan semua</button></div>
+        <p class="mt-1 text-ink-600 dark:text-cream-200/80">Belum dicentang karena belum pasti. Centang hanya yang kamu yakin.</p><ul ${UL}>${ragu.map(baris).join('')}</ul></section>` : '')
+      + (!h.usulan.length ? `<p>Tidak ada pasangan baru yang bisa diusulkan.</p>` : '')
+      + (h.sudah ? `<p>${h.sudah} game sudah punya Cek nama dan tidak diubah.</p>` : '')
+      + (h.tanpa.length ? `<details><summary class="cursor-pointer font-semibold">Tidak bisa dicocokkan (${h.tanpa.length})</summary><ul ${UL}>${h.tanpa.map((t) => `<li class="py-1.5">${esc(t.name)}: ${esc(t.alasan)}</li>`).join('')}</ul></details>` : '');
+    hitungNama();
+  }
+
+  const namaDicentang = () => new Set([...el('nm-isi').querySelectorAll<HTMLInputElement>('input[data-nama]:checked')].map((x) => x.dataset.nama!));
+
+  function hitungNama() {
+    const n = usulanNama.length ? namaDicentang().size : 0;
+    const b = el<HTMLButtonElement>('nm-simpan');
+    b.disabled = !n;
+    b.textContent = n ? `Simpan ${n} game` : 'Simpan';
+  }
+
+  async function simpanCekNama() {
+    const pilih = namaDicentang();
+    const sb = getSupabase()!;
+    el<HTMLButtonElement>('nm-simpan').disabled = true;
+    el('nm-msg').textContent = 'Menyimpan…';
+    let n = 0;
+    let gagal = '';
+    for (const [code, slugs] of perKode(usulanNama.filter((u) => pilih.has(u.slug)))) {
+      // is null: pengaturan yang baru dibuat admin lain tidak tertimpa.
+      const { data, error } = await sb.from('topup_games').update({ nickname_code: code }).in('slug', slugs).is('nickname_code', null).select('slug');
+      if (error) { gagal = pesanError(error); break; }
+      n += data?.length ?? 0;
+    }
+    await bukaCekNama();
+    el('nm-msg').textContent = gagal ? `${n} game tersimpan, lalu berhenti: ${gagal}` : `${n} game tersimpan. Coba di halaman beli dengan ID akunmu.`;
+    void muatGame();
   }
 
   async function syncSemua() {
