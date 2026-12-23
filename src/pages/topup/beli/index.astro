@@ -32,9 +32,9 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
         <section class={CARD}>
           <h2 class="flex items-center gap-3 font-semibold"><span class={STEP}>1</span> Data akun</h2>
           <div id="fields" class="mt-4 grid gap-4 sm:grid-cols-2"></div>
-          <div class="mt-3 flex flex-wrap items-center gap-3">
-            <button type="button" id="b-nick" class="hidden rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm hover:bg-ink-900/5 dark:hover:bg-cream-100/5">Cek nama akun</button>
-            <p id="nick" class="text-sm" role="status" aria-live="polite"></p>
+          <div id="nick-wrap" class="hidden mt-4 flex-col items-center gap-3">
+            <button type="button" id="b-nick" class="rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-5 py-2.5 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60">Cek nama akun</button>
+            <div id="nick" class="w-full max-w-md scroll-mb-40 lg:scroll-mb-6" role="status" aria-live="polite"></div>
           </div>
         </section>
 
@@ -141,6 +141,9 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
 </style>
 
 <script>
+  import { ikon } from '@/lib/topup/ikon';
+  import { urutVarian } from '@/lib/topup/groups';
+  import { hasilNama, ISI_ID, SEDANG_CEK, type HasilNama, type NadaNama } from '@/lib/topup/cek-nama-hasil';
   import { esc } from '@/lib/admin-ui';
   import { checkout, loadGame, methods, myCredit, nickname, rupiah, voucher, type VoucherInfo, type CreditInfo, type GameDetail, type PayMethod, type Product } from '@/lib/topup/client';
   import { getChatSupabase } from '@/lib/customer-auth';
@@ -240,7 +243,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
   // diketik tetap. Bila gagal dimuat, tombol membuka halaman varian itu.
   const cache = new Map<string, GameDetail>();
   function renderVarian() {
-    const list = game?.variants ?? [];
+    const list = urutVarian(game?.variants ?? []);
     if (list.length < 2) return;
     $('varian').innerHTML = list.map((v) => {
       const on = v.slug === game!.slug;
@@ -341,7 +344,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     $('g-nama').textContent = (g.variants?.length ?? 0) > 1 ? (g.group ?? g.name) : g.name;
     renderVarian();
     $('g-pub').textContent = g.publisher ?? '';
-    if (g.image) { (($('g-img')) as HTMLImageElement).src = g.image; $('g-img').classList.remove('hidden'); }
+    if (g.image) { (($('g-img')) as HTMLImageElement).src = ikon(g.image)!; $('g-img').classList.remove('hidden'); }
     const note = [g.notice, g.note].filter(Boolean).join('\n');
     $('g-note').textContent = note;
     $('g-note').classList.toggle('hidden', !note);
@@ -351,8 +354,9 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
       <div><label class="block text-sm font-medium mb-1.5" for="f-${f.name}">${esc(f.label || (f.name === 'zone' ? 'Server' : 'ID Akun'))}${f.required ? '' : ' (opsional)'}</label>
       <input id="f-${f.name}" maxlength="${f.name === 'zone' ? 32 : 64}" autocomplete="off" class="${INPUT}" /></div>`).join('');
     for (const [id, v] of Object.entries(isian)) { const el = document.getElementById(id) as HTMLInputElement | null; if (el) el.value = v; }
-    $('b-nick').classList.toggle('hidden', !g.nickname);
-    nickOk = null; $('nick').textContent = '';
+    $('nick-wrap').classList.toggle('hidden', !g.nickname);
+    $('nick-wrap').classList.toggle('flex', Boolean(g.nickname));
+    nickOk = null; kartuNama(null);
   }
 
   // Pembeli yang login: email akun diisikan, saldo ditawarkan bila ada.
@@ -401,19 +405,39 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     if (b && !b.disabled) b.click();
   }
 
-  $('fields').addEventListener('input', () => { nickOk = null; $('nick').textContent = ''; });
+  // Hasil cek nama: warna, ikon, dan teks (tidak hanya dibedakan lewat warna).
+  const NADA: Record<NadaNama, { kotak: string; judul: string; ikon: string }> = {
+    cek: { kotak: 'border-ink-900/15 dark:border-cream-100/15', judul: '', ikon: '<circle cx="12" cy="12" r="9" stroke-dasharray="40 17" class="origin-center motion-safe:animate-spin" />' },
+    ada: { kotak: 'border-emerald-600/40 bg-emerald-500/10', judul: 'text-emerald-800 dark:text-emerald-300', ikon: '<circle cx="12" cy="12" r="9" /><path d="m8 12.5 2.7 2.7L16 9.5" />' },
+    tidak: { kotak: 'border-rose-600/40 bg-rose-500/10', judul: 'text-rose-700 dark:text-rose-300', ikon: '<circle cx="12" cy="12" r="9" /><path d="m9 9 6 6m0-6-6 6" />' },
+    info: { kotak: 'border-amber-600/40 bg-amber-500/10', judul: 'text-amber-800 dark:text-amber-300', ikon: '<circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5m0 3.2v.1" />' },
+  };
+  function kartuNama(h: HasilNama | null) {
+    if (!h) { $('nick').innerHTML = ''; return; }
+    const n = NADA[h.nada];
+    $('nick').innerHTML = `<div class="flex flex-col items-center gap-1 rounded-xl border px-4 py-4 text-center ${n.kotak}">
+      <svg viewBox="0 0 24 24" class="h-7 w-7 ${n.judul}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${n.ikon}</svg>
+      <p class="max-w-full break-words text-lg font-semibold ${n.judul}">${esc(h.judul)}</p>
+      <p class="text-sm text-ink-700 dark:text-cream-200/80">${esc(h.teks)}</p></div>`;
+    // Di ponsel kartu bisa tertutup menu bawah: geser secukupnya.
+    $('nick').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+
+  $('fields').addEventListener('input', () => { nickOk = null; kartuNama(null); });
 
   $('b-nick').addEventListener('click', async () => {
     const t = val('f-target');
-    if (!t) { $('nick').textContent = 'Isi ID akun dulu.'; return; }
-    $('nick').textContent = 'Memeriksa…';
+    if (!t) { kartuNama(ISI_ID); return; }
+    kartuNama(SEDANG_CEK);
+    const tombol = $('b-nick') as HTMLButtonElement;
+    tombol.disabled = true;
     const kunci = `${slug}|${t}|${val('f-zone')}`;
     const { data, error } = await nickname(slug, t, val('f-zone'));
+    tombol.disabled = false;
     // Region atau ID berubah selama menunggu: hasil lama dibuang.
     if (kunci !== `${slug}|${val('f-target')}|${val('f-zone')}`) return;
-    if (error || !data) { $('nick').textContent = error ?? 'Gagal memeriksa.'; return; }
-    nickOk = data.found ? data.nickname ?? null : null;
-    $('nick').innerHTML = data.found ? `Nama akun: <b>${esc(data.nickname ?? '')}</b>` : esc(data.message ?? 'Akun tidak ditemukan.');
+    nickOk = data?.found ? data.nickname ?? null : null;
+    kartuNama(hasilNama(data, error));
   });
 
   $('produk').addEventListener('click', (e) => {
