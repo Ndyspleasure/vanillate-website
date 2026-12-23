@@ -72,7 +72,7 @@ export const founder = {
   // Tautan.
   personalWebsite: 'https://personal.andikurniawan.vanillate.id/',
   linkedin: 'https://www.linkedin.com/in/andi-kurniawan23/',
-  email: 'andikurniawanoke23@gmail.com',
+  email: 'andi@vanillate.id',
 } as const;
 
 export const founderUrl = `/founder/${founder.slug}`;

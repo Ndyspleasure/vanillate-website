@@ -48,7 +48,7 @@ export function formatWhatsappNumber(digits: string = whatsappNumber): string {
  * Sama seperti nomor WhatsApp: ubah lewat env `PUBLIC_SUPPORT_EMAIL` saat
  * build, konstanta di bawah hanya fallback.
  */
-const FALLBACK_EMAIL = 'vanillatestudio@gmail.com';
+const FALLBACK_EMAIL = 'support@vanillate.id';
 
 export const supportEmail = String(
   import.meta.env.PUBLIC_SUPPORT_EMAIL || FALLBACK_EMAIL,

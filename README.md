@@ -317,7 +317,7 @@ konstanta fallback agar build tetap jalan tanpa `.env`:
 ```bash
 # .env (salin dari .env.example)
 PUBLIC_SUPPORT_WHATSAPP=6281540040115
-PUBLIC_SUPPORT_EMAIL=vanillatestudio@gmail.com
+PUBLIC_SUPPORT_EMAIL=support@vanillate.id
 ```
 
 Prefix `PUBLIC_` wajib karena nilainya dipakai di sisi klien. Situs ini statis,
