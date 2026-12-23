@@ -9,8 +9,10 @@
 // Game hasil impor selalu MATI sampai admin menyalakannya di CMS.
 
 import { familyKey, planFamilies, popularRank, storeTags, type GameLite } from './catalog.ts';
-import { packOf, sancaySearchPath, searchGames, searchOptions } from './logic.ts';
+import { busyWait, packOf, sancaySearchPath, searchGames, searchOptions, timing } from './logic.ts';
 import { previewSancayGame, syncGame, type IO } from './service.ts';
+
+export { busyWait, timing };
 
 export const JOB_TYPES = ['catalog_scan', 'search', 'preview', 'add_game', 'import', 'sync', 'sync_all', 'auto_merge'] as const;
 export type JobType = typeof JOB_TYPES[number];
@@ -22,28 +24,8 @@ export interface JobOutcome { ok: boolean; result?: unknown; error?: string; nex
 export const LIMITS = { scanPages: 5, importGames: 8, syncGames: 10, maxSteps: 1000 } as const;
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,99}$/;
-/** Jeda antar panggilan. Bisa diganti di tes supaya tidak menunggu sungguhan. */
-export const timing = { pause: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)) };
 const pause = (ms: number) => timing.pause(ms);
 
-/**
- * Sancay membatasi laju katalog ("Catalogue processing is temporarily busy.
- * Retry after 10 seconds."). Kembalikan lama tunggu dalam detik (maks. 20)
- * bila pesan atau status menandakan sibuk, atau null bila galat biasa.
- */
-export function busyWait(status: number | null, message: unknown): number | null {
-  const m = String(message ?? '');
-  const sibuk = status === 429 || /temporarily busy|retry after|too many requests|rate limit/i.test(m);
-  // Sancay lambat: relay atau tunnel kehabisan waktu (504 upstream_unreachable,
-  // 500 internal saat membaca respons, 504 relay_unreachable dari Edge). Sama-sama
-  // sementara, jadi ditunggu dan dicoba lagi, dengan batas langkah macet (MAX_STALLS).
-  const lambat = (status !== null && [500, 502, 503, 504].includes(status))
-    || /^(internal|upstream_unreachable|relay_unreachable|(Relay|HTTP) 50[0234])$/.test(m.trim());
-  if (!sibuk && !lambat) return null;
-  if (!sibuk) return 10;
-  const s = Number(/retry after\s+(\d+)/i.exec(m)?.[1]);
-  return Math.min(20, Math.max(3, Number.isFinite(s) && s > 0 ? s + 1 : 10));
-}
 /**
  * Pack Sancay yang tidak masuk Vanillate Store (keputusan pemilik 2026-12-15):
  * pack 10 berisi sekitar 75 ribu Steam CD Key, DLC, dan lisensi software, bukan
@@ -261,11 +243,26 @@ async function runImport(io: IO, job: Job): Promise<JobOutcome> {
 
 async function runSyncAll(io: IO, p: Record<string, any>): Promise<JobOutcome> {
   const offset = Number(p.offset) || 0;
-  const filter = (p.only_active ? '&active=eq.true' : '') + CATEGORY_FILTER;
+  // only_active = game yang dijual beserta sumber harganya (anggota Gabung Pack).
+  const filter = (p.only_active ? '&or=(active.eq.true,merge_into.not.is.null)' : '') + CATEGORY_FILTER;
   const games = await io.select(`topup_games?select=slug${filter}&order=slug&offset=${offset}&limit=${LIMITS.syncGames}`);
   const report = { synced: 0, failed: [] as unknown[], new: 0, cost_changed: 0, stock_changed: 0, gone: 0 };
+  const start = Date.now();
+  let selesai = 0;
+  let busy = false;
   for (const g of games) {
-    const r = await syncGame(io, g.slug);
+    if (selesai > 0 && Date.now() - start > STEP_BUDGET_MS) { busy = true; break; }
+    let r = await syncGame(io, g.slug);
+    for (let t = 0; !r.ok && t < BUSY_TRIES; t++) {
+      const wait = busyWait(null, r.error);
+      if (wait === null || Date.now() - start + wait * 1000 > STEP_BUDGET_MS) break;
+      await pause(wait * 1000);
+      r = await syncGame(io, g.slug);
+    }
+    // Sancay masih sibuk: game ini diulang di langkah berikut, dan baru dicatat
+    // gagal bila MAX_STALLS langkah berturut-turut macet di game yang sama.
+    if (!r.ok && busyWait(null, r.error) !== null && (selesai > 0 || stallOf(p) + 1 < MAX_STALLS)) { busy = true; break; }
+    selesai += 1;
     if (!r.ok) { report.failed.push({ slug: g.slug, error: r.error }); continue; }
     report.synced += 1;
     report.new += r.new ?? 0;
@@ -274,7 +271,12 @@ async function runSyncAll(io: IO, p: Record<string, any>): Promise<JobOutcome> {
     report.gone += r.gone ?? 0;
     await pause(250);
   }
-  if (games.length === LIMITS.syncGames) return { ok: true, result: report, next: chain('sync_all', p, { offset: offset + games.length }) };
+  const next = { offset: offset + selesai };
+  if (busy) {
+    const stall = selesai > 0 ? {} : { stall: stallOf(p) + 1 };
+    return { ok: true, result: { ...report, busy: true }, next: chain('sync_all', noStall(p), { ...next, ...stall }) };
+  }
+  if (games.length === LIMITS.syncGames) return { ok: true, result: report, next: chain('sync_all', noStall(p), next) };
   return { ok: true, result: { ...report, done: true } };
 }
 

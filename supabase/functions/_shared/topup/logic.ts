@@ -764,3 +764,27 @@ export function productRows(gameSlug: string, products: any[], rule: PriceRule, 
       match_ok: m.confident,
     }));
 }
+
+// ─── Laju panggilan ke Sancay ────────────────────────────────────────────────
+
+/** Jeda antar panggilan. Bisa diganti di tes supaya tidak menunggu sungguhan. */
+export const timing = { pause: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)) };
+
+/**
+ * Sancay membatasi laju katalog ("Catalogue processing is temporarily busy.
+ * Retry after 10 seconds."). Kembalikan lama tunggu dalam detik (maks. 20)
+ * bila pesan atau status menandakan sibuk, atau null bila galat biasa.
+ */
+export function busyWait(status: number | null, message: unknown): number | null {
+  const m = String(message ?? '');
+  const sibuk = status === 429 || /temporarily busy|retry after|too many requests|rate limit|HTTP 429/i.test(m);
+  // Sancay lambat: relay atau tunnel kehabisan waktu (504 upstream_unreachable,
+  // 500 internal saat membaca respons, 504 relay_unreachable dari Edge). Sama-sama
+  // sementara, jadi ditunggu dan dicoba lagi, dengan batas langkah macet (MAX_STALLS).
+  const lambat = (status !== null && [500, 502, 503, 504].includes(status))
+    || /^(internal|upstream_unreachable|relay_unreachable|(Relay|HTTP) 50[0234])$/.test(m.trim());
+  if (!sibuk && !lambat) return null;
+  if (!sibuk) return 10;
+  const s = Number(/retry after\s+(\d+)/i.exec(m)?.[1]);
+  return Math.min(20, Math.max(3, Number.isFinite(s) && s > 0 ? s + 1 : 10));
+}

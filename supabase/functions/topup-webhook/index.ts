@@ -30,12 +30,13 @@
 //     Sancay, yang sengaja TIDAK ada di sini (hanya di VPS). Isinya diperlakukan
 //     sebagai PETUNJUK saja: status order diambil ulang lewat relay, harga
 //     disinkron ulang lewat relay. Petunjuk palsu paling banyak memicu satu
-//     pengecekan (dibatasi 30 detik per pesanan, 10 menit per sinkron).
+//     pengecekan (dibatasi 30 detik per pesanan; sinkron harga dibatasi per game
+//     dan jatah seluruh toko, lihat HINT di service.ts).
 // ════════════════════════════════════════════════════════════════════════════
 
 import { json, readEnv } from '../_shared/topup/env.ts';
 import { INVOICE_RE, verifyRelayHook, parseDokuNotification, parseDuitkuCallback, verifyDokuNotification, parseMidtransNotification, verifyDuitkuCallback, verifyMidtransNotification } from '../_shared/topup/logic.ts';
-import { createIO, handlePaid, refresh, syncGame } from '../_shared/topup/service.ts';
+import { createIO, handlePaid, priceHint, refresh } from '../_shared/topup/service.ts';
 import {
   bearer, importSnapPublicKey, parseSnapNotification, snapCheckNotifyToken, snapIssueNotifyToken, snapNotifyReply,
   snapTimestamp, snapVerifyAsymmetric, snapVerifySymmetric, SNAP_NOTIFY_TOKEN_TTL,
@@ -58,14 +59,14 @@ async function sancayHint(event: string, raw: string): Promise<Response> {
     return json(200, { ok: true });
   }
   if (event === 'price.update' || event === 'product.new' || event === 'stock.update') {
-    const [s] = await io.select('topup_settings?id=eq.1&select=last_sync_at');
-    if (s?.last_sync_at && Date.now() - new Date(s.last_sync_at).getTime() < 10 * 60_000) return json(200, { ok: true, throttled: true });
-    const slugs = [...new Set((Array.isArray(body?.changes) ? body.changes : []).map((c: any) => String(c?.game_slug ?? '')).filter((x: string) => /^[a-z0-9-]{1,100}$/.test(x)))];
-    if (!slugs.length) return json(200, { ok: true });
-    // Game aktif dan anggota Gabung Pack (induknya yang menentukan tampil atau tidak).
-    const active = await io.select(`topup_games?or=(active.eq.true,merge_into.not.is.null)&slug=in.(${slugs.slice(0, 50).join(',')})&select=slug`);
-    for (const g of active.slice(0, 5)) await syncGame(io, g.slug);
-    return json(200, { ok: true, synced: active.length });
+    // Dijawab dulu supaya Sancay tidak kehabisan waktu menunggu; sinkron lanjut di latar.
+    const work = priceHint(io, body?.changes)
+      .then((r) => console.log(`[topup-webhook] ${event}: ${r.synced} game disinkronkan, ${r.failed} gagal, ${r.skipped} dilewati`))
+      .catch((err) => console.error(`[topup-webhook] ${event}:`, String(err).slice(0, 200)));
+    const rt = (globalThis as any).EdgeRuntime;
+    if (rt?.waitUntil) rt.waitUntil(work);
+    else await work;
+    return json(200, { ok: true });
   }
   return json(200, { ok: true, ignored: event });
 }

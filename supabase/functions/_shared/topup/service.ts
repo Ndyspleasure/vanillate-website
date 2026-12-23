@@ -7,7 +7,7 @@
 
 import { finalMail, finalMailKey, sendTopupMail, type TopupMail } from './mail.ts';
 import {
-  dokuBase, dokuHeaders, dokuPaid, dokuStatusPath, DOKU_CHECKOUT_PATH,
+  busyWait, timing, dokuBase, dokuHeaders, dokuPaid, dokuStatusPath, DOKU_CHECKOUT_PATH,
   duitkuBase, duitkuDatetime, duitkuInquirySignature, duitkuMethodMinimum, duitkuMethodsSignature, duitkuStatusSignature,
   fromSancayState, gameRow, midtransApiBase, midtransAuth, midtransPaid, midtransSnapUrl, payExpiryMin, payTotal, previewGame, productRows,
   relayHeaders, resolveRoutes, retryableSancayError, rupiah,
@@ -422,10 +422,38 @@ export function dokuError(data: any): string {
   try { return JSON.stringify(data ?? {}).slice(0, 250); } catch { return ''; }
 }
 
+/** Harga yang disinkronkan dalam rentang ini dipakai langsung saat checkout. */
+export const PRICE_FRESH_MS = 60_000;
+/** Bila Sancay tidak terjangkau, harga setua ini masih boleh dipakai. */
+export const PRICE_GRACE_MS = 10 * 60_000;
+
+/**
+ * Pastikan modal di database sama dengan harga Sancay sekarang SEBELUM pembeli
+ * ditagih (docs/TOPUP.md §3e). Tanpa ini, harga yang naik baru ketahuan setelah
+ * pembeli membayar (409 PRICE_LIMIT_EXCEEDED). 'stale' = harga lama dan tidak bisa dicek.
+ */
+export async function ensureFreshPrice(io: IO, productId: number, now = Date.now()): Promise<'fresh' | 'synced' | 'stale'> {
+  const [p] = await io.select(`topup_products?id=eq.${productId}&select=game_slug,synced_at`);
+  if (!p) return 'fresh'; // produk tidak ada: topup_order_create yang menolak
+  const age = now - (Date.parse(p.synced_at ?? '') || 0);
+  if (age < PRICE_FRESH_MS) return 'fresh';
+  let r = await syncGame(io, p.game_slug);
+  // Sancay membatasi laju (misalnya saat admin menyinkron katalog): coba lagi sebentar.
+  // Yang lambat atau mati (5xx, timeout) tidak diulang supaya pembeli tidak menunggu lama.
+  for (let t = 0; !r.ok && t < 2 && busyWait(null, r.error) !== null && !/(relay_unreachable|upstream_unreachable|internal|50[0234])$/.test(r.error ?? ''); t++) {
+    await timing.pause(3000);
+    r = await syncGame(io, p.game_slug);
+  }
+  if (r.ok) return 'synced';
+  console.error(`[topup] cek harga ${p.game_slug} sebelum checkout gagal: ${String(r.error).slice(0, 160)}`);
+  return age < PRICE_GRACE_MS ? 'fresh' : 'stale';
+}
+
 export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult> {
   // Saldo Vault dibaca sebelum pesanan dibuat: nominal yang modalnya melebihi saldo
   // ditolak di database sebelum pembeli ditagih (docs/TOPUP.md §3d).
-  const vault = await vaultBalance(io);
+  const [vault, price] = await Promise.all([vaultBalance(io), ensureFreshPrice(io, a.input.product_id)]);
+  if (price === 'stale') return { ok: false, error: 'Harga terbaru sedang tidak bisa dicek. Kamu belum ditagih. Coba lagi beberapa saat.' };
   const created = await io.rpc('topup_order_create', {
     p: {
       invoice: a.invoice, lookup_key: a.lookupKey, user_id: a.userId, product_id: a.input.product_id,
@@ -440,7 +468,13 @@ export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult>
     if (created?.vault_short) {
       await io.discord({ content: `💸 Saldo Vault Rp${rupiah(vault ?? 0)} tidak cukup untuk pesanan baru. Nominal itu ditandai stok habis di toko sampai saldo diisi. Isi saldo Vault lalu buka /admin/topup.` });
     }
-    return { ok: false, error: created?.error ?? 'Pesanan tidak bisa dibuat.' };
+    const error: string = created?.error ?? 'Pesanan tidak bisa dibuat.';
+    // Sinkron barusan bisa membuat nominal ini habis, hilang, atau kalah murah dari
+    // kembarannya. "Periksa harga terbaru" membuat halaman beli memuat ulang daftarnya.
+    if (price === 'synced' && !created?.vault_short && /^(Nominal ini tidak tersedia|Stok nominal ini sedang habis)/.test(error)) {
+      return { ok: false, error: `${error} Periksa harga terbaru lalu pilih lagi.` };
+    }
+    return { ok: false, error };
   }
 
   // Saldo menutup seluruh harga: pesanan langsung lunas, tanpa tagihan pembayaran.
@@ -755,6 +789,36 @@ export async function syncGame(io: IO, slug: string, pack: string | null = null)
     ok: true, products: r?.products ?? rows.length, name: game.name, category: game.category,
     new: r?.new, cost_changed: r?.cost_changed, stock_changed: r?.stock_changed, gone: r?.gone,
   };
+}
+
+/**
+ * Batas petunjuk harga Sancay. Isi webhook-nya tidak bisa diverifikasi, jadi selain
+ * jeda per game ada jatah seluruh toko: kabar palsu tidak bisa membanjiri relay.
+ */
+export const HINT = { gameMs: 2 * 60_000, perCall: 20, windowMs: 10 * 60_000, budget: 100 } as const;
+
+/**
+ * Kabar price.update, product.new, atau stock.update: sinkron ulang game yang
+ * disebut lewat relay. Yang terlewat batas tetap aman karena checkout mengecek
+ * harga sendiri (ensureFreshPrice).
+ */
+export async function priceHint(io: IO, changes: unknown, now = Date.now()): Promise<{ synced: number; failed: number; skipped: number }> {
+  const slugs = [...new Set((Array.isArray(changes) ? changes : []).map((c: any) => String(c?.game_slug ?? '')).filter((x) => /^[a-z0-9-]{1,100}$/.test(x)))].slice(0, 100);
+  const out = { synced: 0, failed: 0, skipped: 0 };
+  if (!slugs.length) return out;
+  // Game aktif dan anggota Gabung Pack (induknya yang menentukan tampil atau tidak), yang paling lama dulu.
+  const games = await io.select(`topup_games?or=(active.eq.true,merge_into.not.is.null)&slug=in.(${slugs.join(',')})&select=slug,synced_at&order=synced_at.asc.nullsfirst`);
+  const due = games.filter((g) => now - (Date.parse(g.synced_at ?? '') || 0) >= HINT.gameMs);
+  if (!due.length) return { ...out, skipped: games.length };
+  const since = new Date(now - HINT.windowMs).toISOString();
+  const recent = await io.select(`topup_games?synced_at=gte.${since}&select=slug&limit=${HINT.budget}`);
+  const todo = due.slice(0, Math.max(0, Math.min(HINT.perCall, HINT.budget - recent.length)));
+  for (const g of todo) {
+    const r = await syncGame(io, g.slug);
+    if (r.ok) out.synced += 1; else out.failed += 1;
+  }
+  out.skipped = games.length - todo.length;
+  return out;
 }
 
 // ─── Notifikasi (sekali per pesanan final) ───────────────────────────────────

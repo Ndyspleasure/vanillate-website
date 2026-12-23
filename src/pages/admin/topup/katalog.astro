@@ -198,12 +198,13 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
   }
 
   async function syncSemua() {
-    el('set-msg').textContent = 'Menyinkron semua game aktif…';
-    const { data, error } = await adminAction('sync');
-    if (error) { el('set-msg').textContent = error; return; }
-    const gagal = (data.results ?? []).filter((r: any) => !r.ok);
-    el('set-msg').textContent = `${(data.results ?? []).length - gagal.length} game tersinkron${gagal.length ? `, ${gagal.length} gagal: ${gagal.map((g: any) => g.slug).join(', ')}` : ''}.`;
-    void muatGame();
+    // Lewat antrean: ratusan game tidak selesai dalam satu panggilan, dan antrean
+    // menunggu sendiri bila Sancay membatasi laju.
+    const b = el<HTMLButtonElement>('b-sync');
+    b.disabled = true;
+    const { error } = await getSupabase()!.from('topup_admin_jobs').insert({ type: 'sync_all', params: { only_active: true } });
+    b.disabled = false;
+    el('set-msg').textContent = error ? pesanError(error) : 'Sinkron semua game yang dijual masuk antrean dan jalan di latar. Kemajuannya ada di menu Antrean.';
   }
 
   const teksGrup = (grup: string | null | undefined, label: string | null | undefined) =>

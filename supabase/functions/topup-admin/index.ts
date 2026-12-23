@@ -148,13 +148,8 @@ Deno.serve(async (req) => {
           const r = await syncGame(io, slug, action === 'add_game' ? packOf(body.pack) : null);
           return reply(r.ok ? 200 : 502, r);
         }
-        if (action === 'add_game') return reply(400, { error: 'Pilih game.' });
-        // Sinkron cepat: game aktif dan anggota Gabung Pack, maks. 40 per klik.
-        // Seluruh katalog lewat antrean (tugas sync_all), bukan dari sini.
-        const games = await io.select('topup_games?or=(active.eq.true,merge_into.not.is.null)&select=slug&order=slug&limit=40');
-        const results = [];
-        for (const g of games) results.push({ slug: g.slug, ...(await syncGame(io, g.slug)) });
-        return reply(200, { results });
+        // Sinkron semua game lewat antrean (tugas sync_all), bukan dari sini.
+        return reply(400, { error: action === 'add_game' ? 'Pilih game.' : 'Muat ulang halaman, lalu klik Sinkron semua lagi.' });
       }
       case 'check':
       case 'retry': {

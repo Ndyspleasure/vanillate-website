@@ -282,6 +282,26 @@ tambahan), satu UPDATE baris `topup_settings` per checkout, katalog tanpa query
 tambahan. Tes: `tests/topup-service.test.ts`, `supabase/tests/topup.test.sql`
 (LULUS: saldo Vault).
 
+### 3e. Harga terbaru sebelum tagihan
+
+Sancay menolak pesanan bila harganya di atas `max_price` (modal saat checkout).
+Kalau modal di database basi, pembeli baru tahu setelah membayar
+(`PRICE_LIMIT_EXCEEDED`, kejadian 2026-12-23). Karena itu:
+
+- **Checkout** (`ensureFreshPrice`): bila produk terakhir disinkronkan lebih dari
+  1 menit lalu, game itu disinkronkan dulu, baru pesanan dibuat. Harga jual
+  berubah = ditolak lewat `expect_price` tanpa tagihan, dan halaman beli memuat
+  ulang harganya. Sancay tidak terjangkau = harga berumur di bawah 10 menit
+  tetap dipakai, yang lebih lama ditolak sebelum ditagih.
+- **Webhook Sancay** (`priceHint`): kabar `price.update`, `product.new`, dan
+  `stock.update` menyinkron game yang disebut. Jeda dihitung per game, dengan
+  jatah seluruh toko karena isi webhook tidak bisa diverifikasi.
+- **Sinkron semua** di `/admin/topup/katalog` memakai antrean `sync_all` dengan
+  `only_active` (game dijual dan anggota Gabung Pack). Sancay sibuk = ditunggu
+  dan diulang, bukan langsung gagal.
+- Sisa celah: harga naik di antara tagihan dibuat dan dibayar. `max_price` tetap
+  modal saat checkout, jadi toko tidak rugi dan dana pembeli dikembalikan.
+
 ## 4. Biaya sumber daya
 
 - **Tanpa polling latar.** Tidak ada cron yang memanggil Sancay atau Duitku.
@@ -292,8 +312,10 @@ tambahan. Tes: `tests/topup-service.test.ts`, `supabase/tests/topup.test.sql`
 - Halaman invoice memeriksa ulang hanya selama pesanan belum final dan tab
   terlihat. Satu cek = satu panggilan Edge Function, yang hanya memanggil
   relay bila kunci cek (30 detik) bebas.
-- Petunjuk harga/stok dari Sancay disinkronkan maks. sekali per 10 menit,
-  maks. 5 game aktif per petunjuk.
+- Cek harga saat checkout (§3e): satu SELECT kecil, dan bila harga berumur
+  lebih dari 1 menit, satu panggilan relay dan satu `topup_sync_apply` untuk game itu.
+- Petunjuk harga/stok dari Sancay disinkronkan maks. sekali per 2 menit per
+  game, 20 game per petunjuk, dan 100 game per 10 menit untuk seluruh toko (`HINT`).
 - Relay di VPS: proses Node kecil (batas memori PM2 120 MB), nol query.
 - Pencarian katalog di CMS: satu panggilan relay per klik Cari atau Muat lagi
   (dua bila kategori tidak dikenali Sancay, hanya di halaman pertama), nol

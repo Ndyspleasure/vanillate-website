@@ -377,3 +377,25 @@ test('Game Keys dan Software tidak dijual: dibuang saat pindai, dilewati sinkron
   const q = s.calls.find((c) => c.kind === 'select')!.name;
   assert.ok(q.includes('or=(category.is.null,category.not.in.(%22Game%20Keys%22,%22Software%22))'), q);
 });
+
+test('sync_all: Sancay sibuk ditunggu lalu diulang, only_active memuat anggota Gabung Pack', async () => {
+  let n = 0;
+  const { io, calls } = fakeIO({
+    select: () => [{ slug: 'a' }, { slug: 'b' }],
+    relay: (_m, path) => ++n === 2 ? { status: 429, data: { message: 'Catalogue processing is temporarily busy. Retry after 10 seconds.' } } : sancayGame(path.split('/').pop()!, 'Game'),
+    rpc: { topup_sync_apply: () => ({ products: 1 }) },
+  });
+  const r = await runJob(io, job('sync_all', { only_active: true }));
+  assert.equal((r.result as any).synced, 2);
+  assert.deepEqual((r.result as any).failed, []);
+  assert.ok(calls.find((c) => c.kind === 'select')!.name.includes('or=(active.eq.true,merge_into.not.is.null)'));
+});
+
+test('sync_all: sibuk terus melanjutkan dari game yang sama, menyerah setelah MAX_STALLS', async () => {
+  const sibuk = () => fakeIO({ select: () => [{ slug: 'a' }], relay: () => ({ status: 429, data: {} }) });
+  const r = await runJob(sibuk().io, job('sync_all', { offset: 20 }));
+  assert.deepEqual(r.next, { type: 'sync_all', params: { offset: 20, stall: 1, step: 1 } });
+  const akhir = await runJob(sibuk().io, job('sync_all', { offset: 20, stall: MAX_STALLS - 1 }));
+  assert.equal((akhir.result as any).failed.length, 1);
+  assert.equal((akhir.result as any).done, true);
+});
