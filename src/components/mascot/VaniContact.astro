@@ -105,6 +105,7 @@ const peekSrc = url('/mascot/vani/vani-peek.png');
     aria-controls="vani-contact-panel"
   >
     <img src={peekSrc} alt="" width="611" height="800" decoding="async" loading="lazy" draggable="false" />
+    <span class="vani-contact__tag" aria-hidden="true">Bantuan</span>
   </button>
 </div>
 
@@ -146,6 +147,21 @@ const peekSrc = url('/mascot/vani/vani-peek.png');
     border-radius: 12px;
     box-shadow: 0 0 0 3px rgba(232, 184, 74, 0.6);
   }
+
+  .vani-contact__tag {
+    display: block;
+    width: fit-content;
+    margin: -0.35rem auto 0;
+    position: relative;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    background: #111015;
+    color: #fbf8f1;
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  :global(html.dark) .vani-contact__tag { background: #fbf8f1; color: #111015; }
 
   /* ── Panel kontak ──────────────────────────────────────────────────────── */
   .vani-contact__panel {
@@ -260,10 +276,9 @@ const peekSrc = url('/mascot/vani/vani-peek.png');
   .vani-contact__meta {
     font-size: 0.72rem;
     margin-top: 0.1rem;
+    line-height: 1.3;
     color: #565162;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
   :global(html.dark) .vani-contact__meta { color: rgba(245, 239, 224, 0.6); }
   .vani-contact__go { flex: none; color: #a49b86; }

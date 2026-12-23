@@ -13,7 +13,7 @@ test('bacaSimpanan: kartu tanpa harga, region Indonesia, toko tutup atau rusak =
   assert.deepEqual(s.kartu.map((k) => [k.slug, k.from_price, k.varian]), [['mc-id', null, 2], ['x', null, 1]]);
   assert.equal(s.banner, 2);
   assert.equal(bacaSimpanan(JSON.stringify({ enabled: false, games })).kartu.length, 0);
-  for (const t of [null, '', '{', 'null', '{"enabled":true}']) assert.deepEqual(bacaSimpanan(t), { kartu: [], banner: 0 });
+  for (const t of [null, '', '{', 'null', '{"enabled":true}']) assert.deepEqual(bacaSimpanan(t), { kartu: [], banner: 0, bannerTeks: false });
 });
 
 test('tile: daftar tersimpan tidak menyebut harga atau stok, data terbaru menyebutnya', () => {

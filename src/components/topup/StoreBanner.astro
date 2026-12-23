@@ -6,11 +6,14 @@
 // terbit, tempatnya disiapkan supaya daftar game tidak bergeser.
 import { simpanan } from '@/lib/topup/simpanan';
 const n = simpanan.banner;
+// Gambar banner berukuran 3:1 dan tampil utuh juga di ponsel. Banner teks butuh
+// ruang lebih tinggi, jadi 2:1 dipakai bila ada minimal satu banner teks.
+const rasio = simpanan.bannerTeks ? 'aspect-[2/1] sm:aspect-[3/1]' : 'aspect-[3/1]';
 ---
 
 <div id="toko-banner" class:list={[{ hidden: !n }, 'mb-4']} aria-roledescription="carousel" aria-label="Promo Vanillate Store">
   <div id="toko-banner-track" class="no-scrollbar flex snap-x snap-mandatory overflow-x-auto rounded-2xl scroll-smooth">
-    {n > 0 && <div class="w-full flex-none aspect-[2/1] sm:aspect-[3/1] animate-pulse bg-ink-900/10 dark:bg-cream-100/10"></div>}
+    {n > 0 && <div class={`w-full flex-none ${rasio} animate-pulse bg-ink-900/10 dark:bg-cream-100/10`}></div>}
   </div>
   <div id="toko-banner-dots" class="mt-2.5 flex min-h-1.5 justify-center gap-1.5"></div>
 </div>
@@ -41,12 +44,12 @@ const n = simpanan.banner;
     rose: 'bg-white text-rose-600', ink: 'bg-amber-500 text-ink-950',
   };
 
-  function slide(b: Banner, i: number, n: number): string {
+  function slide(b: Banner, i: number, n: number, rasio: string): string {
     const luar = Boolean(b.link?.startsWith('https://'));
     const tag = b.link ? 'a' : 'div';
     const attr = b.link ? `href="${esc(b.link)}"${luar ? ' target="_blank" rel="noopener"' : ''}` : '';
     const label = `aria-roledescription="slide" aria-label="${i + 1} dari ${n}: ${esc(b.title)}"`;
-    const dasar = 'relative block w-full flex-none snap-center overflow-hidden aspect-[2/1] sm:aspect-[3/1]';
+    const dasar = `relative block w-full flex-none snap-center overflow-hidden ${rasio}`;
     if (b.image) {
       return `<${tag} ${attr} ${label} class="${dasar} bg-ink-900">
         <img src="${esc(b.image)}" alt="${esc(b.title)}" ${i ? 'loading="lazy"' : 'fetchpriority="high"'} class="absolute inset-0 h-full w-full object-cover" />
@@ -79,7 +82,8 @@ const n = simpanan.banner;
     const { data } = await loadCatalog();
     const list = data?.banners ?? [];
     if (!list.length) { box.classList.add('hidden'); return; }
-    track.innerHTML = list.map((b, i) => slide(b, i, list.length)).join('');
+    const rasio = list.some((b) => !b.image) ? 'aspect-[2/1] sm:aspect-[3/1]' : 'aspect-[3/1]';
+    track.innerHTML = list.map((b, i) => slide(b, i, list.length, rasio)).join('');
     box.classList.remove('hidden');
     if (list.length < 2) return;
     dots.innerHTML = list.map((_, i) => `<button type="button" aria-label="Banner ${i + 1}"></button>`).join('');

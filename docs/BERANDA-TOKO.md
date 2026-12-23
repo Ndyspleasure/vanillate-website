@@ -27,6 +27,13 @@ Teks beranda bisa diubah dari `/admin/halaman` tab Beranda (skema dan teks
 bawaan di `src/data/pages.ts`). Nama situs, tagline, dan deskripsi SEO ada di
 `src/data/site.ts` dan tab Global.
 
+Logo di header dan footer memakai `StoreLogo.astro` (emblem resmi ditambah teks
+"Vanillate Store") sampai ada berkas logo Store resmi. `LogoPNG` "Vanillate
+Studio" tinggal dipakai di `/about`.
+
+Gambar banner tampil utuh 3:1 di semua ukuran layar (ukuran unggahan 1500x500).
+Bila ada banner teks, ponsel memakai 2:1.
+
 ## 2. Alamat yang tidak boleh dipindah atau dihapus
 
 Halaman lama tidak dihapus karena dipakai dari luar website:

@@ -20,7 +20,7 @@ const awal = simpanan.kartu;
   <p id="toko-notice" class="hidden mb-5 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm"></p>
 
   <div id="toko-tabs-wrap" class:list={[{ hidden: !awal.length }, 'sticky top-16 z-20 -mx-4 sm:mx-0 mb-5 bg-cream-50/95 dark:bg-ink-950/95 backdrop-blur border-b border-ink-900/10 dark:border-cream-100/10']}>
-    <div id="toko-tabs" role="tablist" aria-label="Kategori game" class="flex overflow-x-auto no-scrollbar px-4 sm:px-0" set:html={awal.length ? tabsHtml(tabKategori(awal), '') : ''} />
+    <div id="toko-tabs" role="tablist" aria-label="Kategori game" class="toko-tabs flex overflow-x-auto no-scrollbar px-4 sm:px-0" set:html={awal.length ? tabsHtml(tabKategori(awal), '') : ''} />
   </div>
 
   <div id="toko-grid" class="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-x-3 gap-y-6 sm:gap-x-5">
@@ -43,12 +43,17 @@ const awal = simpanan.kartu;
     <Vani expression="sleeping" size="sm" animation="subtle" alt="" />
     <p id="toko-kosong-judul" class="font-semibold"></p>
     <p id="toko-kosong-teks" class="max-w-sm text-sm text-ink-500 dark:text-cream-300/70"></p>
+    <button type="button" id="toko-reset" class="hidden rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-5 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5">Tampilkan semua game</button>
   </div>
 </div>
 
 <style>
   .no-scrollbar { scrollbar-width: none; }
   .no-scrollbar::-webkit-scrollbar { display: none; }
+  /* Tepi memudar = masih ada tab di arah itu. */
+  .toko-tabs[data-kanan] { mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
+  .toko-tabs[data-kiri] { mask-image: linear-gradient(to right, transparent, #000 48px); }
+  .toko-tabs[data-kiri][data-kanan] { mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
 </style>
 
 <script>
@@ -69,7 +74,9 @@ const awal = simpanan.kartu;
   let tutup = false;
   let batas = PER;
 
-  function tampilKosong(judul: string, teks: string) {
+  const reset = document.getElementById('toko-reset')!;
+  function tampilKosong(judul: string, teks: string, bisaReset = false) {
+    reset.classList.toggle('hidden', !bisaReset);
     grid.classList.add('hidden');
     lagiWrap.classList.add('hidden');
     lagiWrap.classList.remove('flex');
@@ -100,7 +107,7 @@ const awal = simpanan.kartu;
     const list = saringKartu(games, aktif, cari?.value ?? '');
     if (tutup) return tampilKosong('Toko sedang disiapkan', 'Daftar game akan tampil di sini begitu Vanillate Store dibuka. Silakan kembali lagi nanti.');
     if (!games.length) return tampilKosong('Belum ada game', 'Game yang bisa di-top up akan segera ditambahkan.');
-    if (!list.length) return tampilKosong('Game tidak ditemukan', 'Coba kata lain atau pilih kategori Semua.');
+    if (!list.length) return tampilKosong('Game tidak ditemukan', 'Coba kata lain atau tampilkan semua game.', true);
     kosong.classList.add('hidden');
     kosong.classList.remove('flex');
     grid.classList.remove('hidden');
@@ -115,13 +122,31 @@ const awal = simpanan.kartu;
     tabsWrap.classList.toggle('hidden', !list.length);
     if (!list.length) return;
     tabs.innerHTML = tabsHtml(list, aktif);
+    tepiTab();
   }
+
+  function tepiTab() {
+    tabs.toggleAttribute('data-kiri', tabs.scrollLeft > 4);
+    tabs.toggleAttribute('data-kanan', tabs.scrollLeft + tabs.clientWidth < tabs.scrollWidth - 4);
+  }
+  tabs.addEventListener('scroll', tepiTab, { passive: true });
+  window.addEventListener('resize', tepiTab, { passive: true });
+  tepiTab();
 
   document.getElementById('toko-lagi')!.addEventListener('click', () => { batas += PER; render(); });
 
   tabs.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('button');
-    if (!b) return;
+    if (b) pilihTab(b);
+  });
+
+  reset.addEventListener('click', () => {
+    if (cari) { cari.value = ''; tandaiHapus(); }
+    const semua = tabs.querySelector<HTMLButtonElement>('button[data-cat=""]');
+    if (semua) pilihTab(semua); else { aktif = ''; render(); }
+  });
+
+  function pilihTab(b: HTMLButtonElement) {
     aktif = b.dataset.cat ?? '';
     katDipakai = true;
     batas = PER;
@@ -131,7 +156,21 @@ const awal = simpanan.kartu;
       x.className = kelasTab(on);
     });
     render();
+  }
+
+  // Tombol hapus di kolom cari (tombol bawaan browser tidak ada di Firefox).
+  const hapus = document.getElementById('toko-hapus');
+  function tandaiHapus() {
+    hapus?.classList.toggle('hidden', !cari?.value);
+    hapus?.classList.toggle('inline-flex', Boolean(cari?.value));
+  }
+  hapus?.addEventListener('click', () => {
+    if (!cari) return;
+    cari.value = '';
+    cari.dispatchEvent(new Event('input'));
+    cari.focus();
   });
+  tandaiHapus();
 
   const kat = new URLSearchParams(location.search).get('kat') ?? '';
   let katDipakai = false;
@@ -163,7 +202,7 @@ const awal = simpanan.kartu;
     pasang();
   }
 
-  cari?.addEventListener('input', () => { batas = PER; render(); });
+  cari?.addEventListener('input', () => { tandaiHapus(); batas = PER; render(); });
   // Enter di kolom cari: gulir ke hasil (berguna di ponsel, keyboard menutupi layar).
   cari?.form?.addEventListener('submit', (e) => {
     e.preventDefault();

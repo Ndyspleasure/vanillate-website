@@ -42,6 +42,8 @@ const FILTERS = [
         <div id="akun" class="text-sm text-ink-500 dark:text-cream-300/70"></div>
       </div>
 
+      <p id="memuat" class="mt-4 rounded-2xl border border-dashed border-ink-900/15 dark:border-cream-100/15 px-6 py-10 text-center text-sm text-ink-500 dark:text-cream-300/70" role="status">Memuat riwayat pembelian…</p>
+
       <!-- Belum login -->
       <div id="masuk" class="hidden mt-4 flex-col items-center gap-3 rounded-2xl border border-dashed border-ink-900/15 dark:border-cream-100/15 px-6 py-10 text-center">
         <Vani expression="wave" size="sm" animation="subtle" alt="" />
@@ -210,9 +212,14 @@ const FILTERS = [
   async function riwayat() {
     const sb = getChatSupabase();
     const akun = $('akun');
-    if (!sb) { akun.textContent = 'Login belum tersedia.'; return; }
+    const memuat = $('memuat');
+    if (!sb) { memuat.textContent = 'Login belum tersedia. Lacak pesananmu dengan nomor invoice di atas.'; return; }
+    // Koneksi lambat: beri tahu cara lain, muatannya tetap berjalan.
+    const lambat = setTimeout(() => { memuat.textContent = 'Riwayat belum termuat karena koneksi lambat. Sambil menunggu, kamu bisa melacak pesanan dengan nomor invoice di atas.'; }, 6000);
+    const selesai = () => { clearTimeout(lambat); memuat.classList.add('hidden'); };
     const { data: { session } } = await sb.auth.getSession();
     if (!session) {
+      selesai();
       $('masuk').classList.remove('hidden');
       $('masuk').classList.add('flex');
       $('b-login').addEventListener('click', () => signInWithGoogle(location.href));
@@ -220,8 +227,9 @@ const FILTERS = [
     }
     akun.innerHTML = `${esc(session.user.email ?? '')} · <button type="button" id="b-keluar" class="underline">Keluar</button>`;
     $('b-keluar').addEventListener('click', async () => { await sb.auth.signOut(); location.reload(); });
-    $('daftar').classList.remove('hidden');
     const { data, error } = await myAccount();
+    selesai();
+    $('daftar').classList.remove('hidden');
     if (error || !data) { $('riwayat').innerHTML = `<p class="text-sm text-rose-600">${esc(error ?? 'Riwayat gagal dimuat.')}</p>`; return; }
     orders = data.orders ?? [];
     const c = data.credit;
