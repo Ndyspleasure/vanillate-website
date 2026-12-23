@@ -6,17 +6,20 @@
 //   node scripts/topup-ikon.mjs            maks. 60 ikon baru
 //   node scripts/topup-ikon.mjs --semua    tanpa batas jumlah
 //   node scripts/topup-ikon.mjs --ulang    ambil ulang semuanya (gambar asli berubah)
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { kunciIkon } from '../src/lib/topup/ikon-kunci.mjs';
 
 const DIR = new URL('../public/topup-ikon/', import.meta.url);
 const DAFTAR = new URL('../src/data/topup-ikon.json', import.meta.url);
+// Daftar game untuk ditampilkan langsung di beranda (src/lib/topup/simpanan.ts), tidak di-commit.
+const SIMPANAN = new URL('../node_modules/.cache/topup-katalog.json', import.meta.url);
 const UKURAN = 192;
 const PARALEL = 6;
 const ulang = process.argv.includes('--ulang');
 const maks = ulang || process.argv.includes('--semua') ? Infinity : 60;
 
 async function jalan() {
+  await rm(SIMPANAN, { force: true });
   const url = process.env.PUBLIC_SUPABASE_URL;
   const key = process.env.PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return console.log('[ikon] Supabase belum diatur, dilewati.');
@@ -26,6 +29,8 @@ async function jalan() {
   });
   if (!r.ok) throw new Error(`katalog HTTP ${r.status}`);
   const katalog = await r.json();
+  await mkdir(new URL('.', SIMPANAN), { recursive: true });
+  await writeFile(SIMPANAN, JSON.stringify({ enabled: katalog?.enabled, games: katalog?.games, banner: katalog?.banners?.length ?? 0 }));
   await mkdir(DIR, { recursive: true });
   const ada = new Set((await readdir(DIR)).filter((f) => f.endsWith('.webp')).map((f) => f.slice(0, -5)));
   const tugas = new Map();

@@ -2,12 +2,17 @@
 // Banner promo Vanillate Store (docs/TOPUP-PROMO.md). Diatur dari CMS
 // /admin/topup/banner. Data ikut RPC topup_catalog() yang sudah dipanggil
 // katalog (loadCatalog dibagi bersama): nol query tambahan. Geser otomatis
-// tiap 6 detik di browser saja, tanpa polling. Tersembunyi bila tidak ada banner.
+// tiap 6 detik di browser saja, tanpa polling. Tersembunyi bila tidak ada banner. Bila ada banner saat website
+// terbit, tempatnya disiapkan supaya daftar game tidak bergeser.
+import { simpanan } from '@/lib/topup/simpanan';
+const n = simpanan.banner;
 ---
 
-<div id="toko-banner" class="hidden mb-4" aria-roledescription="carousel" aria-label="Promo Vanillate Store">
-  <div id="toko-banner-track" class="no-scrollbar flex snap-x snap-mandatory overflow-x-auto rounded-2xl scroll-smooth"></div>
-  <div id="toko-banner-dots" class="mt-2.5 flex justify-center gap-1.5"></div>
+<div id="toko-banner" class:list={[{ hidden: !n }, 'mb-4']} aria-roledescription="carousel" aria-label="Promo Vanillate Store">
+  <div id="toko-banner-track" class="no-scrollbar flex snap-x snap-mandatory overflow-x-auto rounded-2xl scroll-smooth">
+    {n > 0 && <div class="w-full flex-none aspect-[2/1] sm:aspect-[3/1] animate-pulse bg-ink-900/10 dark:bg-cream-100/10"></div>}
+  </div>
+  <div id="toko-banner-dots" class="mt-2.5 flex min-h-1.5 justify-center gap-1.5"></div>
 </div>
 
 <style>
@@ -73,7 +78,7 @@
   async function init() {
     const { data } = await loadCatalog();
     const list = data?.banners ?? [];
-    if (!list.length) return;
+    if (!list.length) { box.classList.add('hidden'); return; }
     track.innerHTML = list.map((b, i) => slide(b, i, list.length)).join('');
     box.classList.remove('hidden');
     if (list.length < 2) return;
