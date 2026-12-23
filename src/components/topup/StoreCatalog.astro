@@ -48,6 +48,7 @@ import Vani from '@components/mascot/Vani.astro';
 <script>
   import { esc } from '@/lib/admin-ui';
   import { loadCatalog, rupiah } from '@/lib/topup/client';
+  import { ikon } from '@/lib/topup/ikon';
   import { kelompokkan, saringKartu, tabKategori, type KartuGame } from '@/lib/topup/groups';
 
   const grid = document.getElementById('toko-grid')!;
@@ -80,10 +81,12 @@ import Vani from '@components/mascot/Vani.astro';
     return nama.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   }
 
-  function tile(g: KartuGame): string {
+  // Baris pertama langsung dimuat, sisanya saat mendekati layar.
+  const AWAL = 16;
+  function tile(g: KartuGame, i: number): string {
     const habis = !g.from_price;
     const gambar = g.image
-      ? `<img src="${esc(g.image)}" alt="" loading="lazy" class="h-full w-full object-cover ${habis ? 'grayscale' : ''}" />`
+      ? `<img src="${esc(ikon(g.image)!)}" alt="" width="96" height="96" decoding="async" ${i < AWAL ? '' : 'loading="lazy"'} class="h-full w-full object-cover ${habis ? 'grayscale' : ''}" />`
       : `<span class="flex h-full w-full items-center justify-center bg-amber-400 font-display text-xl font-semibold text-ink-950">${esc(inisial(g.name))}</span>`;
     const label = habis ? 'Stok habis' : `Mulai ${rupiah(g.from_price)}`;
     const varian = g.varian > 1 ? `<span class="absolute right-1 bottom-1 rounded-md bg-ink-950/75 px-1.5 py-0.5 text-[10px] font-medium text-cream-50">${g.varian} pilihan</span>` : '';

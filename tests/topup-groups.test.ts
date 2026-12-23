@@ -1,7 +1,7 @@
 // Tes grup game katalog (src/lib/topup/groups.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { kelompokkan, saringKartu, saranLabel, susunGrup, pindahVarian, tabKategori, type GameKatalog, type GameAdmin } from '../src/lib/topup/groups.ts';
+import { kelompokkan, urutVarian, saringKartu, saranLabel, susunGrup, pindahVarian, tabKategori, type GameKatalog, type GameAdmin } from '../src/lib/topup/groups.ts';
 
 const g = (x: Partial<GameKatalog> & { slug: string }): GameKatalog =>
   ({ name: x.slug, category: 'Mobile', image: null, popular: false, from_price: 5000, ...x });
@@ -31,6 +31,14 @@ test('kelompokkan: kartu membuka varian pertama yang masih ada stoknya', () => {
   const habis = kelompokkan([g({ slug: 'a', group: 'X', from_price: null }), g({ slug: 'b', group: 'X', from_price: null })]);
   assert.equal(habis[0].slug, 'a');
   assert.equal(habis[0].from_price, null);
+});
+
+test('region Indonesia dibuka dan tampil lebih dulu bila ada stok', () => {
+  const br = g({ slug: 'br', group: 'X', variant: 'Brasil' });
+  assert.equal(kelompokkan([br, g({ slug: 'id', group: 'X', variant: 'Indonesia' })])[0].slug, 'id');
+  assert.equal(kelompokkan([br, g({ slug: 'id', group: 'X', variant: 'Indonesia', from_price: null })])[0].slug, 'br');
+  assert.deepEqual(urutVarian(['Brasil', 'Global', 'Indonesia', 'Malaysia'].map((label) => ({ label }))).map((v) => v.label),
+    ['Indonesia', 'Brasil', 'Global', 'Malaysia']);
 });
 
 test('kelompokkan: game tanpa grup tetap kartu sendiri, data rusak dilewati', () => {

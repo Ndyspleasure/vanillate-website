@@ -332,6 +332,23 @@ sendiri tidak dicentang. Kode region lain tidak pernah diusulkan. Cek nama tidak
 memastikan region akun cocok dengan produk. Kode yang sudah ada tidak ditimpa. Biaya: satu SELECT dan satu
 panggilan relay saat dibuka, satu UPDATE per kode saat disimpan.
 
+Hasil di halaman beli berupa kartu (`src/lib/topup/cek-nama-hasil.ts`): hijau
+ditemukan, merah tidak ditemukan, kuning bila belum bisa diperiksa.
+
+### 3h. Ikon game dan region awal
+
+Gambar asli dari distributor sampai 2 MB dan servernya lambat, jadi website
+menyimpan salinan WebP 192 px di `public/topup-ikon/` (daftarnya
+`src/data/topup-ikon.json`, dipakai lewat `ikon()`). `scripts/topup-ikon.mjs`
+jalan otomatis sebelum build dan hanya mengambil ikon game baru (maks. 60 per
+build, satu panggilan `topup_catalog()`), tidak pernah menggagalkan build. Game
+yang belum punya salinan memakai gambar asli. Bila gambar asli diganti di alamat
+yang sama, jalankan `node scripts/topup-ikon.mjs --ulang` lalu commit. Nol
+egress Supabase untuk ikon.
+
+Kartu toko membuka region Indonesia bila stoknya ada, dan tombol Indonesia
+selalu paling depan (`src/lib/topup/groups.ts`).
+
 ## 4. Biaya sumber daya
 
 - **Tanpa polling latar.** Tidak ada cron yang memanggil Sancay atau Duitku.

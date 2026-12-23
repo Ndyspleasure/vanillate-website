@@ -23,7 +23,7 @@ export interface GameKatalog {
 export interface KartuGame {
   /** Kunci unik kartu: `g:<grup>` atau `s:<slug>`. */
   key: string;
-  /** Game yang dibuka saat kartu diklik (varian pertama yang masih ada stoknya). */
+  /** Game yang dibuka saat kartu diklik: Indonesia bila ada stok, selain itu varian pertama yang ada stoknya. */
   slug: string;
   name: string;
   image: string | null;
@@ -43,6 +43,15 @@ const kunciGrup = (g: GameKatalog) => {
   return n ? `g:${n}` : `s:${g.slug}`;
 };
 
+/** Label region yang didahulukan: sebagian besar pembeli memakai akun Indonesia. */
+const UTAMA = 'indonesia';
+const labelUtama = (label: string | null | undefined) => (label ?? '').trim().toLowerCase() === UTAMA;
+
+/** Tombol region: Indonesia paling depan, sisanya tetap menurut urutan dari CMS. */
+export function urutVarian<T extends { label: string }>(list: T[]): T[] {
+  return [...list].sort((a, b) => Number(labelUtama(b.label)) - Number(labelUtama(a.label)));
+}
+
 /** Satukan game per grup. Urutan kartu = urutan kemunculan pertama di katalog. */
 export function kelompokkan(games: GameKatalog[]): KartuGame[] {
   const peta = new Map<string, GameKatalog[]>();
@@ -54,7 +63,7 @@ export function kelompokkan(games: GameKatalog[]): KartuGame[] {
   }
   return [...peta.entries()].map(([key, list]) => {
     const pertama = list[0];
-    const buka = list.find((g) => g.from_price) ?? pertama;
+    const buka = list.find((g) => g.from_price && labelUtama(g.variant)) ?? list.find((g) => g.from_price) ?? pertama;
     const harga = list.map((g) => g.from_price).filter((h): h is number => typeof h === 'number' && h > 0);
     const grup = key.startsWith('g:') ? (pertama.group ?? '').trim() : '';
     return {

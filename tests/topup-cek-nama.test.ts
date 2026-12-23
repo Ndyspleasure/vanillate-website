@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { hasilNama } from '../src/lib/topup/cek-nama-hasil.ts';
 import { cocokkan, perKode, uraiNama, type GameNama, type KodeNama } from '../src/lib/topup/cek-nama.ts';
 
 const T = [{ name: 'target' }], TZ = [{ name: 'target' }, { name: 'zone' }];
@@ -56,4 +58,14 @@ test('nama grup dan label varian ikut dipakai; satu update per kode', () => {
     [k('free-fire', 'Garena Free Fire'), k('undawn-jp', 'Undawn', true)]);
   assert.deepEqual(r.usulan.map((u) => [u.slug, u.code, u.yakin]), [['a', 'free-fire', true], ['b', 'undawn-jp', true]]);
   assert.deepEqual(perKode([{ slug: 'a', code: 'x' }, { slug: 'b', code: 'x' }, { slug: 'c', code: 'y' }]), [['x', ['a', 'b']], ['y', ['c']]]);
+});
+
+test('hasilNama membedakan ID salah dengan layanan yang mati', () => {
+  // Teks asli dari Edge Function: bila diubah di sana, tes ini mengingatkan.
+  const fn = readFileSync(new URL('../supabase/functions/topup/index.ts', import.meta.url), 'utf8');
+  const MATI = 'Cek nama akun sedang tidak tersedia. Kamu tetap bisa lanjut.', SALAH = 'Akun tidak ditemukan. Periksa ID dan server.';
+  assert.ok(fn.includes(MATI) && fn.includes(SALAH));
+  assert.deepEqual([hasilNama({ found: true, nickname: 'A' }).nada, hasilNama({ found: false, message: SALAH }).nada, hasilNama({ found: false, message: MATI }).nada,
+    hasilNama(undefined, 'Terlalu sering.').nada, hasilNama({}).nada], ['ada', 'tidak', 'info', 'info', 'info']);
+  assert.equal(hasilNama({ found: true, nickname: 'A' }).judul, 'A');
 });

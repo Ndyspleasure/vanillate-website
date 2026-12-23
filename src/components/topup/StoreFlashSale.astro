@@ -28,6 +28,7 @@ import Icon from '@components/Icon.astro';
 </style>
 
 <script>
+  import { ikon } from '@/lib/topup/ikon';
   import { esc } from '@/lib/admin-ui';
   import { loadCatalog, rupiah, sisaWaktu, type FlashItem, type FlashSale } from '@/lib/topup/client';
 
@@ -43,7 +44,7 @@ import Icon from '@components/Icon.astro';
     const hemat = Math.round((1 - it.price / it.normal_price) * 100);
     const bisa = live && !habis;
     const gambar = it.image
-      ? `<img src="${esc(it.image)}" alt="" loading="lazy" class="h-full w-full object-cover ${habis ? 'grayscale' : ''}" />`
+      ? `<img src="${esc(ikon(it.image)!)}" alt="" loading="lazy" class="h-full w-full object-cover ${habis ? 'grayscale' : ''}" />`
       : `<span class="flex h-full w-full items-center justify-center bg-amber-400 font-display text-xl font-semibold text-ink-950">${esc(inisial(it.game_name))}</span>`;
     const persen = it.quota ? Math.min(100, Math.round((it.sold / it.quota) * 100)) : 0;
     const bar = it.quota
