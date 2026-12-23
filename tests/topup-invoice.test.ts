@@ -48,7 +48,8 @@ test('bisaCetak, samarkanEmail, jejak', () => {
 test('bukti kirim: hanya data pesanan dan status, tanpa identitas toko', () => {
   const h = buktiHtml({ ...O, pay_name: 'QRIS' });
   for (const s of ['VT261223ABCDEFGH', 'Berhasil terkirim', 'Game', '5 Diamonds', '123', 'Nama Uji', '20.22 WIB']) assert.ok(h.includes(s), s);
-  assert.doesNotMatch(h, /vanillate|https?:|<img|<a |Rp\d|QRIS|saldo|contoh\.id|sancay|paymu|REF999|IGN:/i);
+  assert.doesNotMatch(h, /vanillate|https?:|<img|<a |Rp\d|QRIS|saldo|contoh\.id|sancay|paymu|REF999/i);
+  assert.doesNotMatch(h, /IGN/);
   assert.ok(!buktiHtml({ ...O, sn: '<script>x</script>' }).includes('<script>'));
   assert.equal(bisaBukti({ status: 'success' }), true);
   for (const status of ['paid', 'processing', 'failed', 'refunded']) assert.equal(bisaBukti({ status }), false);
