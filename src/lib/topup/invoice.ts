@@ -1,0 +1,130 @@
+// Invoice Vanillate Store: hitungan, dokumen cetak, dan jejak pesanan untuk CMS.
+// Murni (tanpa DOM dan jaringan), dipakai /topup/invoice dan /admin/topup.
+// Dokumen ini dibaca pembeli dan mitra (marketplace), jadi TIDAK PERNAH memuat
+// modal, laba, nama distributor, atau nama payment gateway. Acuan docs/TOPUP.md §3f.
+import { esc } from '../admin-ui.ts';
+
+export interface InvoiceOrder {
+  invoice: string; status: string; game_name: string; product_name: string;
+  target: string; zone?: string | null; nickname?: string | null; sn?: string | null;
+  price: number | null; discount?: number | null; total: number; credit_used?: number | null;
+  pay_name?: string | null; pay_method?: string | null;
+  contact_email?: string | null;
+  created_at: string; paid_at?: string | null; done_at?: string | null;
+}
+export interface Seller { name: string; site: string; address: string; phone: string; email: string; logo: string }
+
+const rp = (n: unknown) => `Rp${Math.round(Number(n) || 0).toLocaleString('id-ID')}`;
+
+/** "23 Desember 2026 pukul 20.21 WIB" */
+export const waktuWib = (iso: string | null | undefined): string =>
+  iso ? `${new Date(iso).toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Asia/Jakarta' })} WIB` : 'belum ada';
+
+/**
+ * Distributor mengirim nama akun di kolom SN ("IGN: Nama"). Dipisah di sini
+ * supaya nama tidak tampil sebagai nomor seri.
+ */
+export function akunDanSn(o: { nickname?: string | null; sn?: string | null }): { nama: string | null; sn: string | null; dariKirim: boolean } {
+  const m = /^\s*IGN\s*:\s*(.+?)\s*$/i.exec(o.sn ?? '');
+  return { nama: o.nickname || m?.[1] || null, sn: m ? null : o.sn || null, dariKirim: !o.nickname && Boolean(m) };
+}
+
+/** Rincian uang dari sisi pembeli. `biaya` hanya yang ditanggung pembeli. */
+export function rincian(o: Pick<InvoiceOrder, 'price' | 'discount' | 'total' | 'credit_used'>) {
+  const saldo = Number(o.credit_used) || 0;
+  const total = (Number(o.total) || 0) + saldo;
+  const diskon = Number(o.discount) || 0;
+  const harga = Number(o.price) || total + diskon;
+  return { harga, diskon, biaya: Math.max(0, total - (harga - diskon)), total, saldo, sisa: Number(o.total) || 0 };
+}
+
+/** Email disamarkan karena dokumen ini diteruskan ke pihak lain. */
+export function samarkanEmail(e: string | null | undefined): string | null {
+  const m = /^([^@]+)@(.+)$/.exec(e ?? '');
+  return m ? `${m[1].slice(0, 2)}***@${m[2]}` : null;
+}
+
+const STATUS_DOKUMEN: Record<string, string> = {
+  unpaid: 'Belum dibayar', paid: 'Lunas, sedang diproses', processing: 'Lunas, sedang diproses',
+  success: 'Lunas dan terkirim', failed: 'Gagal terkirim', expired: 'Kedaluwarsa', refunded: 'Dana dikembalikan',
+};
+
+/** Invoice hanya diterbitkan untuk pesanan yang sudah dibayar. */
+export const bisaCetak = (o: { paid_at?: string | null }) => Boolean(o.paid_at);
+
+/** Dokumen HTML utuh satu halaman A4, siap dicetak atau disimpan sebagai PDF. */
+export function invoiceHtml(o: InvoiceOrder, s: Seller): string {
+  const r = rincian(o);
+  const a = akunDanSn(o);
+  const email = samarkanEmail(o.contact_email);
+  const dl = (rows: [string, string | null | undefined][]) =>
+    `<dl>${rows.filter(([, v]) => v).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+  const jumlah = (k: string, v: string, cls = '') => `<tr class="${cls}"><th scope="row">${esc(k)}</th><td>${v}</td></tr>`;
+  return `<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Invoice ${esc(o.invoice)} ${esc(s.name)}</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1ede4;color:#1c1917;font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+.alat{display:flex;gap:12px;align-items:center;justify-content:space-between;max-width:794px;margin:0 auto;padding:16px}
+.alat button{font:inherit;font-weight:600;padding:10px 18px;border:0;border-radius:10px;background:#f59e0b;color:#1c1917;cursor:pointer;white-space:nowrap}
+main{max-width:794px;margin:0 auto 32px;background:#fff;padding:48px}
+header{display:flex;justify-content:space-between;gap:32px;border-bottom:2px solid #1c1917;padding-bottom:24px}
+.toko{display:flex;gap:14px;max-width:380px}.toko img{width:48px;height:48px;border-radius:10px}
+.toko b{font-size:18px}.toko p{margin:4px 0 0;font-size:12px;color:#57534e}
+.judul{text-align:right}h1{margin:0;font-size:26px}.no{font:600 14px ui-monospace,Menlo,Consolas,monospace;margin:4px 0 8px}
+.status{display:inline-block;border:1px solid #1c1917;border-radius:6px;padding:2px 10px;font-weight:600;font-size:13px}
+.dua{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin:28px 0}
+h2{font-size:14px;margin:0 0 8px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0}dt{color:#57534e}dd{margin:0;overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse}
+.barang th{text-align:left;font-size:12px;color:#57534e;border-bottom:1px solid #a8a29e;padding:8px 0}
+.barang td{border-bottom:1px solid #d6d3d1;padding:12px 0;vertical-align:top}.barang small{display:block;color:#57534e}
+.barang th:not(:first-child),.barang td:not(:first-child),.uang td{text-align:right;white-space:nowrap;padding-left:16px}
+.uang{width:340px;margin:16px 0 0 auto}.uang th{text-align:left;font-weight:400;padding:4px 0}.uang td{padding:4px 0}
+.uang .total th,.uang .total td{font-weight:700;font-size:17px;border-top:2px solid #1c1917;border-bottom:1px solid #d6d3d1;padding:8px 0}
+footer{margin-top:40px;border-top:1px solid #d6d3d1;padding-top:14px;font-size:12px;color:#57534e}footer p{margin:0 0 4px}
+@media(max-width:640px){.alat{flex-direction:column;align-items:stretch}main{padding:24px}header,.dua{display:block}.judul{text-align:left;margin-top:20px}.dua>*+*{margin-top:20px}.uang{width:100%}}
+@page{size:A4;margin:14mm}
+@media print{body{background:#fff}.alat{display:none}main{max-width:none;margin:0;padding:0}
+header{display:flex}.judul{text-align:right;margin:0}.dua{display:grid}.dua>*+*{margin:0}.uang{width:340px}}
+</style></head><body>
+<div class="alat"><span>Pilih "Simpan sebagai PDF" di jendela cetak untuk mengirimnya sebagai berkas.</span><button type="button" id="cetak">Cetak atau simpan PDF</button></div>
+<main>
+<header>
+  <div class="toko"><img src="${esc(s.logo)}" alt=""><div><b>${esc(s.name)}</b><p>${esc(s.address)}</p><p>${esc(s.phone)}<br>${esc(s.email)}<br>${esc(s.site)}</p></div></div>
+  <div class="judul"><h1>Invoice</h1><p class="no">${esc(o.invoice)}</p><span class="status">${esc(STATUS_DOKUMEN[o.status] ?? o.status)}</span></div>
+</header>
+<div class="dua">
+  <section><h2>Akun tujuan</h2>${dl([['Game', o.game_name], ['ID akun', o.target], ['Server atau zone', o.zone], ['Nama akun', a.nama], ['Pembeli', email]])}</section>
+  <section><h2>Waktu</h2>${dl([['Dipesan', waktuWib(o.created_at)], ['Dibayar', o.paid_at ? waktuWib(o.paid_at) : null], ['Terkirim', o.status === 'success' && o.done_at ? waktuWib(o.done_at) : null]])}</section>
+</div>
+<table class="barang"><thead><tr><th>Produk</th><th>Jumlah</th><th>Harga</th></tr></thead>
+<tbody><tr><td><b>${esc(o.product_name)}</b><small>Top up ${esc(o.game_name)}</small>${a.sn ? `<small>Nomor seri: ${esc(a.sn)}</small>` : ''}</td><td>1</td><td>${rp(r.harga)}</td></tr></tbody></table>
+<table class="uang"><tbody>
+${jumlah('Subtotal', rp(r.harga))}${r.diskon ? jumlah('Potongan voucher', `-${rp(r.diskon)}`) : ''}${r.biaya ? jumlah('Biaya pembayaran', rp(r.biaya)) : ''}
+${jumlah('Total', rp(r.total), 'total')}
+${r.saldo ? jumlah('Dibayar dengan Saldo Vanillate', rp(r.saldo)) : ''}${r.sisa ? jumlah(`Dibayar dengan ${o.pay_name || o.pay_method || 'pembayaran online'}`, rp(r.sisa)) : ''}
+</tbody></table>
+<footer><p>Invoice ini dibuat otomatis oleh sistem ${esc(s.name)} dan bukan faktur pajak.</p><p>Pembeli bisa memeriksa pesanan ini di ${esc(s.site)}/topup/riwayat dengan nomor invoice dan email pesanan.</p></footer>
+</main></body></html>`;
+}
+
+/** Satu baris jejak pesanan dalam kalimat biasa (CMS saja, boleh menyebut Sancay). */
+export function jejak(kind: string, d: any): { judul: string; isi: string } {
+  const x = d && typeof d === 'object' ? d : {};
+  const bagian = (...v: (string | false | null | undefined | 0)[]) => v.filter(Boolean).join(', ');
+  const ref = x.ref ? `ref ${x.ref}` : '';
+  const galat = x.error || x.note || '';
+  switch (kind) {
+    case 'created': return { judul: 'Pesanan dibuat', isi: bagian(`harga ${rp(x.price)}`, x.discount && `potongan ${rp(x.discount)}`, x.credit && `memakai saldo ${rp(x.credit)}`, x.flash && 'flash sale') };
+    case 'paid': return { judul: 'Pembayaran diterima', isi: bagian(rp(x.amount), ref) };
+    case 'processing': return { judul: 'Dikirim ke Sancay', isi: bagian(ref, galat) };
+    case 'success': return { judul: 'Top up berhasil', isi: ref };
+    case 'failed': return { judul: 'Pesanan gagal', isi: bagian(galat, ref) };
+    case 'refund_credit': return { judul: 'Dana dijadikan saldo', isi: bagian(rp(x.amount), x.note) };
+    case 'admin_check': return { judul: 'Status dicek admin', isi: '' };
+    case 'admin_retry': return { judul: 'Dikirim ulang oleh admin', isi: '' };
+    default: return { judul: kind.replaceAll('_', ' '), isi: Object.entries(x).filter(([k, v]) => k !== 'actor' && v !== null && v !== '').map(([k, v]) => `${k.replaceAll('_', ' ')}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(', ') };
+  }
+}

@@ -302,6 +302,16 @@ Kalau modal di database basi, pembeli baru tahu setelah membayar
 - Sisa celah: harga naik di antara tagihan dibuat dan dibayar. `max_price` tetap
   modal saat checkout, jadi toko tidak rugi dan dana pembeli dikembalikan.
 
+### 3f. Invoice resmi (cetak atau PDF)
+
+`src/lib/topup/invoice.ts` membuat dokumen A4 untuk pesanan yang sudah dibayar,
+dibuka dari CMS (`/admin/topup` › Detail › **Invoice untuk mitra**) dan dari
+halaman invoice pembeli. PDF dibuat lewat dialog cetak browser, dari data yang
+sudah dimuat: tanpa query, penyimpanan, atau pustaka tambahan. Modal, laba, nama
+distributor, dan nama gateway tidak pernah masuk dokumen (dites), email pembeli
+disamarkan. Nama akun dari distributor datang di kolom SN (`IGN: Nama`) dan
+dipisah oleh `akunDanSn`.
+
 ## 4. Biaya sumber daya
 
 - **Tanpa polling latar.** Tidak ada cron yang memanggil Sancay atau Duitku.

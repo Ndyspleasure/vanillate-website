@@ -20,6 +20,9 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
   import { esc } from '@/lib/admin-ui';
   import { refundChoice, rupiah, status, STATUS_STYLE } from '@/lib/topup/client';
 
+  import { akunDanSn, bisaCetak, rincian } from '@/lib/topup/invoice';
+  import { bukaInvoice, POPUP_DIBLOKIR } from '@/lib/topup/invoice-print';
+
   const box = document.getElementById('box')!;
   const p = new URLSearchParams(location.search);
   const invoice = (p.get('id') ?? '').toUpperCase();
@@ -55,6 +58,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
 
   function render(o: any) {
     pesanan = o;
+    const akun = akunDanSn(o);
     const pembayaran = o.status === 'unpaid' ? `
       <div class="mt-6 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm space-y-3">
         <p>Bayar <b>${rupiah(o.total)}</b> lewat <b>${esc(o.pay_name ?? o.pay_method)}</b> sebelum <b>${esc(waktu(o.pay_expires_at))}</b>.</p>
@@ -63,7 +67,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
         <p class="text-xs text-ink-500 dark:text-cream-300/60">Status di halaman ini berubah otomatis setelah pembayaran diterima.</p>
       </div>` : '';
     const hasil = o.status === 'success'
-      ? `<div class="mt-6 rounded-xl border border-teal-500/30 bg-teal-500/10 p-4 text-sm">Top up berhasil masuk ke akunmu.${o.sn ? `<br>SN: <b class="font-mono">${esc(o.sn)}</b>` : ''}</div>`
+      ? `<div class="mt-6 rounded-xl border border-teal-500/30 bg-teal-500/10 p-4 text-sm">Top up berhasil masuk ke akunmu.${akun.sn ? `<br>Nomor seri: <b class="font-mono">${esc(akun.sn)}</b>` : ''}</div>`
       : o.message ? `<div class="mt-6 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm">${esc(o.message)}</div>`
       : (o.status === 'paid' || o.status === 'processing') ? '<div class="mt-6 rounded-xl border border-sky-500/30 bg-sky-500/10 p-4 text-sm">Pembayaran diterima. Top up sedang diproses, biasanya selesai dalam beberapa menit.</div>' : '';
     box.innerHTML = `
@@ -77,17 +81,19 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
       <dl class="mt-6 divide-y divide-ink-900/5 dark:divide-cream-100/5 text-sm">
         ${baris('Game', esc(o.game_name))}
         ${baris('Nominal', esc(o.product_name))}
-        ${baris('ID akun', esc(o.target) + (o.zone ? ` (${esc(o.zone)})` : '') + (o.nickname ? `<br><span class="text-xs">${esc(o.nickname)}</span>` : ''))}
+        ${baris('ID akun', esc(o.target) + (o.zone ? ` (${esc(o.zone)})` : '') + (akun.nama ? `<br><span class="text-xs">${esc(akun.nama)}</span>` : ''))}
         ${baris('Harga', rupiah(o.price))}
         ${o.discount ? baris('Potongan voucher', `−${rupiah(o.discount)}`) : ''}
         ${o.fee ? baris('Biaya pembayaran', rupiah(o.fee)) : ''}
+        ${o.credit_used ? baris('Total', `<b>${rupiah(rincian(o).total)}</b>`) : ''}
         ${o.credit_used ? baris('Dibayar dengan saldo', `−${rupiah(o.credit_used)}`) : ''}
         ${baris(o.credit_used ? 'Sisa dibayar' : 'Total', `<b>${rupiah(o.total)}</b>`)}
         ${baris('Dibuat', esc(waktu(o.created_at)))}
         ${o.paid_at ? baris('Dibayar', esc(waktu(o.paid_at))) : ''}
         ${o.done_at && o.status === 'success' ? baris('Selesai', esc(waktu(o.done_at))) : ''}
       </dl>
-      ${['unpaid', 'paid', 'processing'].includes(o.status) ? '<button type="button" id="b-cek" class="mt-5 rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm">Cek status</button>' : ''}`;
+      ${['unpaid', 'paid', 'processing'].includes(o.status) ? '<button type="button" id="b-cek" class="mt-5 mr-2 rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm">Cek status</button>' : ''}
+      ${bisaCetak(o) ? '<button type="button" id="b-cetak" class="mt-5 rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm">Cetak atau simpan PDF</button><p id="c-msg" class="mt-2 text-xs text-rose-600" role="alert"></p>' : ''}`;
   }
 
   async function muat() {
@@ -108,6 +114,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
   box.addEventListener('click', async (e) => {
     const t = e.target as HTMLElement;
     if (t.id === 'b-cek') muat();
+    if (t.id === 'b-cetak' && pesanan && !bukaInvoice(pesanan)) document.getElementById('c-msg')!.textContent = POPUP_DIBLOKIR;
     const r = t.closest('[data-refund]') as HTMLButtonElement | null;
     if (r && pesanan) {
       const pilih = r.dataset.refund as 'credit' | 'transfer';
