@@ -16,7 +16,7 @@
 //    LIVE_CHAT_MAIL_FROM   (opsional) pengirim Vanillate Mail, bawaan support@notify.vanillate.id.
 //    RESEND_API_KEY        API key Resend (https://resend.com), dipakai tanpa LIVE_CHAT_MAIL_KEY.
 //    LIVE_CHAT_FROM_EMAIL  Pengirim terverifikasi, mis. "Vanillate <support@vanillate.id>".
-//    LIVE_CHAT_REPLY_TO    (opsional) balasan diarahkan ke, mis. vanillatestudio@gmail.com.
+//    LIVE_CHAT_REPLY_TO    (opsional) balasan diarahkan ke, mis. support@vanillate.id.
 //    LIVE_CHAT_SITE_URL    (opsional) URL untuk tombol "Buka Chat", default https://vanillate.id/chat.
 //    LIVE_CHAT_WEBHOOK_SECRET (opsional) bila diisi, header x-webhook-secret wajib cocok.
 //  SUPABASE_URL & SUPABASE_SERVICE_ROLE_KEY tersedia otomatis di Edge Function.
