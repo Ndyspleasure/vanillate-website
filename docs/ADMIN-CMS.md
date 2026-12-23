@@ -3,9 +3,9 @@
 Panduan lengkap panel `/admin`: cara kerjanya, cara menyiapkannya, dan apa yang
 masih perlu dikerjakan di sisi bot.
 
-> **Dua produk di CMS.** Panel ini mengelola **🎮 Sambung Kata** (tabel `bot_*`,
-> dokumen ini) **dan** **🗂️ Vanillate Workspace** (tabel `workspace_*`). Untuk
-> konfigurasi Vanillate Workspace, lihat [`WORKSPACE-CMS.md`](./WORKSPACE-CMS.md).
+> **Vanillate Workspace tidak dikelola di sini.** Sejak 2026-12-23 pengaturannya
+> ada di Discord (`/developer` di bot Workspace). Tabel `workspace_*` di Supabase
+> masih ada sebagai arsip, tetapi tidak lagi dibaca atau ditulis siapa pun.
 
 ---
 

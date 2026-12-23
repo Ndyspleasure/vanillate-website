@@ -121,28 +121,6 @@ export const adminMenu: MenuNode[] = [
           { key: "showcase", label: "Showcase Server", href: "/admin/showcase" }
         ],
       },
-      {
-        key: "grup-workspace", label: "Vanillate Workspace",
-        items: [
-          { key: "ws-home", label: "Ringkasan", href: "/admin/workspace" },
-          { key: "ws-status", label: "Status Sistem", href: "/admin/workspace/status" },
-          { key: "ws-tasks", label: "Tugas", href: "/admin/workspace/tasks" },
-          { key: "ws-routines", label: "Tugas Berulang", href: "/admin/workspace/routines" },
-          tabHalaman("ws-okr", "Target & OKR", "/admin/workspace/okr", [
-            ["buat","Buat OKR"],
-            ["daftar","Daftar OKR"],
-            ["berulang","OKR berulang"],
-            ["riwayat","Riwayat perintah"]
-          ]),
-          { key: "ws-automation", label: "Otomatisasi", href: "/admin/workspace/automation" },
-          { key: "ws-teams", label: "Tim Workspace", href: "/admin/workspace/teams" },
-          { key: "ws-roles", label: "Peran & Izin", href: "/admin/workspace/roles" },
-          { key: "ws-schedules", label: "Jadwal Kerja", href: "/admin/workspace/schedules" },
-          { key: "ws-welcome", label: "Penyambutan Anggota", href: "/admin/workspace/welcome" },
-          { key: "ws-features", label: "Sakelar Fitur", href: "/admin/workspace/features" },
-          { key: "ws-settings", label: "Konfigurasi Sistem", href: "/admin/workspace/settings" }
-        ],
-      },
       { key: "after-dark", label: "After Dark (18+)", href: "/admin/after-dark", icon: "<path d=\"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z\"/>" }
     ],
   },

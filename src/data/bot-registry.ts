@@ -54,11 +54,11 @@ export const botRegistry: BotRegistryEntry[] = [
   },
   {
     ...empty(), slug: 'workspace', name: 'Vanillate Workspace', aliases: ['vanillate-workspace'], kind: 'bot', parentSlug: null,
-    identity: { tagline: null, description: 'Bot Discord manajemen kerja: tugas, absensi, laporan, kalender, notifikasi dan konfigurasi tim. CMS terpisah menggunakan tabel workspace_*.', category: 'Produktivitas', status: null, version: null, releasedAt: null },
-    links: links('/admin/workspace'), commands: [], features: ['Tugas', 'Jadwal kerja', 'Tim & role', 'Target / OKR', 'Automation', 'Welcome & onboarding', 'Feature toggle'],
-    releases: [], operations: { process: null, hosting: null, telemetry: 'workspace', notes: ['Repo bot Workspace tidak tersedia di workspace audit; detail runtime belum dapat diperiksa.'] },
-    sources: ['vanillate-website/docs/WORKSPACE-CMS.md', 'vanillate-website/supabase/workspace-schema.sql'],
-    todos: ['Repo bot untuk daftar command, permissions, intents dan cooldown', 'Identitas: tagline, status, versi, tanggal rilis', 'Application ID, invite dan halaman produk', 'Visual dan SEO', 'Konfigurasi runtime aktual, channel/role dan rate limit', 'Hosting, nama proses dan changelog'],
+    identity: { tagline: null, description: 'Bot Discord manajemen kerja: tugas, absensi, laporan, kalender, notifikasi dan konfigurasi tim. Semua pengaturan dikelola di Discord lewat /developer, tidak ada halaman CMS.', category: 'Produktivitas', status: null, version: null, releasedAt: null },
+    links: links('/admin/bots#workspace'), commands: [command('dashboard', 'Pusat kendali pekerjaan', 'Kerja'), command('developer', 'Pusat pengaturan sistem', 'Pengaturan')], features: ['Tugas', 'Jadwal kerja', 'Tim & role', 'Target / OKR', 'Automation', 'Welcome & onboarding', 'Feature toggle', 'Monitor RSS'],
+    releases: [], operations: { process: 'vanillate', hosting: null, telemetry: null, notes: ['Tidak memakai Supabase. Data disimpan di berkas JSON di host bot.'] },
+    sources: ['Vanillate-Workspace/README.md', 'Vanillate-Workspace/src/commands/'],
+    todos: ['Permissions, intents dan cooldown', 'Identitas: tagline, status, versi, tanggal rilis', 'Application ID, invite dan halaman produk', 'Visual dan SEO', 'Konfigurasi runtime aktual, channel/role dan rate limit', 'Hosting dan changelog'],
   },
   {
     ...empty(), slug: 'vanillate-story', name: 'Vanillate Story', aliases: ['Story', 'Life Simulation RPG'], kind: 'feature', parentSlug: 'vanillateID',

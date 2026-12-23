@@ -34,17 +34,11 @@ test('semua halaman lama tetap ada dengan href yang sama', () => {
     showcase: '/admin/showcase', 'dev-tahu': '/admin/developer/tahu-bulat',
     'dev-story': '/admin/developer/story', 'dev-error': '/admin/developer/error',
     'dev-autoheal': '/admin/developer/autoheal', operasi: '/admin/operasi',
-    'ws-home': '/admin/workspace', 'ws-status': '/admin/workspace/status',
-    'ws-tasks': '/admin/workspace/tasks', 'ws-routines': '/admin/workspace/routines',
-    'ws-okr': '/admin/workspace/okr', 'ws-roles': '/admin/workspace/roles',
-    'ws-teams': '/admin/workspace/teams', 'ws-schedules': '/admin/workspace/schedules',
-    'ws-welcome': '/admin/workspace/welcome', 'ws-features': '/admin/workspace/features',
-    'ws-automation': '/admin/workspace/automation', 'ws-settings': '/admin/workspace/settings',
     ringkasan: '/admin/dashboard', blog: '/admin/blog', faq: '/admin/faq',
     produk: '/admin/produk', statistik: '/admin/statistik', logs: '/admin/logs',
     server: '/admin/server', team: '/admin/team', 'halaman-home': '/admin/halaman/home', 'partnership-overview': '/admin/partnership',
     'partnership-settings': '/admin/partnership/settings', 'blog-review': '/admin/blog/peninjauan',
-    'ws-okr': '/admin/workspace/okr', 'hub-server': '/admin/server-hub',
+    'hub-server': '/admin/server-hub',
     konten: '/admin/konten', 'after-dark': '/admin/after-dark',
   };
   for (const [key, h] of Object.entries(lama)) assert.equal(href.get(key), h, key);
@@ -103,7 +97,7 @@ test('pencarian: semua kata harus cocok, urutan bebas, tanpa beda huruf besar', 
   assert.ok(cari('KAMUS').includes('kata'));
   assert.ok(cari('bot kamus').includes('kata'));
   assert.ok(cari('kamus bot').includes('kata'));
-  assert.ok(cari('workspace tugas').includes('ws-tasks'));
+  assert.deepEqual(cari('workspace'), []); // dikelola dari Discord, bukan dari CMS
   assert.ok(cari('/admin/pemain').includes('pemain'));
   assert.deepEqual(cari('zzzxxx'), []);
   assert.deepEqual(cari('   '), []);
@@ -116,7 +110,7 @@ test('sub-menu tab: id sama dengan data-tab / tabSection di sumber halaman', asy
     'dev-home': 'developer/index', 'dev-tahu': 'developer/tahu-bulat', 'dev-story': 'developer/story',
     'dev-event': 'developer/event', 'hub-server': 'server-hub', 'dev-server': 'developer/kontrol-server',
     'dev-error': 'developer/error', 'dev-autoheal': 'developer/autoheal', 'blog-review': 'blog/peninjauan',
-    'blog-pengaturan': 'blog/pengaturan', 'ws-okr': 'workspace/okr', pemain: 'pemain', kata: 'kata', operasi: 'operasi',
+    'blog-pengaturan': 'blog/pengaturan', pemain: 'pemain', kata: 'kata', operasi: 'operasi',
     'partnership-settings': 'partnership/settings', operasi: 'operasi',
   };
   const semua = (d: typeof adminMenu): typeof adminMenu => d.flatMap((n) => [n, ...semua(n.items ?? [])]);
