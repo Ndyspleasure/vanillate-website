@@ -15,7 +15,7 @@ export interface BotRegistryEntry {
   runtime: { locale: string | null; defaults: Record<string, string | number | boolean>; featureFlags: string[]; defaultChannel: string | null; defaultRole: string | null; rateLimit: string | null };
   releases: { version: string; date: string; title: string }[];
   seo: { title: string | null; description: string | null; ogImage: string | null };
-  operations: { process: string | null; hosting: string | null; telemetry: 'system' | 'workspace' | null; notes: string[] };
+  operations: { process: string | null; hosting: string | null; telemetry: 'system' | null; notes: string[] };
   sources: string[];
   todos: string[];
 }

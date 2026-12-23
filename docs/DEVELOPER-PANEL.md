@@ -78,7 +78,7 @@ saat tab kembali tampak.
 | Interval | Halaman |
 |---|---|
 | 30 dtk | `/admin/developer` (Ringkasan & Sistem), `/admin/games` (pemantauan langsung; keduanya `idleMs: 0`, tidak berhenti sendiri) |
-| 60 dtk | `/admin/developer/polling`, `autoheal`, `broadcast` (riwayat), `error`, `sosial`, `share-server`, `/admin/operasi`, `/admin/kata`, `/admin/promo`, `/admin/workspace/status`, `/admin/partnership/history` (detail) |
+| 60 dtk | `/admin/developer/polling`, `autoheal`, `broadcast` (riwayat), `error`, `sosial`, `share-server`, `/admin/operasi`, `/admin/kata`, `/admin/promo`, `/admin/partnership/history` (detail) |
 
 - **Batas idle 30 menit** (opsi `idleMs`, bawaan 30 menit): bila tidak ada
   interaksi (pointerdown, keydown, wheel/scroll, touchstart) selama itu, polling
