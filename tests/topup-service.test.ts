@@ -1,7 +1,8 @@
 // Tes alur layanan Top Up (supabase/functions/_shared/topup/service.ts) dengan io palsu.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STORE_PHONE, checkout, recheckUnpaidSnap, dispatch, dokuError, dokuPhone, parseVaultBalance, inquiryErrorMessage, handlePaid, refresh, resolvePayment, previewSancayGame, syncGame, type IO } from '../supabase/functions/_shared/topup/service.ts';
+import { HINT, STORE_PHONE, checkout, priceHint, recheckUnpaidSnap, dispatch, dokuError, dokuPhone, parseVaultBalance, inquiryErrorMessage, handlePaid, refresh, resolvePayment, previewSancayGame, syncGame, type IO } from '../supabase/functions/_shared/topup/service.ts';
+import { timing } from '../supabase/functions/_shared/topup/logic.ts';
 import type { PayRoute } from '../supabase/functions/_shared/topup/logic.ts';
 
 type Call = { kind: string; name: string; args?: any };
@@ -713,4 +714,105 @@ test('recheckUnpaidSnap: pesanan iPaymu ikut dicek dari halaman invoice, dibatas
   assert.equal(await recheckUnpaidSnap(baru.io, { ...o, last_check_at: new Date().toISOString() }), false);
   assert.equal(baru.calls.length, 0);
   assert.equal(await recheckUnpaidSnap(mk().io, { ...o, pay_ref: null }), false);
+});
+
+// ─── Harga terbaru sebelum tagihan dan petunjuk harga Sancay (docs/TOPUP.md §3e) ───
+
+const lama = (ms: number) => new Date(Date.now() - ms).toISOString();
+const SANCAY_GAME = { status: 200, data: { game: { id: 1, name: 'ML' }, products: [{ id: 3312, name: '86', price: 22500, stock_status: 'available' }] } };
+const hargaSelect = (synced_at: string) => (q: string) =>
+  q.startsWith('topup_products') ? [{ game_slug: 'ml-id', synced_at }] : [];
+const ARGS = { invoice: 'VT261213AAAAAAAA', lookupKey: 'k', userId: null, input: { ...INPUT, expect_price: 23000 } };
+
+test('checkout: harga lama disinkronkan ke Sancay SEBELUM pesanan dibuat', async () => {
+  const { io, calls } = fakeIO({
+    select: hargaSelect(lama(8 * 86400_000)),
+    relay: (_m, p) => p === '/products/ml-id' ? SANCAY_GAME : { status: 200, data: { balance: 500000 } },
+    rpc: {
+      topup_sync_apply: () => ({ products: 1, cost_changed: 1 }),
+      topup_order_create: () => ({ ok: false, error: 'Harga nominal ini baru saja berubah. Periksa harga terbaru lalu coba lagi.', price_changed: true }),
+    },
+  });
+  const r = await checkout(io, ARGS);
+  assert.equal(r.ok, false);
+  const sync = calls.findIndex((c) => c.name === 'topup_sync_apply');
+  const buat = calls.findIndex((c) => c.name === 'topup_order_create');
+  assert.ok(sync >= 0 && sync < buat, 'sinkron selesai sebelum pesanan dibuat');
+  assert.equal(calls[sync].args.p_products[0].cost, 22500);
+  assert.equal(calls.some((c) => c.kind === 'duitku'), false, 'tidak ada tagihan');
+});
+
+test('checkout: harga yang baru disinkronkan tidak ditarik lagi', async () => {
+  const { io, calls } = fakeIO({ select: hargaSelect(lama(20_000)), rpc: { topup_order_create: () => ({ ok: false, error: 'x' }) } });
+  await checkout(io, ARGS);
+  assert.equal(calls.some((c) => c.name.startsWith('GET /products')), false);
+  assert.ok(calls.some((c) => c.name === 'topup_order_create'));
+});
+
+test('checkout: Sancay tidak terjangkau, harga basi ditolak sebelum ditagih, harga < 10 menit tetap jalan', async () => {
+  const basi = fakeIO({ select: hargaSelect(lama(11 * 60_000)) });
+  const r = await checkout(basi.io, ARGS);
+  assert.ok(!r.ok && /Harga terbaru sedang tidak bisa dicek/.test(r.error));
+  assert.equal(basi.calls.some((c) => c.name === 'topup_order_create'), false);
+  const baru = fakeIO({ select: hargaSelect(lama(5 * 60_000)), rpc: { topup_order_create: () => ({ ok: false, error: 'x' }) } });
+  await checkout(baru.io, ARGS);
+  assert.ok(baru.calls.some((c) => c.name === 'topup_order_create'));
+});
+
+test('checkout: nominal hilang atau habis setelah sinkron menyuruh halaman memuat ulang harga', async () => {
+  const { io } = fakeIO({
+    select: hargaSelect(lama(3600_000)), relay: () => SANCAY_GAME,
+    rpc: { topup_sync_apply: () => ({}), topup_order_create: () => ({ ok: false, error: 'Nominal ini tidak tersedia.' }) },
+  });
+  const r = await checkout(io, ARGS);
+  assert.ok(!r.ok && r.error.includes('Periksa harga terbaru'), 'penanda yang dibaca halaman beli');
+});
+
+const petunjuk = (games: any[], recent = 0) => fakeIO({
+  select: (q) => q.includes('synced_at=gte.') ? Array.from({ length: recent }, (_, i) => ({ slug: `r${i}` })) : q.includes('slug=in.') ? games : [],
+  relay: () => SANCAY_GAME, rpc: { topup_sync_apply: () => ({}) },
+});
+const ditarik = (calls: Call[]) => calls.filter((c) => c.name.startsWith('GET /products/')).map((c) => c.name.slice(14));
+
+test('petunjuk harga: jeda dihitung per game, bukan seluruh toko', async () => {
+  const { io, calls } = petunjuk([{ slug: 'baru', synced_at: lama(30_000) }, { slug: 'lama', synced_at: lama(5 * 60_000) }]);
+  const r = await priceHint(io, [{ game_slug: 'baru' }, { game_slug: 'lama' }, { game_slug: 'lama' }]);
+  assert.deepEqual(ditarik(calls), ['lama']);
+  assert.equal(r.synced, 1);
+});
+
+test('petunjuk harga: lebih dari 5 game ikut, dibatasi per kabar dan jatah 10 menit', async () => {
+  const games = Array.from({ length: 40 }, (_, i) => ({ slug: `g${i}`, synced_at: lama(3600_000) }));
+  const ch = games.map((g) => ({ game_slug: g.slug }));
+  const a = petunjuk(games);
+  await priceHint(a.io, ch);
+  assert.equal(ditarik(a.calls).length, HINT.perCall);
+  const b = petunjuk(games, HINT.budget - 3);
+  await priceHint(b.io, ch);
+  assert.equal(ditarik(b.calls).length, 3, 'sisa jatah');
+  const c = petunjuk(games, HINT.budget);
+  await priceHint(c.io, ch);
+  assert.equal(ditarik(c.calls).length, 0, 'kabar palsu beruntun tidak membanjiri relay');
+});
+
+test('petunjuk harga: isi yang tidak dikenali tidak menyentuh database', async () => {
+  const { io, calls } = petunjuk([]);
+  for (const x of [null, 'x', [null], [{ game_slug: 'a),or=(1' }]]) await priceHint(io, x);
+  assert.equal(calls.length, 0);
+});
+
+test('checkout: Sancay membatasi laju, harga dicek ulang sebentar lagi', async () => {
+  const asli = timing.pause;
+  timing.pause = async () => {};
+  try {
+    let n = 0;
+    const { io, calls } = fakeIO({
+      select: hargaSelect(lama(3600_000)),
+      relay: (_m, p) => !p.startsWith('/products') ? { status: 200, data: {} } : ++n < 3 ? { status: 429, data: { message: 'temporarily busy. Retry after 10 seconds.' } } : SANCAY_GAME,
+      rpc: { topup_sync_apply: () => ({}), topup_order_create: () => ({ ok: false, error: 'x' }) },
+    });
+    await checkout(io, ARGS);
+    assert.equal(ditarik(calls).length, 3);
+    assert.ok(calls.some((c) => c.name === 'topup_order_create'));
+  } finally { timing.pause = asli; }
 });
