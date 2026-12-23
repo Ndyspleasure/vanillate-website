@@ -214,7 +214,18 @@ async function list() {
   };
 }
 
+/**
+ * Id tanpa awalan jenis (dibuat lewat konektor) tidak menunjukkan jenis
+ * dokumennya. Tolak bila id itu ternyata milik dokumen berjenis lain, supaya aksi
+ * artikel tidak pernah menimpa atau menghapus penulis/kategori, dan sebaliknya.
+ */
+async function assertDocType(id: string, type: string) {
+  const n = await sanityQuery<number>(`count(*[_id in [$id, $draft] && _type != $type])`, { id, draft: draftId(id), type });
+  if (n > 0) throw new HttpError(400, 'BAD_REQUEST');
+}
+
 async function loadPair(id: string): Promise<{ pub: any | null; draft: any | null }> {
+  await assertDocType(id, TYPES.post);
   const docs = await sanityQuery<any[]>(
     `*[_id in [$id, $draft]]{ ..., "mainImageUrl": mainImage.asset->url }`,
     { id, draft: draftId(id) },
@@ -326,6 +337,7 @@ async function saveTaxonomy(kind: 'author' | 'category', body: any) {
   const { doc, errors } = kind === 'author' ? authorDocument(id, body?.data) : categoryDocument(id, body?.data);
   if (!doc) throw new HttpError(422, 'VALIDATION', { details: errors });
   const type = kind === 'author' ? TYPES.author : TYPES.category;
+  await assertDocType(id, type);
   const slug = (doc.slug as { current: string }).current;
   const n = await sanityQuery<number>(
     `count(*[_type == $type && _id != $id && slug.current == $slug])`,
@@ -338,6 +350,7 @@ async function saveTaxonomy(kind: 'author' | 'category', body: any) {
 
 async function deleteTaxonomy(kind: 'author' | 'category', body: any) {
   if (!isDocId(body?.id, kind)) throw new HttpError(400, 'BAD_REQUEST');
+  await assertDocType(body.id, kind === 'author' ? TYPES.author : TYPES.category);
   const n = await sanityQuery<number>(`count(*[references($id)])`, { id: body.id });
   if (n > 0) throw new HttpError(409, 'IN_USE', { count: n });
   await sanityMutate([{ delete: { id: body.id } }]);

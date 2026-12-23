@@ -178,6 +178,8 @@ Id: `post-<uuid>`, `author-<uuid>`, `category-<uuid>`; draft = `drafts.<id>`. **
 titik di id dokumen terbit: Sanity menyembunyikan id bertitik dari pembaca tanpa token
 (walau dataset public), sehingga build situs tidak melihatnya. Id lama `post.<uuid>` masih
 diterima `isDocId`, tetapi sudah dimigrasi ke format baru.
+Dokumen yang dibuat lewat konektor Sanity ber-id UUID polos (atau `expansion-<tahun>-…`); `isDocId`
+menerimanya, dan `assertDocType` di `index.ts` memastikan `_type` sebelum menulis atau menghapus.
 Penulis/kategori yang masih dipakai artikel (termasuk draft) tidak bisa dihapus.
 
 ### Kuota Sanity (paket Free)

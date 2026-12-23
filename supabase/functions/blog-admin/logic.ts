@@ -47,6 +47,10 @@ const ASSET_ID = /^image-[a-f0-9]{20,64}-\d{1,5}x\d{1,5}-(jpg|jpeg|png|webp|gif|
 // dengan titik dari pembaca tanpa token walau dataset public, jadi build situs
 // tidak bisa melihatnya. '.' tetap diterima untuk dokumen lama.
 const DOC_ID = /^(post|author|category)[.-][a-z0-9-]{8,64}$/;
+// Dokumen yang dibuat lewat konektor Sanity (mis. routine blog GPT) ber-id tanpa
+// awalan jenis: UUID polos atau slug seperti `expansion-2026-bookmark-discord`.
+// Jenisnya tidak terbaca dari id, jadi index.ts memastikan _type sebelum menulis.
+const FOREIGN_ID = /^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|expansion-\d{4}-[a-z0-9-]{1,80})$/;
 const FAQ_REF = /^[a-z0-9-]{1,80}\/[a-z0-9-]{1,120}$/;
 
 export type Role = 'owner' | 'admin' | 'viewer';
@@ -60,7 +64,9 @@ export function allowedOrigin(origin: string | null, allowed: string[]): string 
 }
 
 export function isDocId(id: unknown, kind?: 'post' | 'author' | 'category'): id is string {
-  if (typeof id !== 'string' || !DOC_ID.test(id)) return false;
+  if (typeof id !== 'string') return false;
+  if (FOREIGN_ID.test(id)) return true;
+  if (!DOC_ID.test(id)) return false;
   return !kind || id.startsWith(`${kind}.`) || id.startsWith(`${kind}-`);
 }
 
