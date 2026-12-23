@@ -9,7 +9,7 @@ import { finalMail, finalMailKey, sendTopupMail, type TopupMail } from './mail.t
 import {
   dokuBase, dokuHeaders, dokuPaid, dokuStatusPath, DOKU_CHECKOUT_PATH,
   duitkuBase, duitkuDatetime, duitkuInquirySignature, duitkuMethodMinimum, duitkuMethodsSignature, duitkuStatusSignature,
-  fromSancayState, gameRow, midtransApiBase, midtransAuth, midtransPaid, midtransSnapUrl, payTotal, previewGame, productRows,
+  fromSancayState, gameRow, midtransApiBase, midtransAuth, midtransPaid, midtransSnapUrl, payExpiryMin, payTotal, previewGame, productRows,
   relayHeaders, resolveRoutes, retryableSancayError, rupiah,
   type Gateway, type GatewayMethod, type PayRoute, type PriceRule, type ResolvedRoute,
 } from './logic.ts';
@@ -475,6 +475,10 @@ export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult>
   // Satu pesanan = satu tagihan di satu gateway. Gateway dicatat dulu supaya kabar
   // lunas dari gateway lain tidak pernah diterima untuk pesanan ini.
   await io.rpc('topup_order_set_gateway', { p_invoice: a.invoice, p_gateway: pick.gateway });
+  // Batas bayar mengikuti metode dan gateway, supaya invoice tidak menjanjikan
+  // waktu lebih lama daripada umur kode bayarnya.
+  const expiryMin = payExpiryMin(route.expiry_min, pick.gateway, pick.gatewayCode, created.expiry_min);
+  if (expiryMin !== created.expiry_min) await io.rpc('topup_order_set_expiry', { p_invoice: a.invoice, p_minutes: expiryMin });
   const returnUrl = `${io.env.siteUrl}/topup/invoice/?id=${a.invoice}&k=${a.lookupKey}`;
   const productDetails = `${created.game_name} ${created.product_name}`;
 
@@ -489,7 +493,7 @@ export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult>
     const res = await io.snap!('POST', SNAP_CREATE_VA_PATH, snapCreateVaBody({
       psid: snapVa.psid, customerNo, channel: snapVa.channel, invoice: a.invoice, amount: total,
       name: 'Vanillate Top Up', email: a.input.email ?? null, phone: dokuPhone(a.input.wa),
-      expiryMin: created.expiry_min,
+      expiryMin,
     }));
     const vaNo = res.status < 300 ? snapVaNumber(res.data) : null;
     if (vaNo) {
@@ -513,7 +517,7 @@ export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult>
         auto_redirect: true,
         line_items: [{ id: String(a.input.product_id), name: productDetails.slice(0, 50), price: total, quantity: 1 }],
       },
-      payment: { payment_due_date: created.expiry_min, payment_method_types: [pick.gatewayCode] },
+      payment: { payment_due_date: expiryMin, payment_method_types: [pick.gatewayCode] },
       customer: { name: 'Vanillate Top Up', email: a.input.email ?? 'topup@vanillate.id', ...(dokuPhone(a.input.wa) ? { phone: dokuPhone(a.input.wa) } : {}) },
       // Notifikasi pesanan ini selalu ke topup-webhook, tidak bergantung setelan per channel di Back Office.
       additional_info: { override_notification_url: io.env.callbackUrl },
@@ -531,7 +535,7 @@ export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult>
     const res = await io.relay('POST', '/ipaymu/payment', {
       invoice: a.invoice, amount: total, method, channel, name: 'Vanillate Top Up',
       email: a.input.email ?? 'topup@vanillate.id', phone: dokuPhone(a.input.wa) ?? STORE_PHONE,
-      product: productDetails.slice(0, 100), expiry_min: created.expiry_min, return_url: returnUrl,
+      product: productDetails.slice(0, 100), expiry_min: expiryMin, return_url: returnUrl,
     });
     const d = res.data ?? {};
     const trx = ipaymuTrx(d.trx_id);
@@ -549,7 +553,7 @@ export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult>
         item_details: [{ id: String(a.input.product_id), price: total, quantity: 1, name: productDetails.slice(0, 50) }],
         customer_details: { email: a.input.email ?? 'topup@vanillate.id', ...(a.input.wa ? { phone: a.input.wa } : {}) },
         enabled_payments: [pick.gatewayCode],
-        expiry: { unit: 'minutes', duration: created.expiry_min },
+        expiry: { unit: 'minutes', duration: expiryMin },
         callbacks: { finish: returnUrl },
       });
     } catch (err) {
@@ -575,7 +579,7 @@ export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult>
         customerVaName: 'Vanillate Top Up',
         callbackUrl: io.env.callbackUrl,
         returnUrl,
-        expiryPeriod: created.expiry_min,
+        expiryPeriod: expiryMin,
         signature: await duitkuInquirySignature(mc, a.invoice, total, key),
       });
     } catch (err) {

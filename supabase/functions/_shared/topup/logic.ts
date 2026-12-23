@@ -350,6 +350,28 @@ export interface PayRoute {
   doku_snap_channel?: string | null; doku_snap_psid?: string | null;
   /** iPaymu: 'metode:channel', mis. va:bri, cstore:alfamart, qris:mpm. */
   ip_code?: string | null; ip_fee_pct?: number; ip_fee_flat?: number; ip_min?: number; ip_fee_checked_at?: string | null;
+  /** Batas bayar metode ini (menit). Kosong = ikut batas bayar toko. */
+  expiry_min?: number | null;
+}
+
+/**
+ * Masa berlaku kode bayar yang dibatasi iPaymu (docs.ipaymu.com, Direct Payment),
+ * dalam menit. fixed = tidak bisa diatur, jadi angka ini selalu berlaku di iPaymu.
+ */
+export const IPAYMU_EXPIRY: Record<string, { max: number; fixed: boolean }> = {
+  'qris:mpm': { max: 5, fixed: true },
+  'va:bri': { max: 120, fixed: false },
+  'va:bsi': { max: 180, fixed: false },
+  'va:bca': { max: 720, fixed: true },
+  'cstore:alfamart': { max: 1440, fixed: true },
+};
+
+/** Batas bayar pesanan (menit): setelan metode, atau batas toko, tidak melebihi batas gateway. */
+export function payExpiryMin(expiryMin: number | null | undefined, gateway: Gateway, gatewayCode: string, storeMin: number): number {
+  const own = Number(expiryMin);
+  const want = Number.isInteger(own) && own >= 5 && own <= 1440 ? own : storeMin;
+  const cap = gateway === 'ipaymu' && Object.hasOwn(IPAYMU_EXPIRY, gatewayCode) ? IPAYMU_EXPIRY[gatewayCode].max : null;
+  return cap === null ? want : Math.min(want, cap);
 }
 
 /** Metode Duitku dari getpaymentmethod (biaya untuk nominal yang ditanyakan). */

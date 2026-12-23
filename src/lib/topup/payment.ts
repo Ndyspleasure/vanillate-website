@@ -2,6 +2,8 @@
 // tests/topup-payment.test.ts. Aturan pemilihan gateway ada di
 // supabase/functions/_shared/topup/logic.ts (resolveRoutes); docs/TOPUP-PEMBAYARAN.md.
 
+import { IPAYMU_EXPIRY } from '../../../supabase/functions/_shared/topup/logic.ts';
+
 export const GATEWAY_LABEL: Record<string, string> = { duitku: 'Duitku', midtrans: 'Midtrans', doku: 'DOKU', ipaymu: 'iPaymu' };
 
 export const MODE_LABEL: Record<string, string> = {
@@ -73,6 +75,27 @@ export function parseDuitkuCodes(raw: string): { ok: true; codes: string[] } | {
  */
 export function kolomTerkunci(row: object, codeColumn: string, label: string): string | null {
   return codeColumn in row ? null : `${label} belum bisa diisi karena kolomnya belum ada di database. Terapkan ulang supabase/topup.sql, lalu muat ulang halaman ini.`;
+}
+
+/** Batas bayar per metode dalam menit. Kosong = ikut batas bayar toko (halaman Katalog). */
+export function parseBatasBayar(raw: string): { ok: true; minutes: number | null } | { ok: false; error: string } {
+  const c = raw.trim();
+  if (!c) return { ok: true, minutes: null };
+  const n = Number(c);
+  if (!Number.isInteger(n) || n < 5 || n > 1440) return { ok: false, error: 'Batas bayar 5 sampai 1440 menit (24 jam). Kosongkan untuk mengikuti batas bayar toko.' };
+  return { ok: true, minutes: n };
+}
+
+const lama = (menit: number) => (menit >= 60 ? `${menit / 60} jam` : `${menit} menit`);
+
+/** Penjelasan batas masa berlaku dari iPaymu untuk kode ini. null = tidak ada batas khusus. */
+export function catatanBatasIpaymu(ipCode: string | null | undefined): string | null {
+  const b = ipCode && Object.hasOwn(IPAYMU_EXPIRY, ipCode) ? IPAYMU_EXPIRY[ipCode] : null;
+  if (!b) return null;
+  if (!b.fixed) return `Lewat iPaymu maksimal ${lama(b.max)}.`;
+  return b.max < 60
+    ? `Lewat iPaymu selalu ${lama(b.max)}, angka yang lebih besar tidak dipakai.`
+    : `Kode bayar iPaymu selalu aktif ${lama(b.max)}. Angka ini hanya mengatur batas di invoice.`;
 }
 
 /** Tarif Midtrans, DOKU, atau iPaymu perlu dicek ulang bila terakhir diperiksa lebih dari 90 hari lalu. */

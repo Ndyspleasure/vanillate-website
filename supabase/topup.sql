@@ -1577,13 +1577,18 @@ begin
   end if;
 end $$;
 
+-- Batas bayar per metode (menit). NULL = ikut topup_settings.pay_expiry_min.
+-- Batas dari gateway (mis. QRIS iPaymu 5 menit) diterapkan di logic.ts payExpiryMin.
+alter table public.topup_pay_methods
+  add column if not exists expiry_min integer check (expiry_min is null or expiry_min between 5 and 1440);
+
 alter table public.topup_pay_methods enable row level security;
 revoke all on public.topup_pay_methods from anon, authenticated;
 grant select, insert, delete on public.topup_pay_methods to authenticated;
 grant update (name, kind, sort, mode, duitku_codes, midtrans_code, mt_fee_pct, mt_fee_flat, mt_min, mt_fee_checked_at,
               doku_code, doku_fee_pct, doku_fee_flat, doku_min, doku_fee_checked_at,
               doku_snap_channel, doku_snap_psid,
-              ip_code, ip_fee_pct, ip_fee_flat, ip_min, ip_fee_checked_at, updated_at)
+              ip_code, ip_fee_pct, ip_fee_flat, ip_min, ip_fee_checked_at, expiry_min, updated_at)
   on public.topup_pay_methods to authenticated;
 grant all on public.topup_pay_methods to service_role;
 drop policy if exists "admin baca topup_pay_methods" on public.topup_pay_methods;
@@ -1611,6 +1616,23 @@ as $$
 begin
   if p_gateway not in ('duitku', 'midtrans', 'doku', 'ipaymu') then raise exception 'gateway tidak valid'; end if;
   update public.topup_orders set pay_gateway = p_gateway, updated_at = now()
+   where invoice = p_invoice and status = 'unpaid' and pay_ref is null;
+  return found;
+end;
+$$;
+
+-- Batas bayar pesanan mengikuti metode yang dipilih. Dipanggil sebelum tagihan
+-- dibuat, hanya bila berbeda dari batas bawaan toko. Dihitung dari created_at,
+-- jadi memanggilnya dua kali tidak memperpanjang waktu.
+create or replace function public.topup_order_set_expiry(p_invoice text, p_minutes integer)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if p_minutes is null or p_minutes not between 5 and 1440 then raise exception 'batas bayar tidak valid'; end if;
+  update public.topup_orders set pay_expires_at = created_at + make_interval(mins => p_minutes), updated_at = now()
    where invoice = p_invoice and status = 'unpaid' and pay_ref is null;
   return found;
 end;
@@ -2362,6 +2384,7 @@ begin
     'public.topup_price_now(integer)',
     'public.topup_order_set_payment(text, integer, integer, text, text, text, text, text)',
     'public.topup_order_set_gateway(text, text)',
+    'public.topup_order_set_expiry(text, integer)',
     'public.topup_order_cancel(text, text, text, text)',
     'public.topup_order_mark_paid(text, integer, text)',
     'public.topup_order_claim_dispatch(text)',
