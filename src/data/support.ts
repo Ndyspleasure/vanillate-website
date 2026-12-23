@@ -54,6 +54,13 @@ export const supportEmail = String(
   import.meta.env.PUBLIC_SUPPORT_EMAIL || FALLBACK_EMAIL,
 ).trim();
 
+/**
+ * Lokasi usaha yang tampil di `/topup/kontak`. Harus sama dengan data yang
+ * terdaftar di payment gateway (iPaymu); bila pindah alamat, ubah di keduanya.
+ */
+export const businessAddress =
+  'Ciketing Barat, RT 002/RW 003, Kelurahan Ciketing Udik, Kecamatan Bantargebang, Kota Bekasi, Jawa Barat 17153';
+
 /** Batas & konstanta form. Dipakai bersama oleh UI dan validasi. */
 export const supportConfig = {
   /** Prefix Support ID: VS = Vanillate Support. */

@@ -71,7 +71,7 @@ ketentuan, dan kontak (juga yang biasa diminta payment gateway).
 | `/topup/faq` | FAQ lengkap: Pemesanan, Pembayaran, Proses dan status, Pesanan gagal dan refund, Saldo | Isi di `src/data/store-info.ts` (satu sumber dengan `FAQPage`). FAQ ringkas beranda tetap dari CMS |
 | `/topup/refund` | Kapan dana kembali (tabel keadaan), yang tidak bisa dikembalikan, saldo atau transfer, langkah transfer, aturan saldo | Satu-satunya tempat aturan refund lengkap |
 | `/topup/ketentuan` | Syarat dan Ketentuan (alamat lama, sudah ada) | §5 dan §6 hanya ringkasan supaya aturan tidak tertulis dua kali; id `#refund` tetap |
-| `/topup/kontak` | Kanal resmi, cara lapor pesanan, yang perlu disiapkan, identitas toko | Laporan pesanan terisi otomatis tetap di `/support#lapor-pesanan` |
+| `/topup/kontak` | Kanal resmi, lokasi usaha dan nomor telepon (`businessAddress` dan `whatsappNumber` di `src/data/support.ts`, wajib sama dengan data di iPaymu), cara lapor pesanan, yang perlu disiapkan, identitas toko | Laporan pesanan terisi otomatis tetap di `/support#lapor-pesanan` |
 
 Keempatnya saling menaut lewat `src/components/topup/StoreInfoNav.astro`,
 statis, nol query. Teks dijaga `tests/store-info.test.ts` (tanpa tanda pisah,

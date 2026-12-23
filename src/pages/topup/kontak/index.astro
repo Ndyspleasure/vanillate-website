@@ -1,14 +1,14 @@
 ---
 // Kontak Vanillate Store (docs/BERANDA-TOKO.md §4a). Halaman mandiri supaya
 // punya alamat sendiri untuk pembeli dan pemeriksaan payment gateway.
-// Nomor WhatsApp dan email dari src/data/support.ts (env saat build), tidak
+// Nomor telepon, email, dan lokasi usaha dari src/data/support.ts (env saat build), tidak
 // ditulis ulang di sini. Laporan pesanan yang terisi otomatis tetap di
 // /support#lapor-pesanan. Halaman statis, nol query.
 import BaseLayout from '@layouts/BaseLayout.astro';
 import Icon from '@components/Icon.astro';
 import StoreInfoNav from '@components/topup/StoreInfoNav.astro';
 import { site } from '@data/site';
-import { buildDirectMailtoUrl, buildDirectWhatsappUrl, formatWhatsappNumber, supportEmail } from '@data/support';
+import { businessAddress, buildDirectMailtoUrl, buildDirectWhatsappUrl, formatWhatsappNumber, supportEmail } from '@data/support';
 import { url } from '@utils/url';
 
 const A = 'font-medium text-amber-700 dark:text-amber-400 underline';
@@ -18,7 +18,7 @@ const H2 = 'font-display text-xl md:text-2xl font-semibold tracking-tight';
 const kanal = [
   {
     icon: 'whatsapp' as const,
-    title: 'WhatsApp',
+    title: 'Telepon dan WhatsApp',
     value: formatWhatsappNumber(),
     href: buildDirectWhatsappUrl(),
     newTab: true,
@@ -44,7 +44,7 @@ const siapkan = [
 
 <BaseLayout
   title="Kontak"
-  description={`Hubungi ${site.name} lewat WhatsApp atau email untuk pertanyaan top up, laporan pesanan, dan pengembalian dana.`}
+  description={`Hubungi ${site.name} lewat WhatsApp, telepon, atau email. Lihat juga lokasi usaha kami di Kota Bekasi, Jawa Barat.`}
 >
   <section class="container-page max-w-3xl pt-10 md:pt-16 pb-8">
     <h1 class="font-display font-semibold tracking-tightest text-3xl md:text-4xl leading-tight">Kontak {site.name}</h1>
@@ -76,6 +76,11 @@ const siapkan = [
     <p class="mt-4 text-sm text-ink-600 dark:text-cream-200/80">
       Hanya nomor dan email di atas yang resmi. Kami tidak pernah meminta PIN, kode OTP, kata sandi akun game, atau biaya untuk memproses pengembalian dana.
     </p>
+  </section>
+
+  <section class="container-page max-w-3xl pb-10">
+    <h2 class={H2}>Lokasi usaha</h2>
+    <address class="mt-3 not-italic text-ink-700 dark:text-cream-200/90 leading-relaxed">{businessAddress}</address>
   </section>
 
   <section class="container-page max-w-3xl pb-10">
