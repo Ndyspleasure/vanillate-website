@@ -190,3 +190,85 @@ test('matchKey mengenali dua satuan tanpa menjumlahkannya', () => {
   assert.notEqual(key('2 GB + 1 GB'), key('3 GB'));
   assert.equal(key('1.000 Goldstar + 60 Extra Goldstar'), key('1000 goldstar + 60 extra goldstar'));
 });
+
+// ─── Nominal kembar di toko (pemeriksaan katalog 2026-12-23) ─────────────────
+
+const samaSemua = (...isi: [string, string][]) => {
+  const kunci = isi.map(([label, game]) => matchKey(label, game));
+  for (const k of kunci) {
+    assert.equal(k.key, kunci[0].key, k.label);
+    assert.equal(k.confident, true, k.label);
+  }
+  return kunci[0].key;
+};
+
+test('matchKey: rincian bonus dalam kurung tidak membuat nominal berbeda', () => {
+  assert.equal(samaSemua(
+    ['MOBILE LEGENDS 42 Diamond', 'Mobile Legends (ID)'],
+    ['42 Diamond ( 39 + 3 Bonus )', 'Mobile Legends (ID)'],
+    ['42 Diamond ( 38 + 4 Bonus )', 'Mobile Legends (ID)'],
+  ), 'diamond:42');
+  assert.equal(key('Magic Chess 14 (13+1) Diamonds (Malaysia)', 'Magic Chess (Malaysia)'), 'diamond:14');
+  // Rincian yang tidak cocok dengan angka di depannya tetap dianggap berbeda.
+  assert.notEqual(key('100 Diamonds (50 + 5 Bonus)'), 'diamond:100');
+});
+
+test('matchKey: nama game dan wilayah milik game sendiri dibuang', () => {
+  assert.equal(samaSemua(
+    ['475 VP', 'Valorant (MY)'],
+    ['Valorant 475 VP (Malaysia)', 'Valorant (Malaysia)'],
+    ['Valorant (Malaysia) - 475 VP (Instant)', 'Valorant (Malaysia)'],
+  ), 'vp:475');
+  assert.equal(key('GAME FREE FIRE 5 Diamonds', 'FREE FIRE'), key('Free Fire 5 Diamond', 'FREE FIRE'));
+  assert.equal(key('PUBG Mobile Global 60 UC', 'PUBG MOBILE (Global)'), key('57 + 3 Extra UC', 'PUBG Mobile (GLOBAL)'));
+  assert.equal(key('Mobile Legends 24 Diamonds (Turkey)', 'Mobile Legends Turkey'), 'diamond:24');
+  // Wilayah lain tetap menjadi pembeda.
+  assert.notEqual(key('475 VP (Malaysia)', 'Valorant (PH)'), 'vp:475');
+});
+
+test('matchKey: voucher dengan mata uang dan nilai sama disamakan', () => {
+  assert.equal(samaSemua(
+    ['5 USD', 'Razer Gold Gift Card (US)'],
+    ['Razer Gold United States (USD) - Razer Gold PIN (US) - USD 5', 'Razer Gold United States (USD)'],
+  ), 'usd:5');
+  assert.equal(samaSemua(
+    ['30 MYR', 'PlayStation Gift Card (MY)'],
+    ['PlayStation Network Card (MY) - RM30 PSN Card', 'PlayStation Network Card (MY)'],
+    ['PSN Card RM 30 MY', 'PlayStation Network Card (MY)'],
+  ), 'myr:30');
+  assert.equal(key('Xbox Live Gift Card (BR) - Xbox Live Gift Card (BR) - R$5', 'Xbox Live Gift Card (BR)'), 'brl:5');
+  assert.equal(key('Razer Gold Global (USD) - Razer Gold PIN (USD) - (1)', 'Razer Gold Global (USD)'), 'usd:1');
+  // Mata uang atau jenis berbeda, dan label negara lain, tidak disamakan.
+  assert.notEqual(key('200 USD', 'PlayStation Gift Card (SA)'), key('200 SAR', 'PlayStation Gift Card (SA)'));
+  assert.notEqual(key('Nintendo Hong Kong 100 HKD', 'Nintendo eShop Gift Card (MX)'), 'hkd:100');
+  assert.notEqual(key('$25 Gift Card', 'Xbox Gift Card (CA)'), key('25 CAD', 'Xbox Gift Card (CA)'));
+});
+
+test('matchKey: bonus top up pertama memuat dasar dan bonusnya', () => {
+  assert.equal(samaSemua(
+    ['First Top Up 50 + 50 Diamonds', 'Mobile Legends (ID)'],
+    ['First Recharge Double Bonus (50 + 50)', 'Mobile Legends (ID)'],
+    ['First Recharge: 100 Diamonds (50+50)', 'Mobile Legends (PH)'],
+    ['100 ( 50 + 50) Diamonds - First Top Up', 'Mobile Legends (SG)'],
+    ['Magic Chess 100 (50+50) Diamonds First Recharge (Malaysia)', 'Magic Chess (Malaysia)'],
+  ), 'first top-up:50+50');
+  assert.equal(samaSemua(
+    ['50 + 5 Diamonds (First Top-Up Bonus)', 'Mobile Legends Global'],
+    ['Mobile Legends First Top Up 50+5 Diamonds (Global)', 'MOBILE LEGENDS (Global)'],
+  ), 'diamond:55|first top-up bonus');
+  assert.notEqual(key('First Top Up 50 + 50 Diamonds'), key('100 Diamonds'));
+  // Jumlah bonus tidak tertulis, atau tidak jelas dasar atau total: jangan ditebak.
+  assert.equal(matchKey('First Top Up 50+Bonus Diamonds', 'Mobile Legends').confident, false);
+  assert.notEqual(key('500 + 500 Diamonds (First Recharge)'), key('First Recharge 1000 (500 + 500 Bonus)'));
+});
+
+test('matchKey: ejaan paket disamakan, jenis paket tetap berbeda', () => {
+  assert.equal(key('425 Wild Cores', 'League of Legends: Wild Rift (PH)'), key('League of Legends: Wild Rift (PH) - 425 Cores', 'League of Legends: Wild Rift (PH)'));
+  assert.equal(key('Monochrome x300 + 30'), key('300 + 30 Monochrome'));
+  assert.equal(key('Weekly Diamond Pass x2'), key('MOBILE LEGENDS Weekly Diamond Pass 2x', 'Mobile Legends (ID)'));
+  assert.equal(key('1 Week Tinder Plus', 'Tinder Gift Card (BR)'), key('Tinder Voucher (BR) - Tinder Plus 1 Week', 'Tinder Voucher (BR)'));
+  const beda = ['1 Week Tinder Plus', '1 Week Tinder Gold', '1 Month Tinder Plus', '1 Week Tinder Platinum'].map((l) => key(l, 'Tinder Gift Card (BR)'));
+  assert.equal(new Set(beda).size, 4);
+  assert.notEqual(key('65 B-Chips'), key('65 Crystals'));
+  assert.notEqual(key('60 Gold'), key('60 Ult Tokens'));
+});
