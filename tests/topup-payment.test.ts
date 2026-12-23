@@ -9,7 +9,7 @@ import {
   ipaymuReady, relayHeaders, verifyRelayHook, IPAYMU_HOOK_PATH,
   resolveRoutes, routeCandidates, sha512Hex, verifyMidtransNotification, type PayRoute,
 } from '../supabase/functions/_shared/topup/logic.ts';
-import { parseDokuCode, parseDuitkuCodes, parseIpaymuCode, parseSnapVa, tarifBasi } from '../src/lib/topup/payment.ts';
+import { kolomTerkunci, parseDokuCode, parseDuitkuCodes, parseIpaymuCode, parseSnapVa, tarifBasi } from '../src/lib/topup/payment.ts';
 
 const route = (code: string, extra: Partial<PayRoute> = {}): PayRoute => ({
   code, name: code, kind: 'other', sort: 10, mode: 'auto', duitku_codes: [], midtrans_code: null,
@@ -239,4 +239,11 @@ test('iPaymu: nomor toko cadangan sama dengan nomor support di website', () => {
     pick('../supabase/functions/_shared/topup/service.ts', /STORE_PHONE = '([0-9]+)'/),
     pick('../src/data/support.ts', /FALLBACK_WHATSAPP = '([0-9]+)'/),
   );
+});
+
+test('model CMS: kolom iPaymu yang belum ada dijelaskan, bukan dibuang diam-diam', () => {
+  assert.match(kolomTerkunci({ code: 'QRIS' }, 'ip_code', 'iPaymu')!, /iPaymu belum bisa diisi.*topup\.sql/);
+  assert.equal(kolomTerkunci({ code: 'QRIS', ip_code: null }, 'ip_code', 'iPaymu'), null, 'kolom ada walau kosong');
+  const page = readFileSync(new URL('../src/pages/admin/topup/pembayaran.astro', import.meta.url), 'utf8');
+  assert.match(page, /const kunci = kolomTerkunci\(r, t\.code, t\.label\);\s+if \(kunci\) return/, 'sel terkunci menampilkan penjelasan');
 });

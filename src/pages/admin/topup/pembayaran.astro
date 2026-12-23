@@ -57,7 +57,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
   import { getSupabase } from '@/lib/supabase';
   import { esc, stateBlock, pesanError } from '@/lib/admin-ui';
   import { adminAction, rp, tgl } from '@/lib/topup/admin';
-  import { GATEWAY_LABEL, MODE_LABEL, parseDokuCode, parseDuitkuCodes, parseIpaymuCode, parseSnapVa, tarifBasi, type PreviewRow } from '@/lib/topup/payment';
+  import { GATEWAY_LABEL, MODE_LABEL, kolomTerkunci, parseDokuCode, parseDuitkuCodes, parseIpaymuCode, parseSnapVa, tarifBasi, type PreviewRow } from '@/lib/topup/payment';
 
   type Route = {
     code: string; name: string; kind: string; sort: number; mode: string; duitku_codes: string[]; midtrans_code: string | null;
@@ -150,6 +150,8 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
 
   function tarifCell(r: Route, gw: TarifGw, dis: string) {
     const t = TARIF[gw];
+    const kunci = kolomTerkunci(r, t.code, t.label);
+    if (kunci) return `<td class="py-2 pr-3" data-gw="${gw}"><p class="max-w-xs text-xs text-amber-700 dark:text-amber-400">${esc(kunci)}</p></td>`;
     const x = r as unknown as Record<string, any>;
     const checked = x[t.checked] as string | null;
     const basi = tarifBasi(checked);
@@ -246,8 +248,8 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     if (!mt) return;
     const dc = tarifPatch(tr, r, 'doku');
     if (!dc) return;
-    // Kolom ip_* belum ada sebelum supabase/topup.sql diterapkan ulang: jangan ikut disimpan.
-    const ip = 'ip_code' in r ? tarifPatch(tr, r, 'ipaymu') : {};
+    // Kolom belum ada: selnya hanya berisi penjelasan (tarifCell), jadi tidak ada yang disimpan.
+    const ip = kolomTerkunci(r, 'ip_code', 'iPaymu') ? {} : tarifPatch(tr, r, 'ipaymu');
     if (!ip) return;
     const snapIn = tr.querySelector<HTMLInputElement>('[data-f="doku_snap_channel"]');
     let snap: Record<string, unknown> = {};
@@ -282,7 +284,8 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     for (const [gw, codes] of Object.entries(grup)) {
       if (!codes.length) continue;
       const { error } = await sb().from('topup_pay_methods').update({ mode: gw, updated_at: new Date().toISOString() }).in('code', codes);
-      if (error) { alert(pesanError(error)); return; }
+      // Grup sebelumnya mungkin sudah tersimpan: muat ulang supaya tabel sesuai database.
+      if (error) { alert(`${pesanError(error)} Sebagian metode mungkin sudah berubah, periksa tabel.`); await muat(); return; }
     }
     await muat();
   }

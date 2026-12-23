@@ -66,6 +66,15 @@ export function parseDuitkuCodes(raw: string): { ok: true; codes: string[] } | {
   return { ok: true, codes };
 }
 
+/**
+ * Penjelasan bila kolom gateway belum ada di database (supabase/topup.sql belum
+ * diterapkan ulang). Isian dikunci dan alasannya tampil, supaya angka yang diketik
+ * tidak hilang diam-diam saat disimpan. null = kolom ada.
+ */
+export function kolomTerkunci(row: object, codeColumn: string, label: string): string | null {
+  return codeColumn in row ? null : `${label} belum bisa diisi karena kolomnya belum ada di database. Terapkan ulang supabase/topup.sql, lalu muat ulang halaman ini.`;
+}
+
 /** Tarif Midtrans, DOKU, atau iPaymu perlu dicek ulang bila terakhir diperiksa lebih dari 90 hari lalu. */
 export function tarifBasi(checkedAt: string | null | undefined, now = Date.now()): boolean {
   if (!checkedAt) return false;
