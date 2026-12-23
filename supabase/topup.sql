@@ -1518,6 +1518,51 @@ begin
   end if;
 end $$;
 
+-- Gateway keempat: iPaymu (permintaan pemilik 2026-12-23), dipanggil lewat relay
+-- VPS. Aturan tarif sama dengan DOKU: tidak dipakai selama ip_fee_checked_at kosong.
+-- Kode = 'metode:channel' iPaymu. Isi awal sekali saja, tidak ada mode yang diubah.
+do $$
+begin
+  if exists (select 1 from pg_constraint where conname = 'topup_pay_methods_mode_check'
+              and pg_get_constraintdef(oid) not like '%ipaymu%') then
+    alter table public.topup_pay_methods drop constraint topup_pay_methods_mode_check;
+    alter table public.topup_pay_methods add constraint topup_pay_methods_mode_check
+      check (mode in ('auto', 'duitku', 'midtrans', 'doku', 'ipaymu', 'off'));
+  end if;
+  if exists (select 1 from pg_constraint where conname = 'topup_orders_pay_gateway_check'
+              and pg_get_constraintdef(oid) not like '%ipaymu%') then
+    alter table public.topup_orders drop constraint topup_orders_pay_gateway_check;
+    alter table public.topup_orders add constraint topup_orders_pay_gateway_check
+      check (pay_gateway in ('duitku', 'midtrans', 'doku', 'ipaymu'));
+  end if;
+  if not exists (select 1 from information_schema.columns
+                  where table_schema = 'public' and table_name = 'topup_pay_methods' and column_name = 'ip_code') then
+    alter table public.topup_pay_methods
+      add column ip_code text check (ip_code is null or ip_code ~ '^(va|cstore|qris|ewallet):[a-z][a-z0-9_]{1,19}$'),
+      add column ip_fee_pct numeric(5,2) not null default 0 check (ip_fee_pct between 0 and 20),
+      add column ip_fee_flat integer not null default 0 check (ip_fee_flat between 0 and 100000),
+      add column ip_min integer not null default 0 check (ip_min between 0 and 10000000),
+      add column ip_fee_checked_at timestamptz;
+    update public.topup_pay_methods m set ip_code = v.ic
+      from (values
+        ('QRIS', 'qris:mpm'),
+        ('BCA_VA', 'va:bca'),
+        ('BRI_VA', 'va:bri'),
+        ('BNI_VA', 'va:bni'),
+        ('MANDIRI_VA', 'va:mandiri'),
+        ('PERMATA_VA', 'va:permata'),
+        ('CIMB_VA', 'va:cimb'),
+        ('BSI_VA', 'va:bsi'),
+        ('DANAMON_VA', 'va:danamon'),
+        ('SHOPEEPAY', 'ewallet:shopeepay'),
+        ('DANA', 'ewallet:dana'),
+        ('ALFAMART', 'cstore:alfamart'),
+        ('INDOMARET', 'cstore:indomaret')
+      ) as v(code, ic)
+     where m.code = v.code;
+  end if;
+end $$;
+
 -- DOKU Direct API SNAP (VA langsung di invoice, docs/TOPUP-PEMBAYARAN.md §DOKU SNAP).
 -- Kosong = metode tetap lewat DOKU Checkout. Diisi admin dari data DOKU.
 alter table public.topup_pay_methods
@@ -1537,7 +1582,8 @@ revoke all on public.topup_pay_methods from anon, authenticated;
 grant select, insert, delete on public.topup_pay_methods to authenticated;
 grant update (name, kind, sort, mode, duitku_codes, midtrans_code, mt_fee_pct, mt_fee_flat, mt_min, mt_fee_checked_at,
               doku_code, doku_fee_pct, doku_fee_flat, doku_min, doku_fee_checked_at,
-              doku_snap_channel, doku_snap_psid, updated_at)
+              doku_snap_channel, doku_snap_psid,
+              ip_code, ip_fee_pct, ip_fee_flat, ip_min, ip_fee_checked_at, updated_at)
   on public.topup_pay_methods to authenticated;
 grant all on public.topup_pay_methods to service_role;
 drop policy if exists "admin baca topup_pay_methods" on public.topup_pay_methods;
@@ -1563,7 +1609,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if p_gateway not in ('duitku', 'midtrans', 'doku') then raise exception 'gateway tidak valid'; end if;
+  if p_gateway not in ('duitku', 'midtrans', 'doku', 'ipaymu') then raise exception 'gateway tidak valid'; end if;
   update public.topup_orders set pay_gateway = p_gateway, updated_at = now()
    where invoice = p_invoice and status = 'unpaid' and pay_ref is null;
   return found;

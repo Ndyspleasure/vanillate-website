@@ -26,6 +26,8 @@ export function readEnv(): TopupEnv {
     // Kosong = tetap DOKU Checkout. Tidak di-trim tanda kutipnya karena berbentuk PEM.
     dokuPrivateKey: (Deno.env.get('DOKU_PRIVATE_KEY') ?? '').trim(),
     dokuPublicKey: (Deno.env.get('DOKU_PUBLIC_KEY') ?? '').trim(),
+    // iPaymu (gateway keempat). VA dan API key hanya di .env VPS (relay); di sini cuma sakelar.
+    ipaymuOn: clean(Deno.env.get('IPAYMU_ENABLED')) === '1',
     siteUrl: (clean(Deno.env.get('TOPUP_SITE_URL')) || 'https://vanillate.id').replace(/\/+$/, ''),
     callbackUrl: clean(Deno.env.get('TOPUP_CALLBACK_URL')) || `${supabaseUrl}/functions/v1/topup-webhook`,
     discordWebhook: clean(Deno.env.get('TOPUP_DISCORD_WEBHOOK_URL')),

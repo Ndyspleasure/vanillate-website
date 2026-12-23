@@ -84,6 +84,16 @@ export async function relayHeaders(secret: string, method: string, pathWithQuery
   return { 'x-relay-ts': String(nowSec), 'x-relay-nonce': nonce, 'x-relay-sig': sig };
 }
 
+/** Path tetap yang ditandatangani relay saat meneruskan callback iPaymu ke topup-webhook. */
+export const IPAYMU_HOOK_PATH = '/webhook/ipaymu';
+
+/** Kabar dari relay VPS: tanda tangan HMAC yang sama dengan arah sebaliknya, jendela 5 menit. */
+export async function verifyRelayHook(secret: string, h: { ts: string | null; nonce: string | null; sig: string | null }, body: string, nowSec = Math.floor(Date.now() / 1000)): Promise<boolean> {
+  const ts = Number(h.ts);
+  if (!secret || !Number.isInteger(ts) || Math.abs(nowSec - ts) > 300 || !/^[A-Za-z0-9_-]{16,64}$/.test(h.nonce ?? '')) return false;
+  return safeEqual(await hmacHex(secret, relaySigningString(ts, h.nonce!, 'POST', IPAYMU_HOOK_PATH, body)), String(h.sig ?? '').toLowerCase());
+}
+
 // ─── Duitku ──────────────────────────────────────────────────────────────────
 
 export function duitkuBase(sandbox: boolean): string {
@@ -325,10 +335,10 @@ export function dokuPaid(status: unknown): boolean {
 // dipilih per pesanan dari biaya nyata: Duitku dari API getpaymentmethod untuk
 // nominal itu, Midtrans dari tarif yang diisi admin (Midtrans tidak punya API biaya).
 
-export type Gateway = 'duitku' | 'midtrans' | 'doku';
-/** Urutan saat biaya seri: Duitku, lalu Midtrans, lalu DOKU. */
-export const GATEWAYS: Gateway[] = ['duitku', 'midtrans', 'doku'];
-export type GatewayOn = { duitku: boolean; midtrans: boolean; doku?: boolean };
+export type Gateway = 'duitku' | 'midtrans' | 'doku' | 'ipaymu';
+/** Urutan saat biaya seri: Duitku, lalu Midtrans, lalu DOKU, lalu iPaymu. */
+export const GATEWAYS: Gateway[] = ['duitku', 'midtrans', 'doku', 'ipaymu'];
+export type GatewayOn = { duitku: boolean; midtrans: boolean; doku?: boolean; ipaymu?: boolean };
 export type RouteMode = 'auto' | Gateway | 'off';
 
 export interface PayRoute {
@@ -338,6 +348,8 @@ export interface PayRoute {
   doku_code?: string | null; doku_fee_pct?: number; doku_fee_flat?: number; doku_min?: number; doku_fee_checked_at?: string | null;
   /** DOKU SNAP VA: channel (mis. VIRTUAL_ACCOUNT_BRI) dan partnerServiceId (BIN dari DOKU). Keduanya terisi = VA langsung. */
   doku_snap_channel?: string | null; doku_snap_psid?: string | null;
+  /** iPaymu: 'metode:channel', mis. va:bri, cstore:alfamart, qris:mpm. */
+  ip_code?: string | null; ip_fee_pct?: number; ip_fee_flat?: number; ip_min?: number; ip_fee_checked_at?: string | null;
 }
 
 /** Metode Duitku dari getpaymentmethod (biaya untuk nominal yang ditanyakan). */
@@ -348,7 +360,7 @@ export interface PayCandidate { gateway: Gateway; gatewayCode: string; fee: numb
 /** Yang dikirim ke pembeli: satu baris per metode, tanpa nama gateway. */
 export interface PayOption { code: string; name: string; kind: string; image: string | null; fee: number; min: number }
 
-/** Biaya Midtrans (dan DOKU) untuk nominal: persen dibulatkan ke atas + biaya tetap. */
+/** Biaya Midtrans (juga DOKU dan iPaymu) untuk nominal: persen dibulatkan ke atas + biaya tetap. */
 export function midtransFee(amount: number, pct: number, flat: number): number {
   return Math.ceil((Math.max(0, amount) * Math.max(0, pct)) / 100 - 1e-9) + Math.max(0, Math.round(flat));
 }
@@ -361,6 +373,11 @@ export function midtransReady(r: PayRoute): boolean {
 /** Tarif DOKU siap dipakai hanya bila admin sudah memeriksanya. */
 export function dokuReady(r: PayRoute): boolean {
   return Boolean(r.doku_code && r.doku_fee_checked_at);
+}
+
+/** Tarif iPaymu siap dipakai hanya bila admin sudah memeriksanya. */
+export function ipaymuReady(r: PayRoute): boolean {
+  return Boolean(r.ip_code && r.ip_fee_checked_at);
 }
 
 /** Calon gateway untuk satu metode. Duitku: kode termurah yang aktif di akun. */
@@ -376,6 +393,9 @@ export function routeCandidates(r: PayRoute, duitku: GatewayMethod[], amount: nu
   }
   if (enabled.doku && dokuReady(r)) {
     out.push({ gateway: 'doku', gatewayCode: r.doku_code!, fee: midtransFee(amount, Number(r.doku_fee_pct ?? 0), Number(r.doku_fee_flat ?? 0)), min: Math.max(0, r.doku_min || 0), image: null });
+  }
+  if (enabled.ipaymu && ipaymuReady(r)) {
+    out.push({ gateway: 'ipaymu', gatewayCode: r.ip_code!, fee: midtransFee(amount, Number(r.ip_fee_pct ?? 0), Number(r.ip_fee_flat ?? 0)), min: Math.max(0, r.ip_min || 0), image: null });
   }
   return out;
 }

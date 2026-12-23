@@ -1,9 +1,10 @@
-# Tiga payment gateway: Duitku, Midtrans, dan DOKU
+# Empat payment gateway: Duitku, Midtrans, DOKU, dan iPaymu
 
 Keputusan pemilik 2026-12-15: Vanillate Store memakai **dua gateway sekaligus**.
 Sejak 2026-12-16 pemilik menambahkan **DOKU Checkout** sebagai gateway ketiga
 (§4a). Aturannya sama: DOKU hanya ikut bersaing untuk metode yang tarifnya sudah
-diisi admin.
+diisi admin. Sejak 2026-12-23 **iPaymu** menjadi gateway keempat (§4c), dengan
+aturan yang sama.
 Setiap metode yang dilihat pembeli (QRIS, BCA VA, DANA, dst.) tampil **satu
 kali**, lewat gateway yang **biayanya paling murah**. Biaya ditanggung pembeli,
 dan setiap pilihan metode menampilkan total yang dibayar.
@@ -40,8 +41,8 @@ Lunas ─▶ topup-webhook: callback Duitku (form) / notifikasi Midtrans (JSON)
 
 | Mode | Arti |
 |---|---|
-| Otomatis (termurah) | Bawaan. Gateway dipilih per pesanan dari biaya untuk nominal itu. Metode yang memenuhi batas minimal didahulukan; seri = Duitku, lalu Midtrans, lalu DOKU |
-| Selalu Duitku / Selalu Midtrans / Selalu DOKU | Dikunci. Bila gateway itu tidak tersedia, metode tidak tampil |
+| Otomatis (termurah) | Bawaan. Gateway dipilih per pesanan dari biaya untuk nominal itu. Metode yang memenuhi batas minimal didahulukan; seri = Duitku, lalu Midtrans, lalu DOKU, lalu iPaymu |
+| Selalu Duitku / Selalu Midtrans / Selalu DOKU / Selalu iPaymu | Dikunci. Bila gateway itu tidak tersedia, metode tidak tampil |
 | Matikan | Tidak tampil ke pembeli |
 
 Biaya tetap (VA) dan biaya persen (QRIS, e-wallet) bisa saling menyalip
@@ -216,6 +217,75 @@ kecil per menit per pesanan SNAP yang belum lunas dan sedang dibuka pembeli.
   dan apakah DOKU memakai alur token ke merchant. Cadangan cek ulang dari halaman
   invoice tetap menjaga pesanan lunas terdeteksi.
 
+## 4c. iPaymu (lewat relay VPS)
+
+Permintaan pemilik 2026-12-23, sekaligus syarat verifikasi akun iPaymu ("website
+harus terintegrasi"). Acuan: docs.ipaymu.com (API v2: Signature, Direct Payment,
+Check Transaction, Callback, IP & Domain Validation).
+
+**Kenapa lewat relay.** Produksi iPaymu menolak panggilan dari IP yang tidak
+terdaftar dan callback ke domain yang tidak terdaftar. Edge Function tidak punya
+IP tetap, VPS punya. Jadi VA dan API key iPaymu **hanya** ada di `.env` VPS;
+Supabase hanya menyimpan sakelar `IPAYMU_ENABLED`. Kode relay:
+`topup/relay/ipaymu.js` di repo bot, `docs/topup-relay.md` §6.
+
+```
+checkout ─▶ relay /v1/ipaymu/payment ─▶ iPaymu POST /payment/direct
+             nomor VA atau kode gerai tampil di invoice (pay_code);
+             QRIS dan e-wallet memakai halaman iPaymu (pay_url)
+lunas ─▶ iPaymu ─▶ https://topup-relay.vanillate.id/ipaymu/notify
+             X-Signature diverifikasi, hanya nomor invoice yang diteruskan
+          ─▶ topup-webhook (tanda tangan HMAC relay)
+          ─▶ handlePaid: relay /v1/ipaymu/transaction memakai pay_ref
+             (TransactionId), invoice dan nominal harus cocok ─▶ mark_paid sekali
+```
+
+- Lunas = status `1` (berhasil) atau `6` (berhasil, belum settlement). Status lain,
+  termasuk `7` (escrow), belum dianggap lunas.
+- `feeDirection: MERCHANT`: biaya sudah dihitung di total oleh toko, jadi pembeli
+  membayar persis total di invoice.
+- Kode CMS = `metode:channel`: `va:` bag, bca, bpd_bali, bni, cimb, mandiri, bmi,
+  bri, bsi, permata, danamon, btn; `cstore:` alfamart, indomaret; `qris:mpm`;
+  `ewallet:` dana, shopeepay. Isi awal mengisi 13 metode, tarif kosong.
+- Masa bayar iPaymu dihitung per jam dan dibulatkan ke atas: BRI maksimal 2 jam, BSI
+  3 jam. BCA (12 jam), Alfamart (24 jam), dan **QRIS (5 menit)** tidak bisa diatur.
+  QRIS yang lewat 5 menit harus dipesan ulang walau batas bayar toko lebih lama.
+- iPaymu mewajibkan nomor telepon. Bila pembeli tidak mengisi WhatsApp, nomor
+  support toko yang dikirim (`STORE_PHONE`).
+- **Pagar sandbox.** Pembayaran sandbox bisa disimulasikan siapa saja. Selama
+  `IPAYMU_SANDBOX=1` dan Sancay sudah produksi, relay tidak pernah melaporkan
+  pembayaran sebagai lunas. Kode bayar tetap terbit (cukup untuk peninjauan
+  iPaymu), tetapi pesanan tidak dikirim ke Sancay.
+- Cadangan callback: halaman invoice yang terbuka memicu cek status paling sering
+  sekali per 60 detik per pesanan (`recheckUnpaidSnap`, sama dengan DOKU SNAP).
+
+**Biaya sumber daya.** Tanpa tabel, cron, atau polling baru: lima kolom di
+`topup_pay_methods`. Checkout dan kabar lunas masing-masing satu panggilan relay.
+
+**Setup (pemilik).**
+1. Dashboard iPaymu: unggah NPWP dan samakan Alamat Bisnis dengan "Lokasi usaha" di
+   `/topup/kontak` (sumbernya `businessAddress` di `src/data/support.ts`).
+2. Terapkan ulang `supabase/topup.sql`, lalu deploy ulang `topup`, `topup-admin`,
+   dan `topup-webhook`.
+3. VPS: isi `IPAYMU_VA`, `IPAYMU_API_KEY`, `IPAYMU_SANDBOX=1` di `.env`, Update &
+   Restart, lalu `pm2 restart "vanillate topup"`.
+   `https://topup-relay.vanillate.id/health` harus menampilkan
+   `ipaymu.configured: true`.
+4. Supabase › Edge Functions › Secrets: `IPAYMU_ENABLED=1`.
+5. Untuk produksi: daftarkan IP VPS di my.ipaymu.com/ip dan domain `vanillate.id`
+   (juga `topup-relay.vanillate.id` bila diminta terpisah) di my.ipaymu.com/domain,
+   lalu ganti ke kunci produksi dan `IPAYMU_SANDBOX=0`.
+6. `/admin/topup/pembayaran`: isi tarif iPaymu, pilih mode **Selalu iPaymu** di
+   minimal satu VA, buat satu pesanan sampai nomor VA tampil di invoice.
+7. Ajukan ulang verifikasi di my.ipaymu.com/verification.
+
+**Belum terverifikasi saat dibangun** (belum ada kunci iPaymu):
+- Tanda tangan callback memakai VA sebagai kunci. Urutan kunci JSON dan escape di
+  dokumentasi tidak tegas, jadi relay mencoba semua bentuk yang sah.
+- Nama kolom gambar QRIS di jawaban Direct Payment. Bila tidak ada tautan
+  pembayaran, pesanan dibatalkan dengan pesan jelas.
+- Apakah subdomain `topup-relay.vanillate.id` tercakup oleh pendaftaran `vanillate.id`.
+
 ## 5. Setup (pemilik)
 
 1. Terapkan `supabase/topup.sql` (aditif, idempoten; menambah
@@ -248,6 +318,7 @@ kecil per menit per pesanan SNAP yang belum lunas dan sedang dibuka pembeli.
 
 Tanpa `MIDTRANS_SERVER_KEY`, toko berjalan dengan Duitku saja seperti sebelumnya.
 Tanpa `DOKU_CLIENT_ID`/`DOKU_SECRET_KEY`, DOKU tidak dipakai.
+Tanpa `IPAYMU_ENABLED=1`, iPaymu tidak dipakai.
 Tanpa Duitku, toko berjalan dengan Midtrans saja. Bila Duitku tidak menjawab saat
 pembeli membuka daftar metode, metode yang tarif Midtrans-nya sudah diisi tetap
 tampil.
@@ -268,7 +339,7 @@ tampil.
 |---|---|
 | `supabase/topup.sql` | `topup_pay_methods`, `topup_orders.pay_gateway`, `topup_order_set_gateway` (tes di `supabase/tests/topup.test.sql`) |
 | `supabase/functions/_shared/topup/logic.ts` | Midtrans (URL, auth, SHA512, parse notifikasi), DOKU (`dokuHeaders`, `dokuSignature`, `verifyDokuNotification`, `dokuPaid`), `routeCandidates`, `pickCandidate`, `resolveRoutes`, `midtransFee` |
-| `supabase/functions/_shared/topup/service.ts` | `loadRoutes`, `resolvePayment`, `midtransStatus`, `dokuStatus`, checkout tiga gateway, `handlePaid(invoice, gateway)` |
+| `supabase/functions/_shared/topup/service.ts` | `loadRoutes`, `resolvePayment`, `midtransStatus`, `dokuStatus`, `ipaymuStatus`, checkout empat gateway, `handlePaid(invoice, gateway)` |
 | `supabase/functions/topup-admin/index.ts` | aksi `pay_preview` (viewer): biaya kedua gateway per metode untuk satu nominal |
 | `src/pages/admin/topup/pembayaran.astro` · `src/lib/topup/payment.ts` | Halaman CMS dan modelnya |
 | `tests/topup-payment.test.ts` · `tests/topup-service.test.ts` | Tes logika dan alur |

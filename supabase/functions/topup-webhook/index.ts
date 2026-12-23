@@ -23,6 +23,9 @@
 //       Notifikasi yang tidak lolos verifikasi tetap hanya memicu satu cek ulang
 //       (dibatasi 30 detik per pesanan) dan dijawab 401.
 //     Path apa pun di bawah /functions/v1/topup-webhook diterima (mis. .../v1.1/transfer-va/payment).
+//  1e. iPaymu: callback diterima relay VPS (domain vanillate.id, X-Signature dicek di
+//     sana), lalu relay mengirim { invoice } dengan header X-Relay-Event dan tanda
+//     tangan HMAC relay. Status DICEK ULANG ke iPaymu lewat relay sebelum lunas.
 //  2. Webhook Sancay (header X-Vault-Event): tanda tangannya memakai API key
 //     Sancay, yang sengaja TIDAK ada di sini (hanya di VPS). Isinya diperlakukan
 //     sebagai PETUNJUK saja: status order diambil ulang lewat relay, harga
@@ -31,7 +34,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 
 import { json, readEnv } from '../_shared/topup/env.ts';
-import { INVOICE_RE, parseDokuNotification, parseDuitkuCallback, verifyDokuNotification, parseMidtransNotification, verifyDuitkuCallback, verifyMidtransNotification } from '../_shared/topup/logic.ts';
+import { INVOICE_RE, verifyRelayHook, parseDokuNotification, parseDuitkuCallback, verifyDokuNotification, parseMidtransNotification, verifyDuitkuCallback, verifyMidtransNotification } from '../_shared/topup/logic.ts';
 import { createIO, handlePaid, refresh, syncGame } from '../_shared/topup/service.ts';
 import {
   bearer, importSnapPublicKey, parseSnapNotification, snapCheckNotifyToken, snapIssueNotifyToken, snapNotifyReply,
@@ -121,6 +124,16 @@ Deno.serve(async (req) => {
   try {
     const event = req.headers.get('x-vault-event');
     if (event) return await sancayHint(event.slice(0, 40), raw);
+
+    if (req.headers.get('x-relay-event') === 'ipaymu.paid') {
+      const h = { ts: req.headers.get('x-relay-ts'), nonce: req.headers.get('x-relay-nonce'), sig: req.headers.get('x-relay-sig') };
+      if (!await verifyRelayHook(env.relaySecret, h, raw)) return json(401, { error: 'INVALID_SIGNATURE' });
+      const invoice = String(JSON.parse(raw)?.invoice ?? '');
+      if (!INVOICE_RE.test(invoice)) return json(200, { ok: true, ignored: 'unknown_order' });
+      const r = await handlePaid(io, invoice, 'ipaymu');
+      // Belum terkonfirmasi: 503 supaya relay menjawab gagal dan iPaymu mengirim ulang.
+      return json(r === 'not_paid' ? 503 : 200, { ok: r !== 'not_paid', result: r });
+    }
 
     if (req.headers.get('x-client-key') && /client_credentials/.test(raw)) return await snapTokenRequest(req);
     if (req.headers.get('x-partner-id') && req.headers.get('x-signature')) return await snapNotification(req, raw);

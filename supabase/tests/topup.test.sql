@@ -692,6 +692,29 @@ begin
   raise notice 'LULUS: gateway DOKU';
 end $$;
 
+-- Gateway keempat iPaymu: isi awal kode, mode, gateway pesanan.
+do $$
+declare ok boolean; r jsonb;
+begin
+  select ip_code = 'va:bri' and ip_fee_checked_at is null into ok from public.topup_pay_methods where code = 'BRI_VA';
+  if not ok then raise exception 'GAGAL: isi awal kode iPaymu BRI VA'; end if;
+  if exists (select 1 from public.topup_pay_methods where mode = 'ipaymu') then raise exception 'GAGAL: isi awal mengubah mode'; end if;
+  update public.topup_pay_methods set mode = 'ipaymu' where code = 'DANA';
+  update public.topup_pay_methods set mode = 'auto' where code = 'DANA';
+  begin
+    update public.topup_pay_methods set ip_code = 'cc:cc;x' where code = 'QRIS';
+    raise exception 'GAGAL: kode iPaymu aneh diterima';
+  exception when check_violation then null;
+  end;
+  r := public.topup_order_create('{"invoice":"VT261223IP000001","lookup_key":"ip1","product_id":3312,"target":"43","zone":"1","email":"ip@contoh.id","method":"QRIS"}');
+  if not (r->>'ok')::boolean then raise exception 'GAGAL: pesanan iPaymu: %', r; end if;
+  if not public.topup_order_set_gateway('VT261223IP000001', 'ipaymu') then raise exception 'GAGAL: gateway ipaymu tidak tercatat'; end if;
+  select pay_gateway = 'ipaymu' into ok from public.topup_orders where invoice = 'VT261223IP000001';
+  if not ok then raise exception 'GAGAL: gateway ipaymu'; end if;
+  update public.topup_pay_methods set ip_code = null where code = 'DANAMON_VA';
+  raise notice 'LULUS: gateway iPaymu';
+end $$;
+
 -- DOKU SNAP VA: kolom channel + partnerServiceId, divalidasi.
 do $$
 declare ok boolean;
@@ -725,6 +748,9 @@ do $$ begin
   end if;
   if exists (select 1 from public.topup_pay_methods where code = 'OVO' and doku_code is not null) then
     raise exception 'GAGAL: isi awal DOKU menimpa pilihan admin';
+  end if;
+  if exists (select 1 from public.topup_pay_methods where code = 'DANAMON_VA' and ip_code is not null) then
+    raise exception 'GAGAL: isi awal iPaymu menimpa pilihan admin';
   end if;
   raise notice 'LULUS: isi awal metode idempoten';
 end $$;
