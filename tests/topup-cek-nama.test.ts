@@ -24,8 +24,16 @@ test('nama dan region sama atau kode umum: yakin', () => {
   assert.deepEqual(r.usulan.map((u) => [u.code, u.yakin]), [['magic-chess-go-go', true], ['mobile-legends', true], ['free-fire-br', true]]);
 });
 
+test('satu kode umum berlaku untuk semua region', () => {
+  const game = [g('Free Fire (Taiwan)'), g('Free Fire Brazil'), g('Free Fire (ID)'), g('Free Fire Global')];
+  for (const kode of [k('free-fire', 'Free Fire'), k('free-fire-global', 'Free Fire Global')]) {
+    assert.deepEqual(cocokkan(game, [kode]).usulan.map((u) => [u.code, u.yakin]), game.map(() => [kode.code, true]));
+  }
+});
+
 test('ragu tidak dicentang, region lain tidak pernah diusulkan', () => {
-  const r = cocokkan([g('Free Fire (Taiwan)')], [k('free-fire', 'Free Fire')]);
+  const r = cocokkan([g('Free Fire (Taiwan)'), g('Free Fire (ID)')], [k('free-fire', 'Free Fire'), k('free-fire-br', 'Free Fire Brazil')]);
+  assert.deepEqual(r.usulan.map((u) => [u.code, u.yakin]), [['free-fire', false], ['free-fire', false]]);
   assert.equal(r.usulan[0].yakin, false);
   assert.match(r.usulan[0].alasan, /region/);
   const lain = cocokkan([g('Free Fire (Taiwan)')], [k('free-fire-br', 'Free Fire Brazil')]);

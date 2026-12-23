@@ -326,8 +326,10 @@ pesanan tidak bisa dipakai karena baru ada setelah terkirim.
 
 `/admin/topup/katalog` › **Cocokkan Cek nama** mengusulkan kode untuk semua game
 dijual yang meminta ID akun (`src/lib/topup/cek-nama.ts`). Nama harus sama setelah
-region dibuang, kode region lain tidak pernah diusulkan, dan yang belum pasti
-tidak dicentang. Kode yang sudah ada tidak ditimpa. Biaya: satu SELECT dan satu
+region dibuang. Bila Sancay hanya punya kode umum, kode itu dipakai semua region.
+Bila ada kode per region, tiap game memakai kode regionnya dan region tanpa kode
+sendiri tidak dicentang. Kode region lain tidak pernah diusulkan. Cek nama tidak
+memastikan region akun cocok dengan produk. Kode yang sudah ada tidak ditimpa. Biaya: satu SELECT dan satu
 panggilan relay saat dibuka, satu UPDATE per kode saat disimpan.
 
 ## 4. Biaya sumber daya

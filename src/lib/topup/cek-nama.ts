@@ -64,6 +64,8 @@ export function cocokkan(games: GameNama[], kode: KodeNama[]): HasilCocok {
     const region = (g.variant_label && regionUtuh(g.variant_label)) || nama.region;
     const kunci = new Set([nama.kunci, g.group_name ? uraiNama(g.group_name).kunci : ''].filter(Boolean));
     const senama = daftar.filter((k) => kunci.has(k.kunci));
+    // Tanpa kode per region, kode umum berlaku untuk semua region (contoh Free Fire).
+    const perRegion = senama.some((k) => k.region && k.region !== 'GLOBAL');
     const tolak = (alasan: string) => out.tanpa.push({ slug: g.slug, name: g.name, alasan });
     if (!senama.length) { tolak('tidak ada di daftar Sancay'); continue; }
     // Kode yang wajib zone tidak akan pernah berhasil di game tanpa isian zone.
@@ -76,8 +78,7 @@ export function cocokkan(games: GameNama[], kode: KodeNama[]): HasilCocok {
     const k = pilihan.find((x) => !x.region) ?? pilihan[0];
     const alasan = [
       pilihan.length > 1 && `ada ${pilihan.length} kode yang cocok`,
-      !seregion.length && region && region !== 'ID' && region !== 'GLOBAL' && 'kode tidak menyebut region ini',
-      !seregion.length && region === 'ID' && k.region === 'GLOBAL' && 'kode untuk region Global',
+      !seregion.length && region && region !== 'GLOBAL' && perRegion && 'region lain punya kode sendiri, region ini tidak',
       punya(g, 'zone') && k.zone_required === false && 'kode tidak memakai server atau zone',
     ].filter(Boolean).join(', ');
     out.usulan.push({ slug: g.slug, name: g.name, code: k.code, label: k.label, yakin: !alasan, alasan });
