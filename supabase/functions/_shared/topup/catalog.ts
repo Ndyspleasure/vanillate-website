@@ -123,6 +123,11 @@ export function stripGamePrefix(label: unknown, gameName: unknown): string {
   let s = spaces(String(label ?? ''));
   const g = spaces(String(gameName ?? ''));
   if (!s) return '';
+  // "GAME FREE FIRE 5 Diamonds": kata GAME hanya dibuang bila langsung diikuti nama gamenya.
+  if (g && /^game\s/i.test(s) && !/^game\s/i.test(g)) {
+    const base = spaces(g.replace(/\([^()]*\)/g, ' ')).toLowerCase();
+    if (base && s.slice(5).toLowerCase().startsWith(`${base} `)) s = spaces(s.slice(5));
+  }
   if (g) {
     // Gaya 1: "<nama game> - sisa" (nama persis, huruf besar kecil diabaikan).
     const full = new RegExp(`^${escapeRe(g)}\\s*[-–—:]\\s*`, 'i');
@@ -193,6 +198,120 @@ function unitOf(raw: string): string | null {
   return words.join(' ');
 }
 
+// ─── Perapian label sebelum dicocokkan ───────────────────────────────────────
+// Pack berbeda menulis barang yang sama dengan cara berbeda. Yang dirapikan hanya
+// keterangan yang pasti tidak mengubah isi nominal; selain itu dibiarkan berbeda.
+
+/** Nama wilayah tambahan di label nominal. Terpisah dari REGION supaya familyKey tidak berubah. */
+const LABEL_REGION: Record<string, string> = {
+  ...REGION,
+  uae: 'uae', ae: 'uae', ksa: 'saudi arabia', sa: 'saudi arabia', de: 'germany', fr: 'france', ca: 'canada', canada: 'canada',
+  au: 'australia', australia: 'australia', nz: 'new zealand', mx: 'mexico', es: 'spain', it: 'italy', pl: 'poland', no: 'norway',
+  co: 'colombia', eg: 'egypt', bh: 'bahrain', kw: 'kuwait', qa: 'qatar', kh: 'cambodia', cambodia: 'cambodia', za: 'south africa',
+};
+
+/** Wilayah yang disebut di nama game, dengan atau tanpa kurung ("Mobile legends Turkey"). */
+function ownRegions(game: string): Set<string> {
+  const g = normText(game).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const out = new Set<string>();
+  for (const w of g.split(' ')) if (LABEL_REGION[w]) out.add(LABEL_REGION[w]);
+  for (const two of ['united states', 'united kingdom', 'hong kong']) if (g.includes(two)) out.add(two);
+  return out;
+}
+
+/** Game yang nominalnya saldo atau voucher bermata uang. */
+const VOUCHER_GAME = /gift card|voucher|razer gold|garena shells|karma koin|access code|steam|google play|nintendo|playstation|mycard|itunes|roblox \(/;
+/** Kata merek dan kemasan yang tidak mengubah isi voucher. Kata lain membuat voucher tidak disamakan. */
+const VOUCHER_WORD = new Set(['gift', 'card', 'code', 'pin', 'psn', 'playstation', 'network', 'live', 'xbox', 'nintendo', 'eshop', 'wallet',
+  'itunes', 'apple', 'google', 'play', 'razer', 'gold', 'riot', 'access', 'cash', 'mycard', 'ipoints', 'karma', 'koin', 'roblox', 'steam',
+  'amazon', 'netflix', 'garena', 'shells']);
+const VOUCHER_CURRENCY: Record<string, string> = {
+  ...CURRENCY, 'r$': 'brl', tl: 'try', won: 'krw', yen: 'jpy', euro: 'eur', cop: 'cop', egp: 'egp', bhd: 'bhd', omr: 'omr',
+  point: 'point', points: 'point', ipoints: 'point',
+};
+/** Wilayah yang memakai tanda $ untuk mata uangnya sendiri. */
+const DOLLAR_REGION = ['canada', 'australia', 'singapore', 'hong kong', 'new zealand', 'mexico', 'taiwan', 'colombia'];
+
+/** "Razer Gold PIN (US) - USD 1" dan "1 USD" sama-sama usd:1. null = bukan voucher yang terbaca pasti. */
+function voucherKey(shown: string, game: string, own: Set<string>): { unit: string; amount: number } | null {
+  if (!VOUCHER_GAME.test(normText(game))) return null;
+  const nums = normText(shown).match(new RegExp(NUM, 'g')) ?? [];
+  if (nums.length !== 1) return null;
+  const amount = parseAmount(nums[0]);
+  if (!amount) return null;
+  const cur = new Set<string>();
+  let dollar = false;
+  const text = normText(shown).replace(nums[0], ' ').replace(/hong kong/g, 'hk').replace(/r\$/g, ' brl ');
+  for (const w of text.split(/[^\p{L}$€£]+/u).filter(Boolean)) {
+    if (w === '$' || w === 'us$') { dollar = true; continue; }
+    if (VOUCHER_CURRENCY[w]) { cur.add(VOUCHER_CURRENCY[w]); continue; }
+    if (VOUCHER_WORD.has(w) || (LABEL_REGION[w] && own.has(LABEL_REGION[w]))) continue;
+    return null;
+  }
+  if (dollar && !cur.size) {
+    if (DOLLAR_REGION.some((r) => own.has(r))) return null;
+    cur.add('usd');
+  }
+  return cur.size === 1 ? { unit: [...cur][0], amount } : null;
+}
+
+/** Ejaan lain dari paket yang sama. Hanya pasangan yang sudah diperiksa di katalog. */
+const ALIAS: Record<string, string> = {
+  'weekly elite pack': 'weekly elite bundle', 'weekly pass diamonds': 'weekly diamond pass', 'booyah pas': 'booyah pass',
+  'membership mingguan': 'mingguan membership', 'membership bulanan': 'bulanan membership',
+};
+
+const FIRST = /\bfirst (?:top[ -]?up|recharge)(?: double)?(?: bonus)?\b/;
+
+/**
+ * Bonus top up pertama: "First Recharge: 100 Diamonds (50+50)" = "First Top Up 50 + 50 Diamonds".
+ * Rincian dasar + bonus ikut kunci. "50+Bonus" (jumlah tidak tertulis) dan "500 + 500 Diamonds
+ * (First Recharge)" (tidak jelas dasar atau total) sengaja tidak dibaca di sini.
+ */
+function firstTopUpKey(t: string): { key: string; unit: string | null; amount: number } | null {
+  if (!FIRST.test(t)) return null;
+  const inParen = /\(first[^()]*\)/.test(t);
+  const rest = spaces(t.replace(FIRST, ' ').replace(/\(\s*\)/g, ' ').replace(/[:\-–—]/g, ' '));
+  const m = new RegExp(`^(?:(${NUM})(?=[ (])\\s*)?(diamonds?)?\\s*\\(?\\s*(${NUM})\\s*\\+\\s*(${NUM})\\s*(?:bonus)?\\s*\\)?\\s*(diamonds?)?$`).exec(rest);
+  if (!m) return null;
+  const total = m[1] ? parseAmount(m[1]) : null; const a = parseAmount(m[3]); const b = parseAmount(m[4]);
+  if (a === null || b === null || (total !== null && total !== a + b)) return null;
+  if (a === b) return inParen ? null : { key: `first top-up:${a}+${b}`, unit: null, amount: a + b };
+  return m[2] || m[5] ? { key: `diamond:${a + b}|first top-up bonus`, unit: 'diamond', amount: a + b } : null;
+}
+
+/** Rapikan teks nominal (sudah normText) tanpa mengubah barangnya. */
+function tidyLabel(raw: string, game: string, own: Set<string>): string {
+  const isOwn = (w: string) => Boolean(LABEL_REGION[w]) && own.has(LABEL_REGION[w]);
+  // Wilayah milik game sendiri dan "(Instant)": dalam kurung, di ujung, atau di depan.
+  let t = spaces(raw.replace(/\(([^()]*)\)/g, (all, q) => (isOwn(spaces(q)) || spaces(q) === 'instant' ? ' ' : all)));
+  const words = t.split(' ');
+  if (words.length > 2 && isOwn(words[words.length - 1])) words.pop();
+  if (words.length > 2 && isOwn(words[0])) words.shift();
+  t = words.join(' ');
+  // Kata nama game di depan angka: "Magic Chess 14 Diamonds" di "Magic Chess (Malaysia)".
+  const gw = new Set(normText(game).split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+  const lead = /^([\p{L} :]+?)\s+(\d.*\p{L}.*)$/u.exec(t);
+  if (lead && lead[1].split(/[ :]+/).filter(Boolean).every((w) => gw.has(w) && !UNIT[w])) t = lead[2];
+  // Rincian "(39 + 3 Bonus)" hanya dibuang bila jumlahnya sama dengan angka di depannya.
+  // Selisih sampai 1% adalah salah ketik Sancay ("6030 Diamond ( 5069 + 962 Bonus )").
+  const det = new RegExp(`^(${NUM})\\s*([^()\\d]*)\\(\\s*(${NUM})\\s*\\+\\s*(${NUM})\\s*(?:bonus)?\\s*\\)\\s*([^()\\d]*)$`).exec(t);
+  if (det && !FIRST.test(t)) {
+    const n = parseAmount(det[1]); const a = parseAmount(det[3]); const b = parseAmount(det[4]);
+    if (n && a !== null && b !== null && Math.abs(n - a - b) <= n * 0.01) t = spaces(`${det[1]} ${det[2]} ${det[5]}`);
+  }
+  // "57 + 3 Extra UC" = "57 + 3 UC".
+  t = t.replace(new RegExp(`^(${NUM})\\s*\\+\\s*(${NUM})\\s*extra\\s+`), '$1 + $2 ');
+  // "Monochrome x300 + 30" = "300 + 30 Monochrome"; "Weekly Diamond Pass 2x" = "Weekly Diamond Pass x2".
+  const times = new RegExp(`^([a-z][a-z' -]*?)\\s+(?:x\\s?(${NUM})(\\s*\\+\\s*\\d+)?|(\\d+)x)$`).exec(t);
+  if (times) t = `${times[2] ?? times[4]}${times[3] ?? ''} ${times[1]}`;
+  // "1 Week Tinder Plus" = "Tinder Plus 1 Week".
+  const dur = /^(\d+) (day|week|month)s? ([a-z][a-z ]*)$/.exec(t);
+  if (dur) t = `${dur[3]} ${dur[1]} ${dur[2]}`;
+  t = t.replace(/\bwild cores\b/, 'cores');
+  return ALIAS[t] ?? t;
+}
+
 /**
  * Kunci pencocokan satu nominal. Contoh yang dianggap SAMA:
  * "56 Diamond" = "51 + 5 Diamonds" = "Mobile Legends (ID) - 51+5 Diamonds" (diamond, total 56).
@@ -201,7 +320,13 @@ function unitOf(raw: string): string | null {
  */
 export function matchKey(label: unknown, gameName: unknown = ''): MatchKey {
   const shown = stripGamePrefix(label, gameName);
-  let t = normText(shown);
+  const game = String(gameName ?? '');
+  const own = ownRegions(game);
+  const v = voucherKey(shown, game, own);
+  if (v) return { key: `${v.unit}:${Math.round(v.amount * 100) / 100}`, confident: true, unit: v.unit, amount: v.amount, label: shown };
+  let t = tidyLabel(normText(shown), game, own);
+  const first = firstTopUpKey(t);
+  if (first) return { ...first, confident: true, label: shown };
   // Syarat dalam kurung disimpan terpisah (First Top-Up Bonus, Promo, region, dst.).
   const quals: string[] = [];
   t = t.replace(/\(([^()]*)\)/g, (_m, q) => { const x = spaces(q); if (x) quals.push(x); return ' '; });

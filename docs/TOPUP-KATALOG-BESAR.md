@@ -75,6 +75,26 @@ mengenali:
 - **`denom_label` kosong dari Sancay** (produk e-wallet "DENOM GEDE"): kunci
   dihitung dari nama produk (`||`, bukan `??`).
 
+- **Rincian bonus dalam kurung** (2026-12-23): `42 Diamond ( 39 + 3 Bonus )`
+  sama dengan `42 Diamond`, hanya bila jumlah rinciannya cocok dengan angka di
+  depannya (selisih paling banyak 1%, untuk salah ketik Sancay).
+- **Nama game dan wilayah milik game sendiri** di depan, di ujung, atau dalam
+  kurung (`Valorant 475 VP (Malaysia)`, `GAME FREE FIRE 5 Diamonds`), juga
+  `(Instant)`. Wilayah lain tetap menjadi pembeda.
+- **Voucher** (`voucherKey`): `Razer Gold PIN (US) - USD 1` sama dengan `1 USD`.
+  Hanya bila ada tepat satu angka, satu mata uang, dan semua kata lain adalah
+  kata merek atau wilayah game itu. Satu kata asing saja membuatnya dilewati.
+- **Bonus top up pertama** (`firstTopUpKey`): dasar dan bonus ikut kunci
+  (`first top-up:50+50`). `50+Bonus` (jumlah tidak tertulis) dan
+  `500 + 500 Diamonds (First Recharge)` (tidak jelas dasar atau total) tidak ditebak.
+- **Ejaan paket**: `x2` dan `2x`, `1 Week Tinder Plus` dan `Tinder Plus 1 Week`,
+  `Wild Cores` dan `Cores`, serta daftar pendek `ALIAS`.
+
+Kelompok yang labelnya cocok tetapi modalnya berbeda lebih dari 25% (misalnya
+Google Play US 5 USD) belum tentu barang yang sama. Kelompok itu dikunci
+terpisah dengan `match_override` berawalan `cek:`. Kosongkan kunci manualnya di
+CMS bila sudah dipastikan sama, supaya nominalnya digabung.
+
 Kunci yang tetap tidak yakin dibiarkan "Perlu ditinjau". Admin menyatukan
 pasangan yang pasti sama lewat `match_override` (trigger menjalankan
 `topup_dedupe`). Nama generik seperti `Package 1` atau wilayah berbeda
