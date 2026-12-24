@@ -336,6 +336,14 @@ panggilan relay saat dibuka, satu UPDATE per kode saat disimpan.
 Hasil di halaman beli berupa kartu (`src/lib/topup/cek-nama-hasil.ts`): hijau
 ditemukan, merah tidak ditemukan, kuning bila belum bisa diperiksa.
 
+**Format ID** ada di satu tempat, `supabase/functions/_shared/topup/account-id.ts`
+(checkout, cek nama, Order Manual): huruf, angka, dan `_ . @ + -`, atau Riot ID
+`Nama#TAG` (nama boleh berspasi, spasi di sekitar tagar dibuang). Kolom berlabel
+Riot ID wajib memakai tagar. Dokumentasi Sancay tidak menyebut format Riot ID,
+jadi ID dikirim utuh dengan tagar. Belum ada kode cek nama untuk game Riot, dan
+relay menolak tagar di `/nickname`: ubah `topup/relay/core.js` di repo bot bila
+kodenya nanti diisi.
+
 ### 3h. Ikon game dan region awal
 
 Gambar asli dari distributor sampai 2 MB dan servernya lambat, jadi website
