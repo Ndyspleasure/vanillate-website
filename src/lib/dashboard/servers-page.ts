@@ -49,6 +49,8 @@ export function mountServersPage(cfg: PageConfig): void {
   // Saring di browser dari daftar yang sudah dimuat (tanpa permintaan baru).
   let filter: 'all' | 'attention' | 'nobot' = 'all';
 
+  // Alamat lama sengaja dipertahankan di sini: itu yang terdaftar di Redirect URLs
+  // Supabase. /dashboard/ meneruskan ?code= ke /discord/dashboard/ (RedirectStub).
   const redirectTo = () => `${location.origin}/dashboard/`;
 
   /** Tautan balik ke halaman produk — satu-satunya pintu masuk dashboard selain footer. */
@@ -56,8 +58,8 @@ export function mountServersPage(cfg: PageConfig): void {
     <a href="${esc(cfg.productUrl)}" class="inline-flex min-h-[44px] items-center gap-1.5 text-sm text-ink-600 hover:text-ink-900 dark:text-cream-300 dark:hover:text-cream-50">
       ${icon('arrow-left')} ${esc(cfg.productName)}
     </a>`;
-  const supportLink = `<a href="/discord/bantuan" class="font-medium text-amber-700 underline dark:text-amber-300">hubungi support kami</a>`;
-  const serverUrl = (id: string) => `/dashboard/server/?id=${encodeURIComponent(id)}`;
+  const supportLink = `<a href="/discord/bantuan/" class="font-medium text-amber-700 underline dark:text-amber-300">hubungi support kami</a>`;
+  const serverUrl = (id: string) => `/discord/dashboard/server/?id=${encodeURIComponent(id)}`;
 
   // ─── Render ──────────────────────────────────────────────────────────────
 
@@ -305,7 +307,7 @@ export function mountServersPage(cfg: PageConfig): void {
     try {
       const linked = await linkDiscordIfNeeded(session);
       const next = sessionStorage.getItem(NEXT_KEY);
-      if (linked && next && next.startsWith('/dashboard/')) {
+      if (linked && next && /^\/(discord\/)?dashboard\//.test(next)) {
         sessionStorage.removeItem(NEXT_KEY);
         location.replace(next);
         return;

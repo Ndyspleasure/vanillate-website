@@ -7,7 +7,7 @@ import { site } from '@data/site';
 import { team, discordHandle, hasCustomImage } from '@data/team';
 import { url } from '@utils/url';
 
-const canonical = new URL('/team', site.url).toString();
+const canonical = new URL('/team/', site.url).toString();
 
 // Structured data: BreadcrumbList (Beranda → Tentang → Pengurus) + ItemList anggota.
 const structuredData = {

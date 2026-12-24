@@ -55,7 +55,7 @@ function escapeHtml(s: string): string {
 function safeUrl(raw: string): string | null {
   const u = raw.trim();
   if (!u) return null;
-  if (/^https?:\/\//i.test(u) || /^mailto:/i.test(u) || u.startsWith('#')) return u;
+  if (/^https?:\/\//i.test(u) || /^mailto:/i.test(u) || u.startsWith('#')) return url(u);
   // Path internal dilewatkan url() supaya ikut menghormati `base` di
   // astro.config.mjs — persis seperti tautan lain di situs.
   if (u.startsWith('/')) return url(u);

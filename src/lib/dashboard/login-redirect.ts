@@ -10,5 +10,5 @@ export function rememberNextAndGoToLogin(next: string): void {
   } catch {
     /* mode privat: abaikan */
   }
-  location.replace('/dashboard/');
+  location.replace('/discord/dashboard/');
 }

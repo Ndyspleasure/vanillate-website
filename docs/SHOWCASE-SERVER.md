@@ -1,7 +1,7 @@
 # 🌐 Showcase Server: Daftar Server Pemakai Bot di Website
 
 Barisan kartu server Discord yang memakai Vanillate.ID, bergerak menyamping di
-**`/products/vanillateID/`** (dua baris, ada tombol Gabung dan "Lihat semua
+**`/discord/fitur/`** (dua baris, ada tombol Gabung dan "Lihat semua
 server"). Keputusan pemilik 2026-11-05. **Sejak 2026-12-14 tidak lagi tampil di
 beranda**, karena beranda menjadi Vanillate Store (`docs/BERANDA-TOKO.md`); teks
 di dashboard › Share Server ikut diubah menjadi "halaman produk".

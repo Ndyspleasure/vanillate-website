@@ -69,6 +69,10 @@ const produk = post.relatedProducts.map((s) => productList.find((p) => p.slug ==
 const faqTerkait = post.relatedFaqs.map((r) => faqList.find((f) => f.ref === r)).filter(Boolean) as typeof faqList;
 const faqHtml = post.faqs.map((f) => ({ q: f.q, a: renderArticle(f.a, post.ugc).html }));
 const canonical = canonicalUrl(siteInfo.url, postPath(post.slug));
+// Tag yang hanya dipakai satu artikel tidak ditautkan: halamannya hanya berisi
+// artikel ini lagi, noindex, dan menghabiskan jatah perayapan Google.
+const semua = (await getBlog()).posts;
+const tagRamai = new Set(post.tags.map((t) => t.slug).filter((s) => semua.filter((p) => p.tags.some((x) => x.slug === s)).length > 1));
 const avatar = post.author?.avatar ? sanityImageUrl(post.author.avatar.url, { w: 96, h: 96, fit: 'crop' }) : null;
 
 const ld = {
@@ -226,7 +230,11 @@ const linkMuted = 'hover:text-amber-600 dark:hover:text-amber-400 transition-col
           {post.tags.length > 0 && (
             <ul class="mt-12 flex flex-wrap gap-2" aria-label="Tag">
               {post.tags.map((t) => (
-                <li><a href={url(tagPath(t.slug))} class="inline-flex rounded-full border border-ink-900/10 dark:border-cream-100/10 px-3 py-1 text-sm text-ink-600 dark:text-cream-200/80 hover:border-amber-500/50 transition-colors">#{t.name}</a></li>
+                <li>
+                  {tagRamai.has(t.slug)
+                    ? <a href={url(tagPath(t.slug))} class="inline-flex rounded-full border border-ink-900/10 dark:border-cream-100/10 px-3 py-1 text-sm text-ink-600 dark:text-cream-200/80 hover:border-amber-500/50 transition-colors">#{t.name}</a>
+                    : <span class="inline-flex rounded-full border border-ink-900/10 dark:border-cream-100/10 px-3 py-1 text-sm text-ink-600 dark:text-cream-200/80">#{t.name}</span>}
+                </li>
               ))}
             </ul>
           )}

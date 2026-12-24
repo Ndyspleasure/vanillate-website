@@ -22,7 +22,7 @@ const hrefPaket = (nama: string) => buildWhatsappUrl(buildJasaMessage(nama));
 
 const judul = k.seo.title || k.hero.title;
 const deskripsi = k.seo.description || k.hero.subtitle || 'Jasa hosting bot dan pembuatan bot Discord dari Vanillate Studio.';
-const canonical = new URL('/partnership/jasa', site.url).toString();
+const canonical = new URL('/partnership/jasa/', site.url).toString();
 
 const penawaran = k.packages
   .filter((p) => p.price !== null)
@@ -51,7 +51,7 @@ const graph: any[] = [
     '@type': 'BreadcrumbList',
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Beranda', item: site.url },
-      { '@type': 'ListItem', position: 2, name: 'Partnership', item: new URL('/partnership', site.url).toString() },
+      { '@type': 'ListItem', position: 2, name: 'Partnership', item: new URL('/partnership/', site.url).toString() },
       { '@type': 'ListItem', position: 3, name: k.hero.title, item: canonical },
     ],
   },

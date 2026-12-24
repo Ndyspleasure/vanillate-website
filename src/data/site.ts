@@ -25,7 +25,7 @@ export const site = {
 
   // Halaman legal
   legal: {
-    termsUrl: '/terms',
+    termsUrl: '/discord/ketentuan/',
     privacyUrl: '/privacy',
   },
 } as const;

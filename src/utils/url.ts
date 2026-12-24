@@ -16,6 +16,8 @@
 //   2. BASE_URL otomatis jadi '/' -> semua link balik ke root
 //   3. Tidak perlu ubah kode di helper ini atau tempat lain
 
+import { canonicalPath, canonicalSiteUrl } from '../data/moved.ts';
+
 export function url(path: string): string {
   // External / non-path URLs pass through
   if (
@@ -24,12 +26,13 @@ export function url(path: string): string {
     path.startsWith('mailto:') ||
     path.startsWith('#')
   ) {
-    return path;
+    return canonicalSiteUrl(path);
   }
 
   const base = import.meta.env.BASE_URL; // '/vanillate-website/' atau '/'
   const cleanBase = base.endsWith('/') ? base.slice(0, -1) : base;
-  const cleanPath = path.startsWith('/') ? path : '/' + path;
+  // Alamat lama diganti yang baru dan diberi garis miring penutup (src/data/moved.ts).
+  const cleanPath = canonicalPath(path.startsWith('/') ? path : '/' + path);
   const combined = cleanBase + cleanPath;
 
   return combined || '/';

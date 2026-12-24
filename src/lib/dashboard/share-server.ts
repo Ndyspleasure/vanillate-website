@@ -176,7 +176,7 @@ export function createShareController(guildId: string, rerender: () => void, roo
           ${pill(meta.label, meta.tone)}
         </div>
         <p class="mt-2 text-sm text-ink-600 dark:text-cream-300">Bawaannya, server ini tampil di daftar server pengguna Vanillate.ID di halaman produk Vanillate.ID di vanillate.id, dan halaman itu dapat ditemukan lewat mesin pencarian. Yang tampil hanya nama server, ikon, dan perkiraan jumlah member. Matikan kapan saja bila tidak ingin tampil.</p>
-        <p class="mt-3 text-sm text-ink-700 dark:text-cream-200">${esc(sc.statusText)}${sc.status === 'REVIEW' ? ' <a class="underline" href="/discord/bantuan">Buka Pusat Bantuan</a>.' : ''}</p>
+        <p class="mt-3 text-sm text-ink-700 dark:text-cream-200">${esc(sc.statusText)}${sc.status === 'REVIEW' ? ' <a class="underline" href="/discord/bantuan/">Buka Pusat Bantuan</a>.' : ''}</p>
         ${known ? '' : '<p class="mt-2 text-xs text-ink-500">Status rinci belum diterbitkan bot. Segarkan halaman ini beberapa saat lagi.</p>'}
         ${locked ? `<div class="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">${icon('lock', 'mr-1 inline h-4 w-4')} Pengaturan ini terkunci selama status di atas berlaku, karena ditentukan di luar pilihan admin server.</div>` : ''}
         <div class="mt-4 flex flex-wrap items-center gap-3">

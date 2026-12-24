@@ -407,7 +407,7 @@ export function mountServerPage(cfg: PageConfig): void {
 
     const bar = saveBarHtml();
     root.innerHTML = `
-      <a href="/dashboard/" class="inline-flex min-h-[44px] items-center gap-1.5 text-sm text-ink-600 hover:text-ink-900 sm:min-h-0 dark:text-cream-300 dark:hover:text-cream-50">
+      <a href="/discord/dashboard/" class="inline-flex min-h-[44px] items-center gap-1.5 text-sm text-ink-600 hover:text-ink-900 sm:min-h-0 dark:text-cream-300 dark:hover:text-cream-50">
         ${icon('arrow-left')} Semua server
       </a>
       <div class="mt-1 sm:mt-4" data-region="header">${headerHtml()}</div>
@@ -474,13 +474,13 @@ export function mountServerPage(cfg: PageConfig): void {
   function renderError(): void {
     const code = pageError?.code ?? 'NETWORK';
     root.innerHTML = `
-      <a href="/dashboard/" class="inline-flex min-h-[44px] items-center gap-1.5 text-sm text-ink-600 hover:text-ink-900 dark:text-cream-300">${icon('arrow-left')} Semua server</a>
+      <a href="/discord/dashboard/" class="inline-flex min-h-[44px] items-center gap-1.5 text-sm text-ink-600 hover:text-ink-900 dark:text-cream-300">${icon('arrow-left')} Semua server</a>
       <div class="${CARD} mx-auto mt-4 max-w-xl p-6 text-center sm:mt-6 sm:p-8">
         <span class="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-red-500/15 text-red-600 dark:text-red-300">${icon(code === 'ACCESS_DENIED' ? 'lock' : 'triangle-alert', 'h-6 w-6')}</span>
         <h1 class="mt-4 font-display text-2xl font-semibold">${code === 'ACCESS_DENIED' ? 'Tidak punya akses' : 'Gagal memuat server'}</h1>
         <p class="mt-3 text-sm text-ink-600 dark:text-cream-300">${esc(describeError(code, pageError?.detail))}</p>
         <div class="mt-6 flex flex-wrap justify-center gap-3">
-          <a href="/dashboard/" class="${BTN_SECONDARY} min-h-[44px]">Kembali</a>
+          <a href="/discord/dashboard/" class="${BTN_SECONDARY} min-h-[44px]">Kembali</a>
           <button type="button" data-action="reload" class="${BTN_PRIMARY} min-h-[44px]">${icon('refresh-cw')} Coba lagi</button>
         </div>
       </div>`;

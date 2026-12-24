@@ -368,7 +368,7 @@ Workflow `.github/workflows/test.yml` menjalankan keduanya + build di setiap PR.
 | `src/lib/dashboard/polling.ts` | Penjadwal poll hemat (tes `tests/dashboard-polling.test.ts`) |
 | `src/lib/dashboard/review-model.ts`, `nav-model.ts` | Model murni tinjau, Riwayat, langkah awal, navigasi (tes `tests/dashboard-review.test.ts`) |
 | `scripts/dashboard-fixture/` | Uji manual dan pengukuran dengan data fixture (bagian 7) |
-| `src/pages/dashboard/` | Kerangka halaman (`/dashboard`, `/dashboard/server/?id=`) |
+| `src/pages/discord/dashboard/` | Kerangka halaman (`/discord/dashboard`, `/discord/dashboard/server/?id=`). `src/pages/dashboard/` tinggal pengalihan |
 
 Deploy ulang Edge Function setelah mengubahnya (MCP Supabase atau
 `supabase functions deploy dashboard-discord`, verify JWT aktif). Mengubah

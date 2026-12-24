@@ -202,7 +202,7 @@ kalau frekuensi edit CMS sudah tinggi.
 | `scripts/sync-content.mjs` | Query Supabase + sanitasi nilai dari CMS |
 | `scripts/sync-data.mjs` | Fetch file repo bot + validasi bentuk, pertahankan last-good |
 | `src/data/synced/*.json` | Hasil sync — **jangan diedit manual**, akan tertimpa |
-| `src/pages/changelog.astro` | Halaman `/changelog` publik, termasuk bagian Status data |
+| `src/pages/discord/pembaruan.astro` | Halaman `/discord/pembaruan` publik (dulu `/changelog`), termasuk bagian Status data |
 | `src/pages/admin/dashboard.astro` | Kartu status sinkronisasi di panel |
 
 ---

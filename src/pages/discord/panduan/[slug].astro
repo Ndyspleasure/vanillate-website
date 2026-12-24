@@ -1,0 +1,12 @@
+---
+// /discord/panduan/<slug>: satu panduan bot (dulu /faq/vanillate-id/<slug>).
+import FaqDetailPage from '@components/pages/FaqDetailPage.astro';
+import { faqDetailPages } from '@data/faq';
+import { BOT_FAQ_CATEGORY } from '@data/moved';
+
+export function getStaticPaths() {
+  return faqDetailPages(BOT_FAQ_CATEGORY).map((h) => ({ params: { slug: h.slug }, props: h.props }));
+}
+---
+
+<FaqDetailPage {...Astro.props} />

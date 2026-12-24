@@ -61,7 +61,7 @@ const structuredData = {
       url: site.url,
       brand: [
         { '@type': 'Brand', name: site.name, url: site.url },
-        { '@type': 'Brand', name: 'Vanillate.ID', url: new URL('/discord', site.url).toString() },
+        { '@type': 'Brand', name: 'Vanillate.ID', url: new URL('/discord/', site.url).toString() },
       ],
       logo: new URL('/apple-touch-icon.png', site.url).toString(),
       sameAs: [site.links.discordSupport],
@@ -82,7 +82,7 @@ const structuredData = {
 <title>{fullTitle}</title>
 <meta name="description" content={description} />
 <link rel="canonical" href={canonical} />
-{noindex && <meta name="robots" content="noindex,nofollow" />}
+{noindex && <meta name="robots" content="noindex, follow" />}
 
 <!-- Open Graph -->
 <meta property="og:type" content={article ? 'article' : 'website'} />

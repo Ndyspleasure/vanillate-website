@@ -40,8 +40,8 @@ export type Section = {
   footer: LinkGroup[];
 };
 
-const BOT_PAGE = '/products/vanillateID';
-const BOT_FAQ = '/faq/vanillate-id';
+const BOT_PAGE = '/discord/fitur';
+const BOT_FAQ = '/discord/panduan';
 
 export const sections: Record<SectionId, Section> = {
   store: {
@@ -107,8 +107,8 @@ export const sections: Record<SectionId, Section> = {
       { label: 'Discord', href: '/discord' },
       { label: 'Fitur Bot', href: BOT_PAGE },
       { label: 'Panduan', href: BOT_FAQ },
-      { label: 'Pembaruan', href: '/changelog' },
-      { label: 'Dashboard', href: '/dashboard' },
+      { label: 'Pembaruan', href: '/discord/pembaruan' },
+      { label: 'Dashboard', href: '/discord/dashboard' },
     ],
     cta: { label: 'Undang Bot', href: '/discord' },
     footer: [
@@ -116,8 +116,8 @@ export const sections: Record<SectionId, Section> = {
         title: 'Bot Discord',
         links: [
           { label: 'Fitur Bot', href: BOT_PAGE },
-          { label: 'Dashboard Server', href: '/dashboard' },
-          { label: 'Catatan Pembaruan', href: '/changelog' },
+          { label: 'Dashboard Server', href: '/discord/dashboard' },
+          { label: 'Catatan Pembaruan', href: '/discord/pembaruan' },
         ],
       },
       {
@@ -130,8 +130,8 @@ export const sections: Record<SectionId, Section> = {
       {
         title: 'Ketentuan',
         links: [
-          { label: 'Ketentuan Bot', href: '/terms' },
-          { label: 'Main Lintas Server', href: '/terms-matchmaking' },
+          { label: 'Ketentuan Bot', href: '/discord/ketentuan' },
+          { label: 'Main Lintas Server', href: '/discord/ketentuan-matchmaking' },
           { label: 'Kebijakan Privasi', href: '/privacy' },
         ],
       },
@@ -192,7 +192,7 @@ export const sectionList: Section[] = [sections.store, sections.discord, section
 /** Awalan alamat per kategori. Yang tidak cocok = studio. */
 const PREFIX: Record<'store' | 'discord', string[]> = {
   store: ['/topup', '/support'],
-  discord: ['/discord', BOT_PAGE, BOT_FAQ, '/dashboard', '/changelog', '/terms', '/terms-matchmaking'],
+  discord: ['/discord'],
 };
 
 /** Rapikan alamat: tanpa garis miring penutup, beranda = "/". */
@@ -212,8 +212,8 @@ export function sectionFor(pathname: string, base = ''): Section {
   return sections.studio;
 }
 
-/** Menu aktif: beranda hanya cocok persis, lainnya termasuk halaman di bawahnya. */
+/** Menu aktif: beranda dan /discord hanya cocok persis (menu lain ada di bawahnya), sisanya termasuk halaman di bawahnya. */
 export function isActiveLink(pathname: string, href: string, base = ''): boolean {
   const path = normalizePath(pathname, base);
-  return href === '/' ? path === '/' : under(path, href);
+  return href === '/' || href === '/discord' ? path === href : under(path, href);
 }

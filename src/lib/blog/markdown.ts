@@ -25,6 +25,8 @@
 // dan width/height (dibaca dari nama file aset) supaya tidak terjadi layout shift.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { canonicalSiteUrl } from '../../data/moved.ts';
+
 export interface Heading {
   id: string;
   text: string;
@@ -153,7 +155,8 @@ export function sanitySrcset(src: string, widths = IMAGE_WIDTHS): string {
 function safeUrl(raw: string, internal: (p: string) => string): string | null {
   const u = raw.trim().replace(/&amp;/g, '&');
   if (!u) return null;
-  if (/^https?:\/\//i.test(u) || /^mailto:/i.test(u)) return escapeHtml(u);
+  if (/^https?:\/\//i.test(u)) return escapeHtml(canonicalSiteUrl(u));
+  if (/^mailto:/i.test(u)) return escapeHtml(u);
   if (u.startsWith('#')) return escapeHtml(u);
   if (u.startsWith('/') && !u.startsWith('//')) return escapeHtml(internal(u));
   return null;

@@ -12,7 +12,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
     <div id="box" class={`mt-6 ${CARD}`}>
       <p class="text-sm text-ink-500 dark:text-cream-300/60">Memuat pesanan…</p>
     </div>
-    <p class="mt-4 text-xs text-ink-500 dark:text-cream-300/60">Simpan alamat halaman ini untuk melihat status pesanan kapan saja. Ada masalah? <a id="link-bantuan" class="underline" href="/support#lapor-pesanan">Laporkan pesanan ini</a> lewat WhatsApp.</p>
+    <p class="mt-4 text-xs text-ink-500 dark:text-cream-300/60">Simpan alamat halaman ini untuk melihat status pesanan kapan saja. Ada masalah? <a id="link-bantuan" class="underline" href="/support/#lapor-pesanan">Laporkan pesanan ini</a> lewat WhatsApp.</p>
   </section>
 </BaseLayout>
 
@@ -77,7 +77,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
         <span class="rounded-full px-3 py-1 text-sm ${STATUS_STYLE[o.status] ?? ''}">${esc(o.status_label)}</span>
       </div>
       ${pembayaran}${hasil}${pilihanRefund(o)}
-      ${o.refund_choice === 'transfer' && o.status === 'failed' ? `<p class="mt-3 text-sm"><a class="underline" href="/support?invoice=${encodeURIComponent(o.invoice)}#lapor-pesanan">Laporkan lewat WhatsApp</a> dan tulis bank atau e-wallet serta nomor tujuan di catatan.</p>` : ''}
+      ${o.refund_choice === 'transfer' && o.status === 'failed' ? `<p class="mt-3 text-sm"><a class="underline" href="/support/?invoice=${encodeURIComponent(o.invoice)}#lapor-pesanan">Laporkan lewat WhatsApp</a> dan tulis bank atau e-wallet serta nomor tujuan di catatan.</p>` : ''}
       <dl class="mt-6 divide-y divide-ink-900/5 dark:divide-cream-100/5 text-sm">
         ${baris('Game', esc(o.game_name))}
         ${baris('Nominal', esc(o.product_name))}
