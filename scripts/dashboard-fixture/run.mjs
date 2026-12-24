@@ -134,7 +134,7 @@ async function open(browser, origin, { viewport = { width: 1280, height: 900 }, 
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   if (clock) await page.clock.install();
-  await page.goto(pageUrl ?? `${origin}/dashboard/server/?id=${GUILD_ID}${hash}`);
+  await page.goto(pageUrl ?? `${origin}/discord/dashboard/server/?id=${GUILD_ID}${hash}`);
   await page.waitForSelector('[data-region="header"], [data-action="refresh"]', { timeout: 15000 });
   /** Majukan jam palsu sedikit demi sedikit supaya balasan jaringan sempat diproses. */
   const advance = async (ms, stepMs = 2500) => {
@@ -271,7 +271,7 @@ async function check(browser, origin, shotsDir) {
       if (errors.length) { bad += 1; console.log('ERROR JS:', errors.join('\n')); }
       await context.close();
     }
-    const list = await open(browser, origin, { viewport, pageUrl: `${origin}/dashboard/` });
+    const list = await open(browser, origin, { viewport, pageUrl: `${origin}/discord/dashboard/` });
     const r = await inspect(list.page);
     console.log(`${viewport.width}px /dashboard: overflow ${r.overflow}px${viewport.width < 640 && r.small.length ? `, target <44px: ${r.small.join(' | ')}` : ''}`);
     if (shotsDir && (viewport.width === 390 || viewport.width === 1440)) await list.page.screenshot({ path: path.join(shotsDir, `${viewport.width}-daftar-server.png`), fullPage: true });

@@ -6,7 +6,7 @@ import { site } from '@data/site';
 import { founder } from '@data/founder';
 import { url } from '@utils/url';
 
-const canonical = new URL(`/founder/${founder.slug}`, site.url).toString();
+const canonical = new URL(`/founder/${founder.slug}/`, site.url).toString();
 const imageAbs = new URL(founder.image, site.url).toString();
 
 // Structured data: Person + BreadcrumbList (Studio → Tentang → Founder).

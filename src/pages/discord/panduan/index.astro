@@ -1,0 +1,13 @@
+---
+// /discord/panduan: panduan bot (dulu /faq/vanillate-id). Isi tetap dari
+// kategori FAQ `vanillate-id` di CMS.
+import FaqCategoryPage from '@components/pages/FaqCategoryPage.astro';
+import RedirectStub from '@components/RedirectStub.astro';
+import { faqCategoryProps, getFaqCategory } from '@data/faq';
+import { BOT_FAQ_CATEGORY } from '@data/moved';
+
+const kategori = getFaqCategory(BOT_FAQ_CATEGORY);
+---
+
+{/* Kategori diganti di CMS: arahkan ke semua panduan, jangan gagalkan build seluruh situs. */}
+{kategori ? <FaqCategoryPage {...faqCategoryProps(kategori)} /> : <RedirectStub to="/faq/" linkLabel="semua panduan" />}

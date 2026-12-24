@@ -1,0 +1,7 @@
+---
+// /discord/fitur: halaman produk Vanillate.ID (dulu /products/vanillateID).
+import ProductPage from '@components/pages/ProductPage.astro';
+import { getChangelogBot } from '@data/bots';
+---
+
+<ProductPage bot={getChangelogBot()} />

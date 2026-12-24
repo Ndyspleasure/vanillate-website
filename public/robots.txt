@@ -6,31 +6,40 @@ Allow: /
 # penjagaan data ada di Row Level Security Supabase.
 Disallow: /admin
 
+# Tautan pelindung email buatan Cloudflare, selalu 404 bagi crawler.
+Disallow: /cdn-cgi/
+
 # Crawler AI/pencari AI: diizinkan eksplisit (sama dengan aturan umum).
 # Grup yang menyebut User-agent sendiri tidak mewarisi grup *, jadi
-# Disallow /admin diulang di tiap blok.
+# kedua Disallow diulang di tiap blok.
 User-agent: GPTBot
 Allow: /
 Disallow: /admin
+Disallow: /cdn-cgi/
 
 User-agent: OAI-SearchBot
 Allow: /
 Disallow: /admin
+Disallow: /cdn-cgi/
 
 User-agent: ChatGPT-User
 Allow: /
 Disallow: /admin
+Disallow: /cdn-cgi/
 
 User-agent: ClaudeBot
 Allow: /
 Disallow: /admin
+Disallow: /cdn-cgi/
 
 User-agent: PerplexityBot
 Allow: /
 Disallow: /admin
+Disallow: /cdn-cgi/
 
 User-agent: Google-Extended
 Allow: /
 Disallow: /admin
+Disallow: /cdn-cgi/
 
 Sitemap: https://vanillate.id/sitemap-index.xml

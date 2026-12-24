@@ -36,7 +36,7 @@ export const GET: APIRoute = async () => {
     `- [Syarat dan Ketentuan Top Up](${abs('/topup/ketentuan/')}): Proses pesanan, pembayaran, keluhan, dan data pembeli.`,
     `- [Kebijakan Refund](${abs('/topup/refund/')}): Kapan dana kembali dan caranya.`,
     `- [Kontak Toko](${abs('/topup/kontak/')}): WhatsApp, email, dan lokasi usaha.`,
-    `- [Fitur Bot Vanillate.ID](${abs('/products/vanillateID/')}): Bot Discord untuk game dan fitur server.`,
+    `- [Fitur Bot Vanillate.ID](${abs('/discord/fitur/')}): Bot Discord untuk game dan fitur server.`,
     `- [Blog](${abs('/blog')}): Tips, panduan, dan cerita di balik produk ${site.studioName}.`,
     `- [Kebijakan Privasi](${abs('/privacy/')}): Data yang diproses di semua layanan Vanillate.`,
     '',

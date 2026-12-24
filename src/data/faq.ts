@@ -185,6 +185,30 @@ export function resolveFaqUrl(ref: string, fallbackCategory?: string): string {
   return faqIndexUrl();
 }
 
+/** Halaman kategori beserta isinya (getStaticPaths). */
+export function faqCategoryProps(kategori: FaqCategory) {
+  return { kategori, daftar: faqsByCategory(kategori.slug), lainnya: faqCategories.filter((x) => x.slug !== kategori.slug) };
+}
+
+/**
+ * Semua halaman detail satu kategori (getStaticPaths). Slug lama (kolom
+ * faq_slug_aliases) ikut dibangun sebagai pengalihan ke slug yang berlaku,
+ * jadi tautan yang sudah tersebar tidak mati karena admin mengganti slug.
+ */
+export function faqDetailPages(categorySlug: string) {
+  const kategori = getFaqCategory(categorySlug);
+  if (!kategori) return [];
+  return faqsByCategory(categorySlug).flatMap((faq) => [
+    {
+      slug: faq.slug,
+      props: { faq, kategori, terkait: faqsByCategory(categorySlug).filter((x) => x.slug !== faq.slug).slice(0, 5), redirectTo: null as string | null },
+    },
+    ...faq.aliases
+      .filter((alias) => alias !== faq.slug)
+      .map((alias) => ({ slug: alias, props: { faq, kategori, terkait: [] as FaqEntry[], redirectTo: faqUrl(faq.category, faq.slug) as string | null } })),
+  ]);
+}
+
 // ─── Bentuk turunan ──────────────────────────────────────────────────────────
 
 /** FAQ satu kategori sebagai item akordeon (dipakai halaman produk & support). */

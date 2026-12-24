@@ -44,9 +44,9 @@ Halaman lama tidak dihapus karena dipakai dari luar website:
 
 | Alamat | Dipakai oleh |
 |---|---|
-| `/dashboard` | Footer semua pesan bot dan tautan di kode bot |
-| `/terms`, `/privacy`, `/terms-matchmaking` | Discord Developer Portal dan tautan dari bot |
-| `/products/vanillateID/`, `/faq/vanillate-id/`, `/chat` | Tautan dari bot |
+| `/dashboard` (pengalihan ke `/discord/dashboard`) | Footer semua pesan bot dan tautan di kode bot |
+| `/privacy`, serta `/terms` dan `/terms-matchmaking` (pengalihan) | Discord Developer Portal dan tautan dari bot |
+| `/chat`, serta `/products/vanillateID/` dan `/faq/vanillate-id/` (pengalihan) | Tautan dari bot |
 | `/topup/invoice/?id=…&k=…` | Email invoice pembeli |
 | `/topup/beli/?g=…` | Kartu katalog |
 | `/blog/*`, `/partnership/*`, `/admin/*` | Mesin pencari, portal partner, CMS |

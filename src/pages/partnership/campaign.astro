@@ -98,7 +98,7 @@ const ogImage = safeUrl(seo.ogImage) || undefined;
 // Ditulis khusus di halaman ini; SEO.astro global tetap memasang Organization &
 // WebSite. `Offer` memakai harga dari CMS sehingga hasil pencarian berpeluang
 // menampilkan harga; `FAQPage` memberi peluang accordion di SERP.
-const canonical = new URL('/partnership/campaign', site.url).toString();
+const canonical = new URL('/partnership/campaign/', site.url).toString();
 const penawaran = products
   .filter((p: any) => p.price !== null && p.price !== undefined)
   .map((p: any) => ({
@@ -143,7 +143,7 @@ graph.push({
   '@type': 'BreadcrumbList',
   itemListElement: [
     { '@type': 'ListItem', position: 1, name: 'Beranda', item: site.url },
-    { '@type': 'ListItem', position: 2, name: 'Partnership', item: new URL('/partnership', site.url).toString() },
+    { '@type': 'ListItem', position: 2, name: 'Partnership', item: new URL('/partnership/', site.url).toString() },
     { '@type': 'ListItem', position: 3, name: judul, item: canonical },
   ],
 });

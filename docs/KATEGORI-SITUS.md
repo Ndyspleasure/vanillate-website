@@ -6,8 +6,33 @@ footer Vanillate Store, termasuk yang tidak berhubungan dengan top up.
 | Kategori | Halaman depan | Halaman lain | Logo | Akhiran judul |
 |---|---|---|---|---|
 | **Store** | `/` | `/topup/*`, `/support` | Vanillate Store | Vanillate Store |
-| **Discord** | `/discord` | `/discord/bantuan`, `/products/vanillateID`, `/faq/vanillate-id`, `/dashboard`, `/changelog`, `/terms`, `/terms-matchmaking` | Vanillate Studio | Vanillate.ID |
+| **Discord** | `/discord` | `/discord/bantuan`, `/discord/fitur`, `/discord/panduan`, `/discord/dashboard`, `/discord/pembaruan`, `/discord/ketentuan`, `/discord/ketentuan-matchmaking` | Vanillate Studio | Vanillate.ID |
 | **Studio** | `/studio` | `/studio/bantuan`, semua yang lain: `/products`, `/team`, `/founder`, `/blog`, `/partnership`, `/privacy`, `/faq` | Vanillate Studio | Vanillate Studio |
+
+## Alamat yang pindah (tahap 1, Discord)
+
+Satu sumber: `src/data/moved.ts`. Pemilik memilih pengalihan dari website
+sendiri (tanpa Cloudflare dan tanpa Supabase).
+
+| Alamat lama | Alamat baru |
+|---|---|
+| `/dashboard`, `/dashboard/server` | `/discord/dashboard`, `/discord/dashboard/server` |
+| `/products/vanillateID` | `/discord/fitur` |
+| `/faq/vanillate-id` dan isinya | `/discord/panduan` |
+| `/changelog` | `/discord/pembaruan` |
+| `/terms` | `/discord/ketentuan` |
+| `/terms-matchmaking` | `/discord/ketentuan-matchmaking` |
+
+- **Alamat lama jangan dihapus**: dipakai kode bot, footer pesan bot yang sudah
+  terkirim, Discord Developer Portal, dan Google. `RedirectStub` meneruskan
+  query dan anchor (`?code=` login, `?id=` server, `#wallet`).
+- Login Discord tetap kembali ke `/dashboard/`, alamat yang terdaftar di Redirect
+  URLs Supabase, lalu diteruskan. Boleh diganti setelah
+  `https://vanillate.id/discord/dashboard/` didaftarkan di sana.
+- Slug FAQ dan produk di CMS tidak berubah. `url()` menerjemahkan tautan lama,
+  termasuk yang ditulis di CMS dan artikel blog, saat build.
+- Tahap 2 (halaman Studio) belum dikerjakan. `/topup`, `/support`, `/privacy`,
+  `/chat`, dan `/blog` tidak pindah.
 
 Pilihan yang ditolak: subdomain (butuh hosting, login, dan pengalihan terpisah
 tanpa keuntungan SEO) dan mengganti `/topup` menjadi `/store` (empat link toko
@@ -26,7 +51,7 @@ dipakai verifikasi payment gateway, `/topup/invoice` ada di email pembeli).
 - Dibaca `Header.astro`, `Footer.astro`, `SectionLogo.astro`, dan `SEO.astro`.
 - Teks footer dan deskripsi **toko** tetap dari CMS (tab Global). Teks Discord
   dan Studio ada di kode. Judul dan pembuka `/studio` dari tab "Studio (Tentang)".
-- Statis, nol query tambahan. Tes: `tests/sections.test.ts`.
+- Statis, nol query tambahan. Tes: `tests/sections.test.ts`, `tests/moved.test.ts`.
 
 ## Halaman bantuan
 
@@ -47,24 +72,35 @@ Pilihan formulir di `src/data/support.ts` (`supportProducts`). Kolom `help` di
 - Gambar pratinjau: `og-store.png`, `og-discord.png`, `og-image.png` (Studio).
 - `/about` dialihkan ke `/studio` (`RedirectStub`, GitHub Pages tidak punya 301).
 - `/discord` adalah pintu masuk; rincian fitur dan daftar server tetap di
-  `/products/vanillateID` supaya isinya tidak dobel.
+  `/discord/fitur` supaya isinya tidak dobel.
+
+### Aturan pengindeksan (audit 2026-12-24)
+
+- Tautan internal selalu lewat `url()`: halaman diberi garis miring penutup.
+  Tanpa itu setiap tautan kena redirect 301 GitHub Pages.
+- Sitemap memakai `inSitemap()` di `src/data/moved.ts`, dicocokkan per ruas.
+  Halaman `noindex` baru wajib didaftarkan di sana. Jangan memakai
+  `includes('/dashboard')`: itu pernah membuang sebuah artikel blog.
+- Tag yang hanya dipakai satu artikel tampil sebagai teks, tidak ditautkan
+  (454 dari 556 halaman tag). Halamannya tetap ada dan tetap `noindex`.
+- `/chat`, `/blog/masuk`, dashboard, dan halaman transaksi sengaja `noindex`.
 
 ## Dokumen hukum
 
 | Dokumen | Berlaku untuk |
 |---|---|
 | `/topup/ketentuan`, `/topup/refund` | Pembelian top up saja |
-| `/terms` | Bot, Dashboard, Wallet, aplikasi web. Top up dikecualikan |
+| `/discord/ketentuan` | Bot, Dashboard, Wallet, aplikasi web. Top up dikecualikan |
 | `/privacy` | Semua layanan, satu dokumen. Data pembeli di `#data-pembeli` (Indonesia) |
 
 - Data baru yang disimpan atau dikirim ke pihak lain **wajib** ditulis di
   `/privacy` lebih dulu.
-- Mengubah aturan Wallet di `/terms` bisa butuh persetujuan ulang pemain
+- Mengubah aturan Wallet di `/discord/ketentuan` bisa butuh persetujuan ulang pemain
   (`TERMS_VERSION` di repo bot). Perubahan 2026-12-24 tidak menyentuhnya.
 
 Belum selesai:
 
-- Terjemahan lengkap `/terms` dan bagian Inggris `/privacy` (baru ringkasan).
+- Terjemahan lengkap `/discord/ketentuan` dan bagian Inggris `/privacy` (baru ringkasan).
 - Batas waktu penyelesaian keluhan dan nama penanggung jawab usaha di
   `/topup/kontak` dan `/topup/ketentuan#keluhan` (menunggu pemilik).
 - Teks hukum belum ditinjau penasihat hukum.

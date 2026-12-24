@@ -65,7 +65,7 @@ test('renderBlogMarkdown: tautan eksternal target _blank, internal tidak', () =>
   const { html } = renderBlogMarkdown('[luar](https://google.com) [dalam](/products/vanillateID) [vanillate](https://vanillate.id/faq)');
   assert.match(html, /href="https:\/\/google\.com"[^>]*target="_blank" rel="noopener"/);
   assert.match(html, /href="\/products\/vanillateID" class="[^"]*">dalam/);
-  assert.match(html, /href="https:\/\/vanillate\.id\/faq" class="[^"]*">vanillate/);
+  assert.match(html, /href="https:\/\/vanillate\.id\/faq\/" class="[^"]*">vanillate/);
 });
 
 test('renderBlogMarkdown: gambar Sanity jadi figure + srcset + ukuran', () => {

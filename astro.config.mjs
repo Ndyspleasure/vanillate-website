@@ -2,6 +2,7 @@ import { defineConfig } from 'astro/config';
 import tailwind from '@astrojs/tailwind';
 import sitemap from '@astrojs/sitemap';
 import { blogSitemapInfo } from './src/lib/blog/sanity.ts';
+import { inSitemap } from './src/data/moved.ts';
 
 // Custom domain aktif: vanillate.id
 // Jika suatu saat kembali ke GitHub Pages tanpa domain,
@@ -21,29 +22,11 @@ export default defineConfig({
   // base: '/vanillate-website',
   integrations: [
     tailwind({ applyBaseStyles: false }),
-    // Halaman /admin dikeluarkan dari sitemap: itu area internal,
-    // bukan halaman yang ingin ditemukan lewat pencarian.
+    // Area login, halaman noindex, dan pengalihan tidak masuk sitemap
+    // (daftarnya di src/data/moved.ts), begitu juga slug lama artikel dan
+    // artikel yang ditandai noindex di CMS.
     sitemap({
-      // /admin & /dashboard area login; /bots & /docs hanya stub redirect (ke /products dan /faq),
-      // begitu juga slug lama produk yang sudah diganti.
-      filter: (page) =>
-        !page.includes('/admin') &&
-        !page.includes('/oauth/consent') &&
-        !page.includes('/izin/mcpagent') &&
-        !page.includes('/dashboard') &&
-        !page.includes('/partnership/masuk') &&
-        // /about dialihkan ke /studio.
-        pathOf(page) !== '/about' &&
-        !page.includes('/bots') &&
-        !page.includes('/docs') &&
-        !page.includes('/products/vanillatehandsigncamera') &&
-        !page.includes('/products/sambung-kata') &&
-        !page.includes('/faq/sambung-kata') &&
-        // Tag blog noindex (tumpang tindih dengan kategori); redirect slug lama.
-        !page.includes('/blog/tag/') &&
-        // /topup dialihkan ke beranda; beli, invoice, dan riwayat diberi noindex.
-        !/^\/topup(\/(beli|invoice|riwayat))?$/.test(pathOf(page)) &&
-        !blogInfo.exclude.has(pathOf(page)),
+      filter: (page) => inSitemap(pathOf(page)) && !blogInfo.exclude.has(pathOf(page)),
       serialize(item) {
         const lastmod = blogInfo.lastmod.get(pathOf(item.url));
         return lastmod ? { ...item, lastmod } : item;

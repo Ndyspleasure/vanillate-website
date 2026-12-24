@@ -2,16 +2,20 @@
 // Halaman redirect untuk situs statis.
 //
 // GitHub Pages tidak bisa mengirim 301, jadi URL lama tetap dibangun sebagai
-// halaman kecil berisi meta-refresh + canonical + `location.replace`. Mesin
-// pencari membaca canonical-nya, pengunjung berpindah seketika.
+// halaman kecil. Dengan JavaScript, pengunjung dipindahkan seketika BESERTA
+// query dan anchor-nya: ?code= (login Discord), ?id= (server), dan #bagian
+// tidak boleh hilang. Karena itu meta-refresh, yang tidak bisa membawa
+// keduanya, ditaruh di <noscript> supaya tidak mendahului skripnya.
 //
-// `anchorMap` menangani hal yang tidak bisa dilakukan meta-refresh: anchor
-// (#bagian) tidak pernah dikirim ke server, hanya browser yang melihatnya.
-// Jadi pemetaan anchor lama → URL baru dijalankan di klien.
+// Tidak memakai noindex: halaman yang pindah harus terbaca Google sebagai
+// pengalihan ke canonical, bukan sebagai halaman yang diminta dihapus.
+import { url } from '@utils/url';
+import { site } from '@data/site';
+
 export interface Props {
   /** Tujuan akhir. */
   to: string;
-  /** Kalimat pada halaman, untuk pengunjung tanpa JS yang meta-refresh-nya lambat. */
+  /** Kalimat pada halaman, untuk pengunjung tanpa JS. */
   text?: string;
   /** Teks tautan manual. */
   linkLabel?: string;
@@ -20,25 +24,25 @@ export interface Props {
   anchorMap?: Record<string, string>;
 }
 
-const { to, text = 'Halaman ini telah dipindahkan ke', linkLabel = 'alamat barunya', title = 'Halaman dipindahkan', anchorMap } = Astro.props;
+const { to, text = 'Halaman ini telah dipindahkan ke', linkLabel = 'alamat barunya', title = 'Halaman dipindahkan', anchorMap = {} } = Astro.props;
 
-const skrip = anchorMap && Object.keys(anchorMap).length > 0
-  ? `(function(){var a=${JSON.stringify(anchorMap)};var h=location.hash.replace(/^#/,'');location.replace(a[h]||${JSON.stringify(to)});})();`
-  : `location.replace(${JSON.stringify(to)});`;
+const tujuan = url(to);
+const canonical = new URL(tujuan, Astro.site ?? site.url).toString();
+const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
+const skrip = `(function(){var a=${json(anchorMap)},h=location.hash,k=h.slice(1);location.replace(Object.prototype.hasOwnProperty.call(a,k)?a[k]:${json(tujuan)}+location.search+h);})();`;
 ---
 
 <!doctype html>
 <html lang="id">
   <head>
     <meta charset="UTF-8" />
+    <script is:inline set:html={skrip}></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta http-equiv="refresh" content={`0; url=${to}`} />
-    <meta name="robots" content="noindex, follow" />
-    <link rel="canonical" href={to} />
+    <noscript><meta http-equiv="refresh" content={`0; url=${tujuan}`} /></noscript>
+    <link rel="canonical" href={canonical} />
     <title>{title}</title>
   </head>
   <body>
-    <p>{text} <a href={to}>{linkLabel}</a>.</p>
-    <script is:inline set:html={skrip}></script>
+    <p>{text} <a href={tujuan}>{linkLabel}</a>.</p>
   </body>
 </html>
