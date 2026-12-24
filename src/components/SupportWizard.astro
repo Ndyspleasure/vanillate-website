@@ -18,12 +18,19 @@ import {
   supportConfig,
   supportEmail,
   supportProducts,
+  type SupportScope,
 } from '@data/support';
 import pkg from '../../package.json';
 
 // Versi situs dibaca saat build lalu dititipkan lewat data attribute, supaya
 // package.json tidak ikut masuk ke bundle JavaScript yang dikirim ke browser.
 const webVersion = pkg.version;
+
+// Pilihan produk dan kategori mengikuti halaman bantuan yang memakainya.
+type Props = { scope: SupportScope };
+const { scope } = Astro.props;
+const products = supportProducts[scope];
+const categories = supportCategories.filter((c) => !c.only || c.only === scope);
 const waDisplay = formatWhatsappNumber();
 
 const steps = ['Produk', 'Kategori', 'Kendala', 'Detail', 'Review'];
@@ -111,7 +118,7 @@ const cardIcon =
         <p class={panelDesc}>Pilih satu produk supaya laporanmu langsung sampai ke orang yang menanganinya.</p>
 
         <div class="mt-6 grid gap-3 sm:grid-cols-2" role="radiogroup" aria-labelledby="support-step-1">
-          {supportProducts.map((p) => (
+          {products.map((p) => (
             <label class="relative block cursor-pointer">
               <input type="radio" name="product" value={p.id} data-label={p.label} class="peer sr-only" />
               <span class={cardCheck}><Icon name="check" class="h-3 w-3" strokeWidth={3} /></span>
@@ -140,7 +147,7 @@ const cardIcon =
         <p class={panelDesc}>Kategori membantu kami menyiapkan jawaban yang tepat sejak balasan pertama.</p>
 
         <div class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3" role="radiogroup" aria-labelledby="support-step-2">
-          {supportCategories.map((c) => (
+          {categories.map((c) => (
             <label class="relative block cursor-pointer">
               <input type="radio" name="category" value={c.id} data-label={c.label} data-hint={c.hint} class="peer sr-only" />
               <span class={cardCheck}><Icon name="check" class="h-3 w-3" strokeWidth={3} /></span>
@@ -211,6 +218,8 @@ const cardIcon =
             />
           </div>
 
+          {scope === 'discord' && (
+          <Fragment>
           <div>
             <label for="support-discord" class={fieldLabel}>
               <Icon name="at-sign" class="h-4 w-4 text-ink-400 dark:text-cream-300/50" />
@@ -244,6 +253,8 @@ const cardIcon =
               Aktifkan Developer Mode di Discord, klik kanan profilmu, lalu pilih <span class="font-medium">Copy User ID</span>.
             </p>
           </div>
+          </Fragment>
+          )}
 
           <div class="sm:col-span-2">
             <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-50 dark:bg-ink-900 p-4">
@@ -607,7 +618,7 @@ const cardIcon =
       if (step === 4) {
         const discordId = value('discordUserId');
         if (discordId && !/^\d{15,25}$/.test(discordId)) {
-          showError(4, 'Discord User ID hanya berisi angka, biasanya 17–19 digit. Kosongkan bila tidak tahu.');
+          showError(4, 'Discord User ID hanya berisi angka, biasanya 17 sampai 19 digit. Kosongkan bila tidak tahu.');
           return false;
         }
         const username = value('discordUsername');

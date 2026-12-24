@@ -1,0 +1,59 @@
+---
+// /studio/bantuan: bantuan aplikasi web dan pertanyaan umum untuk tim
+// (docs/KATEGORI-SITUS.md).
+//
+// Subjek: aplikasi web Vanillate dan website ini. Pengunjung: pemakai aplikasi
+// atau orang yang ingin menghubungi tim. Tugas halaman: mengirim pesan, atau
+// mengarahkan ke bagian yang tepat. Statis, nol query.
+import BaseLayout from '@layouts/BaseLayout.astro';
+import SupportWizard from '@components/SupportWizard.astro';
+import { bots } from '@data/bots';
+import { faqCategoryUrl, faqsByCategory } from '@data/faq';
+import { url } from '@utils/url';
+
+const appSlugs = ['hand-sign-camera', 'science', 'convert', 'play'];
+const panduan = appSlugs
+  .filter((s) => faqsByCategory(s).length > 0)
+  .map((s) => ({ slug: s, name: bots.find((b) => b.slug === s)?.name ?? s }));
+
+const lain = [
+  { label: 'Pesanan top up', desc: 'Lapor pesanan dan cek statusnya.', href: '/support' },
+  { label: 'Bot Discord Vanillate.ID', desc: 'Masalah bot, game, atau Dashboard.', href: '/discord/bantuan' },
+  { label: 'Kerja sama', desc: 'Campaign, hosting, dan pembuatan bot.', href: '/partnership' },
+];
+
+const H2 = 'font-display text-xl md:text-2xl font-semibold tracking-tight';
+const LINK = 'font-medium text-amber-700 dark:text-amber-400 underline';
+---
+
+<BaseLayout title="Hubungi Kami" description="Hubungi Vanillate Studio soal aplikasi web, website, atau pertanyaan lain lewat WhatsApp dan email.">
+  <section class="container-page max-w-5xl pt-8 pb-8 md:pt-14">
+    <h1 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">Hubungi Vanillate Studio</h1>
+    <p class="mt-3 max-w-2xl text-ink-600 dark:text-cream-200/80 leading-relaxed">
+      Untuk masalah aplikasi web, website ini, atau pertanyaan lain. Isi formulirnya, lalu kirim lewat WhatsApp atau email.
+    </p>
+  </section>
+
+  <section id="formulir" class="container-page max-w-5xl scroll-mt-20 pb-14">
+    <div class="grid gap-6 lg:grid-cols-[1fr_18rem] lg:items-start">
+      <SupportWizard scope="studio" />
+      <aside class="rounded-2xl bg-ink-900/5 dark:bg-cream-100/5 p-5">
+        <h2 class="font-semibold">Bukan soal itu?</h2>
+        <ul class="mt-3 space-y-4 text-sm">
+          {lain.map((l) => (
+            <li><a href={url(l.href)} class={LINK}>{l.label}</a><p class="mt-0.5 text-ink-600 dark:text-cream-200/80">{l.desc}</p></li>
+          ))}
+        </ul>
+      </aside>
+    </div>
+  </section>
+
+  {panduan.length > 0 && (
+  <section id="panduan" class="container-page max-w-5xl scroll-mt-20 py-14 border-t border-ink-900/10 dark:border-cream-100/10">
+    <h2 class={H2}>Panduan aplikasi</h2>
+    <ul class="mt-5 grid gap-x-10 gap-y-3 md:grid-cols-2">
+      {panduan.map((p) => <li><a href={faqCategoryUrl(p.slug)} class={LINK}>{p.name}</a></li>)}
+    </ul>
+  </section>
+  )}
+</BaseLayout>

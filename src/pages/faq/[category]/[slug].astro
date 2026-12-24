@@ -9,6 +9,7 @@
 // Slug lama sebuah FAQ (kolom faq_slug_aliases di database) ikut dibangun di
 // sini sebagai halaman redirect, jadi tautan yang sudah tersebar tidak mati
 // hanya karena admin mengganti slug.
+import { sectionFor } from '@data/sections';
 import BaseLayout from '@layouts/BaseLayout.astro';
 import Icon from '@components/Icon.astro';
 import RedirectStub from '@components/RedirectStub.astro';
@@ -69,6 +70,8 @@ const kategoriLain = faqCategories.filter((c) => c.slug !== kategori.slug).slice
 const diperbarui = faq.updatedAt
   ? new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone: 'Asia/Jakarta' }).format(new Date(faq.updatedAt))
   : '';
+// Halaman bantuan mengikuti kategori (bot atau studio).
+const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
 ---
 
 {redirectTo ? (
@@ -114,11 +117,11 @@ const diperbarui = faq.updatedAt
             <div class="rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-6 md:p-8">
               <h2 class="font-display text-xl font-semibold tracking-tightest mb-2">Belum terjawab?</h2>
               <p class="text-ink-600 dark:text-cream-200/80 leading-relaxed mb-6">
-                Ceritakan kendalamu lewat Support Center, atau tanya langsung ke orang yang menulis kodenya di server Discord kami.
+                Ceritakan kendalamu lewat halaman bantuan, atau tanya langsung ke orang yang menulis kodenya di server Discord kami.
               </p>
               <div class="flex flex-wrap gap-3">
-                <a href={url('/support')} class="inline-flex items-center gap-2 rounded-full bg-ink-900 dark:bg-amber-500 text-cream-50 dark:text-ink-950 px-5 py-2.5 text-sm font-medium hover:-translate-y-0.5 transition-transform">
-                  Buka Support Center
+                <a href={url(help)} class="inline-flex items-center gap-2 rounded-full bg-ink-900 dark:bg-amber-500 text-cream-50 dark:text-ink-950 px-5 py-2.5 text-sm font-medium hover:-translate-y-0.5 transition-transform">
+                  Buka halaman bantuan
                 </a>
                 <a href={site.links.discordSupport} target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-sm text-ink-700 dark:text-cream-200 hover:bg-ink-900/5 dark:hover:bg-cream-100/5 transition-colors">
                   Gabung Discord Support

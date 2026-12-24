@@ -25,6 +25,8 @@ export type Section = {
   home: string;
   /** Kalimat pendek untuk daftar kategori di menu ponsel. */
   summary: string;
+  /** Halaman bantuan kategori ini. */
+  help: string;
   /** Nama pendek untuk baris pindah kategori di footer. */
   short: string;
   description: string;
@@ -48,6 +50,7 @@ export const sections: Record<SectionId, Section> = {
     home: '/',
     summary: 'Top up game',
     short: 'Store',
+    help: '/support',
     // Deskripsi dan tagline toko dikelola dari CMS (/admin/halaman tab Global);
     // nilai di sini hanya cadangan bila tab itu kosong.
     description:
@@ -94,6 +97,7 @@ export const sections: Record<SectionId, Section> = {
     home: '/discord',
     summary: 'Bot dan komunitas Discord',
     short: 'Discord',
+    help: '/discord/bantuan',
     description:
       'Vanillate.ID adalah bot Discord berbahasa Indonesia untuk game, kegiatan sosial, dan pengelolaan server. Gratis dan diatur dari Dashboard di website.',
     tagline: 'Bot Discord dari Vanillate Studio.',
@@ -120,7 +124,7 @@ export const sections: Record<SectionId, Section> = {
         title: 'Bantuan',
         links: [
           { label: 'Panduan', href: BOT_FAQ },
-          { label: 'Hubungi Kami', href: '/support#lainnya' },
+          { label: 'Hubungi Kami', href: '/discord/bantuan' },
         ],
       },
       {
@@ -139,6 +143,7 @@ export const sections: Record<SectionId, Section> = {
     home: '/studio',
     summary: 'Tentang kami',
     short: 'Studio',
+    help: '/studio/bantuan',
     description:
       'Vanillate Studio adalah tim dari Bekasi di balik Vanillate Store, bot Discord Vanillate.ID, dan aplikasi web Vanillate.',
     tagline: 'Dibuat di Bekasi, Indonesia.',
@@ -151,7 +156,7 @@ export const sections: Record<SectionId, Section> = {
       { label: 'Blog', href: '/blog' },
       { label: 'Kerja Sama', href: '/partnership' },
     ],
-    cta: { label: 'Hubungi Kami', href: '/support#lainnya' },
+    cta: { label: 'Hubungi Kami', href: '/studio/bantuan' },
     footer: [
       {
         title: 'Studio',
@@ -174,7 +179,7 @@ export const sections: Record<SectionId, Section> = {
         title: 'Bantuan',
         links: [
           { label: 'Panduan Produk', href: '/faq' },
-          { label: 'Hubungi Kami', href: '/support#lainnya' },
+          { label: 'Hubungi Kami', href: '/studio/bantuan' },
           { label: 'Kebijakan Privasi', href: '/privacy' },
         ],
       },

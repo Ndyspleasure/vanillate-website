@@ -84,29 +84,23 @@ export type SupportOption = {
   icon: IconName;
 };
 
-// Masalah pesanan top up TIDAK lewat wizard ini: halaman /support punya
-// formulir Lapor pesanan sendiri (WhatsApp saja, pilih pesanan),
-// src/components/topup/StoreOrderReport.astro.
-export const supportProducts: SupportOption[] = [
-  {
-    id: 'vanillateID',
-    label: 'Vanillate.ID (Discord Bot)',
-    desc: 'Bot Discord untuk game, sosial, dan pengelolaan server.',
-    icon: 'sparkles',
-  },
-  {
-    id: 'website',
-    label: 'Website',
-    desc: 'vanillate.id, FAQ, atau halaman lainnya.',
-    icon: 'globe',
-  },
-  {
-    id: 'lainnya',
-    label: 'Lainnya',
-    desc: 'Di luar daftar di atas.',
-    icon: 'ellipsis',
-  },
-];
+// Masalah pesanan top up TIDAK lewat wizard ini: /support punya formulir Lapor
+// pesanan sendiri (src/components/topup/StoreOrderReport.astro). Wizard dipakai
+// di /discord/bantuan dan /studio/bantuan dengan pilihan masing-masing.
+export type SupportScope = 'discord' | 'studio';
+
+export const supportProducts: Record<SupportScope, SupportOption[]> = {
+  discord: [
+    { id: 'vanillateID', label: 'Bot Vanillate.ID', desc: 'Game, fitur sosial, atau progres pemain.', icon: 'sparkles' },
+    { id: 'dashboard', label: 'Vanillate Dashboard', desc: 'Pengaturan bot untuk admin server.', icon: 'layout-dashboard' },
+    { id: 'komunitas', label: 'Server Discord Vanillate', desc: 'Komunitas, member, atau pengurus.', icon: 'users' },
+  ],
+  studio: [
+    { id: 'aplikasi', label: 'Aplikasi web', desc: 'Hand Sign Camera, Science, Convert, atau Play.', icon: 'layout-dashboard' },
+    { id: 'website', label: 'Website', desc: 'vanillate.id, blog, atau halaman lainnya.', icon: 'globe' },
+    { id: 'lainnya', label: 'Lainnya', desc: 'Di luar daftar di atas.', icon: 'ellipsis' },
+  ],
+};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Step 2 — Kategori kendala
@@ -115,7 +109,8 @@ export const supportProducts: SupportOption[] = [
 // sudah membawa informasi yang biasanya ditanyakan tim support.
 // ─────────────────────────────────────────────────────────────────────────────
 
-export type SupportCategory = SupportOption & { hint: string };
+/** `only`: kategori hanya untuk satu halaman bantuan. */
+export type SupportCategory = SupportOption & { hint: string; only?: SupportScope };
 
 export const supportCategories: SupportCategory[] = [
   {
@@ -128,14 +123,14 @@ export const supportCategories: SupportCategory[] = [
   {
     id: 'pertanyaan',
     label: 'Pertanyaan',
-    desc: 'Butuh penjelasan soal fitur atau cara main.',
+    desc: 'Butuh penjelasan soal fitur atau cara pakai.',
     icon: 'circle-help',
     hint: 'Tulis pertanyaanmu selengkap mungkin, termasuk bagian mana yang membingungkan.',
   },
   {
     id: 'saran',
     label: 'Saran',
-    desc: 'Punya ide untuk membuat bot lebih seru.',
+    desc: 'Punya ide untuk membuatnya lebih baik.',
     icon: 'lightbulb',
     hint: 'Ceritakan idemu dan masalah apa yang ingin diselesaikan lewat ide tersebut.',
   },
@@ -144,20 +139,22 @@ export const supportCategories: SupportCategory[] = [
     label: 'Laporan',
     desc: 'Melaporkan pelanggaran atau penyalahgunaan.',
     icon: 'flag',
-    hint: 'Sertakan konteks kejadian: kapan, di server mana, dan siapa yang terlibat bila relevan.',
+    hint: 'Sertakan konteks kejadian: kapan, di mana, dan siapa yang terlibat bila relevan.',
   },
   {
     id: 'akun',
     label: 'Masalah Akun',
     desc: 'Progres, statistik, atau data pemain.',
     icon: 'circle-user',
-    hint: 'Sebutkan sejak kapan masalahnya muncul dan lampirkan Player ID dari /stats bila ada.',
+    only: 'discord',
+    hint: 'Sebutkan sejak kapan masalahnya muncul dan lampirkan Player ID dari 📊 Dashboard Sambung Kata bila ada.',
   },
   {
     id: 'kerja-sama',
     label: 'Kerja Sama',
     desc: 'Partnership, kolaborasi, atau promosi.',
     icon: 'handshake',
+    only: 'studio',
     hint: 'Jelaskan bentuk kerja sama yang ditawarkan dan gambaran singkat komunitas atau brand kamu.',
   },
   {
@@ -357,7 +354,7 @@ export function buildMailtoUrl(
 //
 // Dipakai untuk pintasan seperti ikon di footer: membuka WhatsApp atau email
 // dengan sapaan pembuka saja. Laporan yang butuh detail tetap sebaiknya lewat
-// wizard di /support agar formatnya terstruktur.
+// wizard di halaman bantuan agar formatnya terstruktur.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const DIRECT_GREETING = 'Halo Tim Vanillate, saya ingin bertanya terkait produk Vanillate.';
