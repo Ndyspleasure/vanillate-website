@@ -29,6 +29,14 @@ export function finalMail(o: any, siteUrl: string, defaultFail: string): TopupMa
     };
   }
   const pesan = o.public_message ?? defaultFail;
+  // Order manual dibayar langsung ke owner: tidak ada pilihan pengembalian di halaman pesanan.
+  if (o.manual) {
+    return {
+      subject,
+      html: `<p>Maaf, top up dengan invoice ${esc(o.invoice)} gagal diproses.</p><p>${esc(pesan)}</p><p>Lihat pesanan: ${a}</p>`,
+      text: `Maaf, top up dengan invoice ${o.invoice} gagal diproses.\n\n${pesan}\n\nLihat pesanan: ${link}\n`,
+    };
+  }
   return {
     subject,
     html: `<p>Maaf, top up dengan invoice ${esc(o.invoice)} gagal diproses.</p><p>${esc(pesan)}</p><p>Buka halaman pesanan untuk memilih pengembalian dana: <b>jadikan saldo</b> (langsung bisa dipakai belanja lagi) atau <b>transfer</b> ke rekening atau e-wallet.</p><p>${a}</p>`,

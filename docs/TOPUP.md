@@ -74,6 +74,7 @@ admin diberi tahu di Discord. Admin bisa menekan **Coba kirim lagi** atau
 | `/topup/riwayat` | Cari pesanan (invoice + email/WA) atau riwayat akun Google (`topup_my_orders`). Tombol **Beli lagi** muncul bila toko buka, game aktif, dan nominal yang sama masih dijual (`buy_again`); game, nominal, dan ID akun dibawa ke `/topup/beli` lewat `sessionStorage` (bukan URL). Bila tidak, tombol **Cari produk serupa**: game masih aktif ke `/topup/beli/?g=` (nominal lain), game tutup ke katalog kategori yang sama (`/?kat=`). Tanpa query tambahan |
 | `/support#lapor-pesanan` | **Lapor pesanan lewat WhatsApp** (keputusan pemilik 2026-12-14: masalah top up langsung ke WhatsApp, tanpa email). Pembeli memilih pesanan (dari `localStorage` `topup:<invoice>` perangkat ini, riwayat akun Google lewat `topup_my_orders`, atau ketik nomor invoice), memilih masalah, menulis catatan, lalu wa.me terbuka dengan pesan berisi invoice, game, produk, ID akun, status, waktu, dan total. **Kunci akses dan alamat halaman admin tidak pernah ikut** (keputusan pemilik 2026-12-14); admin mencari nomor invoice di `/admin/topup`. Halaman invoice menautkan `?invoice=` dan menyimpan kuncinya di perangkat supaya pesanan muncul di daftar. Logika `src/lib/topup/report.ts` (tes `tests/topup-report.test.ts`), komponen `src/components/topup/StoreOrderReport.astro` |
 | `/admin/topup` | Pesanan, ringkasan hari ini, saldo Sancay, cek, kirim ulang, refund. `?q=` mengisi kolom cari (hanya untuk admin, tidak ditautkan dari halaman publik) |
+| `/admin/topup/manual` | **Order Manual** (khusus owner): order untuk pembeli yang membayar langsung, tanpa payment gateway (§3j) |
 | `/admin/topup/katalog` | Pengaturan toko, sinkron katalog, lihat nominal lalu tambah game dari Sancay (saring per **Pack** dan **Kategori**, tombol **Muat lagi** untuk halaman berikutnya, saringan hasil di browser: sembunyikan yang sudah di toko, urutkan, batas harga mulai), harga per game/produk |
 
 **Pencarian katalog Sancay (CMS).** Kata kunci, pack, kategori, dan halaman
@@ -365,6 +366,37 @@ di pesanan tidak berubah.
   "Tampilkan lagi".
 - **Panduan ID** (`panduanId`): kalimat singkat letak ID. Catatan khusus tetap
   dari kolom catatan game di CMS.
+
+### 3j. Order manual owner
+
+Keputusan pemilik 2026-12-24. Pembeli membayar langsung ke owner (transfer atau
+tunai), owner memilih nominal dan ID di `/admin/topup/manual`, lalu order langsung
+dikirim ke Sancay. Tidak ada tagihan, jadi tidak ada biaya payment gateway.
+
+- **Khusus owner** (aksi `manual_create` dan `manual_cancel` di `topup-admin`),
+  karena memotong saldo Vault tanpa bukti bayar dari sistem.
+- Pesanan masuk `topup_orders` dengan `manual = true`, status awal `paid`, fee 0,
+  `total` = uang yang diterima (boleh 0). Kirim, cek status, notifikasi, laporan,
+  dan bukti kirim memakai alur yang sama dengan pesanan toko.
+- **Lebih ketat dari checkout:** harga dan saldo Vault wajib bisa dicek. Modal naik
+  sejak ringkasan ditampilkan, stok habis, atau saldo kurang = order tidak dibuat.
+  Tetap jalan saat toko ditutup, tetapi gamenya harus aktif di katalog.
+- **Klik ganda aman:** satu formulir punya satu `manual_request` (unik). ID dan
+  nominal yang sama dalam 30 menit terakhir perlu dikonfirmasi lagi.
+- **Batal** hanya selama status `paid` (belum masuk ke Sancay), minimal 60 detik
+  setelah percobaan kirim terakhir, dan hanya bila Sancay sendiri menjawab pesanan
+  tidak ada (404 dengan `status: false`). Relay atau Sancay tidak terjangkau =
+  tidak dibatalkan. Sancay tidak punya API pembatalan untuk order yang diterima.
+- **Gagal di Sancay:** menurut dokumentasi Sancay saldo Vault kembali otomatis.
+  Uang pembeli dikembalikan owner lalu ditandai di Pesanan. Pembeli tidak bisa
+  memilih pengembalian sendiri, supaya dana tidak kembali dua kali.
+- Batas relay (`TOPUP_MAX_ORDER`, `TOPUP_DAILY_CAP`) dipakai bersama toko.
+- Biaya: tanpa polling. Satu order = satu baca saldo Vault, satu cek harga, dan
+  beberapa query kecil. Daftar game dibaca maks. 50 baris per pencarian.
+- Alternatif yang tidak dipilih: metode bayar tersembunyi di halaman beli (terbuka
+  untuk publik) dan order di luar database (tidak masuk laporan).
+- Urutan pasang: `supabase/topup.sql`, Edge Function `topup`, `topup-admin`,
+  `topup-webhook`, baru website (halaman Pesanan membaca kolom baru).
 
 ## 4. Biaya sumber daya
 

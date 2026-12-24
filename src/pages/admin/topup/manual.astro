@@ -1,0 +1,230 @@
+---
+// Top Up: Order Manual (khusus owner). Uang diterima langsung dari pembeli, order
+// dikirim ke Sancay tanpa payment gateway. Peran, harga, saldo Vault, dan ulangan
+// formulir ditegakkan server (topup-admin manual_create). docs/TOPUP.md §3j.
+import AdminLayout from '@layouts/AdminLayout.astro';
+import AdminPageHeader from '@components/AdminPageHeader.astro';
+const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500 disabled:opacity-60';
+const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
+const LABEL = 'block text-sm mb-1';
+---
+
+<AdminLayout title="Top Up: Order Manual" active="topup-manual">
+  <AdminPageHeader eyebrow="Top Up" title="Order Manual" description="Untuk pembeli yang membayar langsung ke kamu. Order dikirim ke Sancay tanpa biaya payment gateway dan memotong saldo Vault." />
+  <div class="px-6 lg:px-10 py-8 max-w-3xl space-y-6">
+    <p id="kunci" class="hidden rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 text-sm">Order manual hanya bisa dibuat oleh owner, karena langsung memotong saldo Vault.</p>
+
+    <form id="f" class="hidden grid gap-4 sm:grid-cols-2" novalidate>
+      <div><label class={LABEL} for="cari">Cari game</label><input id="cari" class={INPUT} autocomplete="off" placeholder="Ketik nama game" /></div>
+      <div><label class={LABEL} for="game">Game</label><select id="game" class={INPUT}><option value="">Memuat game…</option></select></div>
+      <div class="sm:col-span-2"><label class={LABEL} for="produk">Nominal</label><select id="produk" class={INPUT} disabled><option value="">Pilih game dulu</option></select>
+        <p id="harga" class="mt-1 text-xs text-ink-500 dark:text-cream-300/60"></p></div>
+      <div><label class={LABEL} for="target" id="l-target">ID akun</label><input id="target" maxlength="64" class={INPUT} autocomplete="off" /></div>
+      <div id="k-zone" class="hidden"><label class={LABEL} for="zone" id="l-zone">Server atau zone</label><input id="zone" maxlength="32" class={INPUT} autocomplete="off" /></div>
+      <div class="sm:col-start-1"><label class={LABEL} for="terima">Uang yang diterima (Rp)</label><input id="terima" type="number" min="0" step="1" inputmode="numeric" class={INPUT} />
+        <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/60">Isi 0 untuk hadiah atau order sendiri.</p></div>
+      <div><label class={LABEL} for="email">Email pembeli (opsional)</label><input id="email" type="email" maxlength="120" class={INPUT} autocomplete="off" />
+        <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/60">Bila diisi, hasil order dikirim ke email ini.</p></div>
+      <div class="sm:col-span-2"><label class={LABEL} for="catatan">Catatan (opsional, hanya terlihat di CMS)</label><input id="catatan" maxlength="300" class={INPUT} placeholder="Misalnya transfer BCA jam 10.00" /></div>
+      <div class="sm:col-span-2"><button id="b-periksa" class={BTN}>Periksa order</button></div>
+    </form>
+
+    <section id="ringkasan" class="hidden rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 space-y-4">
+      <h2 class="font-semibold">Periksa sebelum dikirim</h2>
+      <dl id="r-isi" class="divide-y divide-ink-900/5 dark:divide-cream-100/5 text-sm"></dl>
+      <ul id="r-ingat" class="list-disc space-y-1 pl-5 text-sm text-rose-700 dark:text-rose-400"></ul>
+      <p class="text-sm">Order yang sudah diterima Sancay tidak bisa dibatalkan.</p>
+      <div class="flex flex-wrap gap-3">
+        <button type="button" id="b-proses" class="rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-ink-900 hover:bg-amber-400 disabled:opacity-60">Proses sekarang</button>
+        <button type="button" id="b-ubah" class={BTN}>Ubah data</button>
+      </div>
+    </section>
+
+    <p id="pesan" class="text-sm" role="status"></p>
+
+    <section id="hasil" class="hidden rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 space-y-4">
+      <div id="h-isi" class="text-sm space-y-1"></div>
+      <div class="flex flex-wrap gap-3">
+        <button type="button" id="b-cek" class={BTN}>Cek status</button>
+        <a id="h-link" class={BTN} href="/admin/topup">Buka di Pesanan</a>
+        <button type="button" id="b-lagi" class={BTN}>Order lagi</button>
+      </div>
+    </section>
+  </div>
+</AdminLayout>
+
+<script>
+  import { getSupabase } from '@/lib/supabase';
+  import { esc, pesanError } from '@/lib/admin-ui';
+  import { adminAction, rp } from '@/lib/topup/admin';
+  import { nickname, STATUS_LABEL } from '@/lib/topup/client';
+  import { hargaToko, peringatan, type ProdukManual } from '@/lib/topup/manual';
+
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const inp = (id: string) => el<HTMLInputElement>(id);
+  const tampil = (id: string, ya: boolean) => el(id).classList.toggle('hidden', !ya);
+  const pesan = (t: string) => { el('pesan').textContent = t; };
+
+  let games: any[] = [];
+  let produk: ProdukManual[] = [];
+  let siap: Record<string, unknown> | null = null; // isi order yang sedang ditampilkan di ringkasan
+  let invoice = '';
+  let urutGame = 0;
+  let urutProduk = 0;
+
+  document.addEventListener('admin:ready', (e) => {
+    if ((e as CustomEvent).detail?.role !== 'owner') return tampil('kunci', true);
+    tampil('f', true);
+    let jeda = 0;
+    inp('cari').addEventListener('input', () => { clearTimeout(jeda); jeda = window.setTimeout(() => void muatGame(), 350); });
+    el('game').addEventListener('change', () => void muatProduk());
+    el('produk').addEventListener('change', pilihProduk);
+    el('f').addEventListener('submit', (ev) => { ev.preventDefault(); void periksa(); });
+    el('b-ubah').addEventListener('click', ubah);
+    el('b-proses').addEventListener('click', () => void proses());
+    el('b-cek').addEventListener('click', () => void cek());
+    el('b-lagi').addEventListener('click', lagi);
+    void muatGame();
+  });
+
+  async function muatGame() {
+    const n = ++urutGame;
+    const q = inp('cari').value.trim().replace(/[%_\\]/g, '');
+    let r = getSupabase()!.from('topup_games').select('slug,name,fields').eq('active', true).is('merge_into', null);
+    if (q) r = r.ilike('name', `%${q}%`);
+    const { data, error } = await r.order('name').limit(50);
+    if (n !== urutGame) return;
+    if (error) return pesan(pesanError(error));
+    games = data ?? [];
+    el('game').innerHTML = `<option value="">${games.length ? 'Pilih game' : 'Game tidak ditemukan'}</option>` + games.map((g) => `<option value="${esc(g.slug)}">${esc(g.name)}</option>`).join('');
+    if (games.length === 1) el<HTMLSelectElement>('game').value = games[0].slug;
+    void muatProduk();
+  }
+
+  const game = () => games.find((g) => g.slug === el<HTMLSelectElement>('game').value);
+  const dipilih = () => produk.find((p) => String(p.id) === el<HTMLSelectElement>('produk').value);
+
+  async function muatProduk() {
+    const n = ++urutProduk;
+    const g = game();
+    const s = el<HTMLSelectElement>('produk');
+    produk = [];
+    s.disabled = true;
+    s.innerHTML = `<option value="">${g ? 'Memuat nominal…' : 'Pilih game dulu'}</option>`;
+    pilihProduk();
+    const kolom = (nama: string) => (g?.fields ?? []).find((f: any) => f.name === nama);
+    el('l-target').textContent = kolom('target')?.label || 'ID akun';
+    const zone = kolom('zone');
+    el('l-zone').textContent = `${zone?.label || 'Server atau zone'}${zone && !zone.required ? ' (opsional)' : ''}`;
+    tampil('k-zone', Boolean(zone));
+    inp('zone').value = '';
+    if (!g) return;
+    const { data, error } = await getSupabase()!.rpc('topup_admin_family', { p_slug: g.slug });
+    if (n !== urutProduk) return;
+    if (error) return pesan(pesanError(error));
+    produk = ((data?.products ?? []) as any[]).filter((p) => p.active && !p.gone && !p.dup_of).sort((a, b) => a.cost - b.cost);
+    s.innerHTML = `<option value="">${produk.length ? 'Pilih nominal' : 'Belum ada nominal yang dijual'}</option>`
+      + produk.map((p) => `<option value="${p.id}" ${p.in_stock ? '' : 'disabled'}>${esc(p.denom_label || p.name)}, modal ${rp(p.cost)}${p.in_stock ? '' : ' (stok habis)'}</option>`).join('');
+    s.disabled = false;
+  }
+
+  function pilihProduk() {
+    const p = dipilih();
+    el('harga').textContent = p ? `Modal ${rp(p.cost)}, harga toko ${rp(hargaToko(p))}.` : '';
+    inp('terima').value = p ? String(hargaToko(p)) : '';
+  }
+
+  async function periksa() {
+    const g = game();
+    const p = dipilih();
+    const target = inp('target').value.trim();
+    const zone = inp('zone').value.trim();
+    const terima = inp('terima').value.trim();
+    if (!g || !p) return pesan('Pilih game dan nominal dulu.');
+    if (!target) return pesan('Isi ID akun.');
+    if (!zone && (g.fields ?? []).some((f: any) => f.name === 'zone' && f.required)) return pesan('Isi server atau zone.');
+    if (!/^[0-9]+$/.test(terima)) return pesan('Isi uang yang diterima. Tulis 0 bila tidak ada.');
+    if (!inp('email').checkValidity()) return pesan('Alamat email tidak valid.');
+    pesan('Mengecek nama akun…');
+    el<HTMLButtonElement>('b-periksa').disabled = true;
+    kunciForm(true);
+    const n = await nickname(g.slug, target, zone);
+    pesan('');
+    const nama = n.data?.found ? n.data.nickname || null : null;
+    const diterima = Number(terima);
+    siap = {
+      product_id: p.id, target, zone, nickname: nama ?? '', email: inp('email').value.trim(), note: inp('catatan').value.trim(),
+      received: diterima, expect_cost: p.cost, request_id: crypto.randomUUID(),
+    };
+    const baris = (k: string, v: string) => `<div class="flex justify-between gap-4 py-1.5"><dt class="text-ink-500 dark:text-cream-300/60">${k}</dt><dd class="text-right font-medium [overflow-wrap:anywhere]">${v}</dd></div>`;
+    el('r-isi').innerHTML = baris('Game', esc(g.name)) + baris('Nominal', esc(p.denom_label || p.name)) + baris(esc(el('l-target').textContent ?? ''), esc(target))
+      + (zone ? baris('Server atau zone', esc(zone)) : '') + baris('Nama akun', nama ? esc(nama) : 'belum terverifikasi')
+      + (siap.email ? baris('Email pembeli', esc(siap.email)) : '')
+      + baris('Uang diterima', rp(diterima)) + baris('Modal (dipotong dari Vault)', rp(p.cost)) + baris(diterima < p.cost ? 'Rugi' : 'Laba', rp(Math.abs(diterima - p.cost)));
+    el('r-ingat').innerHTML = peringatan({ cost: p.cost, received: diterima, cekNama: n.error ? 'gagal' : !n.data?.supported ? 'tidak_ada' : nama ? 'cocok' : n.data.message?.startsWith('Akun tidak') ? 'tidak_ditemukan' : 'gagal' })
+      .map((t) => `<li>${esc(t)}</li>`).join('');
+    tampil('ringkasan', true);
+    el('ringkasan').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function kunciForm(ya: boolean) {
+    for (const x of el('f').querySelectorAll<HTMLInputElement>('input,select,button')) x.disabled = ya;
+  }
+
+  function ubah() {
+    siap = null;
+    tampil('ringkasan', false);
+    kunciForm(false);
+    pesan('');
+  }
+
+  async function proses(kembar = false) {
+    if (!siap) return;
+    const b = el<HTMLButtonElement>('b-proses');
+    const u = el<HTMLButtonElement>('b-ubah');
+    b.disabled = u.disabled = true;
+    pesan('Mengirim ke Sancay…');
+    const { data, error } = await adminAction('manual_create', { ...siap, confirm_duplicate: kembar });
+    b.disabled = u.disabled = false;
+    // Ringkasan dan request_id tetap sama, jadi menekan Proses lagi tidak membuat order kedua.
+    if (error) return pesan(`${error} Bila ragu order sudah masuk, tekan Proses sekarang lagi. Order yang sama tidak akan dobel.`);
+    if (!data.ok) {
+      pesan(data.reason);
+      if (data.duplicate && confirm(`${data.reason} Tetap buat order baru?`)) return void proses(true);
+      if (data.cost_changed) { ubah(); pesan(data.reason); await muatProduk(); }
+      return;
+    }
+    siap = null;
+    pesan('');
+    tampil('ringkasan', false);
+    tampil('f', false);
+    tampil('hasil', true);
+    invoice = data.order.invoice;
+    el<HTMLAnchorElement>('h-link').href = `/admin/topup?q=${encodeURIComponent(invoice)}`;
+    hasil(data.order);
+  }
+
+  function hasil(o: any) {
+    const teks = o.status === 'paid' ? 'Belum terkirim ke Sancay' : STATUS_LABEL[o.status] ?? o.status;
+    el('h-isi').innerHTML = `<p class="font-mono font-semibold">${esc(o.invoice)}</p><p>Status: <b>${esc(teks)}</b></p>${o.status !== 'success' && o.message ? `<p>${esc(o.message)}</p>` : ''}
+      ${o.status === 'paid' ? '<p>Kirim ulang atau batalkan order ini dari halaman Pesanan.</p>' : o.status === 'failed' ? '<p>Kembalikan uang pembeli, lalu tandai di halaman Pesanan.</p>' : ''}`;
+  }
+
+  async function cek() {
+    const b = el<HTMLButtonElement>('b-cek');
+    b.disabled = true;
+    const { data, error } = await adminAction('check', { invoice });
+    b.disabled = false;
+    pesan(error ?? '');
+    if (data?.order) hasil(data.order);
+  }
+
+  function lagi() {
+    tampil('hasil', false);
+    tampil('f', true);
+    kunciForm(false);
+    for (const id of ['target', 'zone', 'email', 'catatan']) inp(id).value = '';
+    pesan('');
+    void muatProduk();
+  }
+</script>

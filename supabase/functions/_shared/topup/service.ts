@@ -11,7 +11,7 @@ import {
   duitkuBase, duitkuDatetime, duitkuInquirySignature, duitkuMethodMinimum, duitkuMethodsSignature, duitkuStatusSignature,
   fromSancayState, gameRow, midtransApiBase, midtransAuth, midtransPaid, midtransSnapUrl, payExpiryMin, payTotal, previewGame, productRows,
   relayHeaders, resolveRoutes, retryableSancayError, rupiah,
-  type Gateway, type GatewayMethod, type PayRoute, type PriceRule, type ResolvedRoute,
+  type Gateway, type GatewayMethod, type ManualInput, type PayRoute, type PriceRule, type ResolvedRoute,
 } from './logic.ts';
 import {
   importSnapPrivateKey, parseSnapRef, snapAsymmetricSignature, snapCreateVaBody, snapCustomerNo, snapCustomerNoFrom,
@@ -708,6 +708,57 @@ export async function advance(io: IO, o: any): Promise<void> {
   else if (o.status === 'processing') await refresh(io, o.invoice);
 }
 
+// ─── Order manual owner (docs/TOPUP.md §3j) ──────────────────────────────────
+
+export type ManualResult = { ok: true; invoice: string; repeat: boolean } | { ok: false; error: string; duplicate?: string; cost_changed?: boolean };
+
+/**
+ * Order tanpa payment gateway: owner sudah menerima uangnya sendiri. Lebih ketat
+ * dari checkout pembeli: harga dan saldo Vault wajib bisa dicek sebelum dibuat.
+ */
+export async function manualOrder(io: IO, a: { invoice: string; lookupKey: string; actor: string; actorName: string; input: ManualInput }): Promise<ManualResult> {
+  const [vault, price] = await Promise.all([vaultBalance(io), ensureFreshPrice(io, a.input.product_id)]);
+  if (price === 'stale') return { ok: false, error: 'Harga terbaru sedang tidak bisa dicek. Order belum dibuat.' };
+  if (vault === null) return { ok: false, error: 'Saldo Vault sedang tidak bisa dicek. Order belum dibuat.' };
+  const r = await io.rpc('topup_order_create_manual', {
+    p: { ...a.input, invoice: a.invoice, lookup_key: a.lookupKey, actor: a.actor, actor_name: a.actorName, vault_balance: vault },
+  });
+  if (!r?.ok) {
+    return {
+      ok: false, error: r?.error ?? 'Order tidak bisa dibuat.',
+      ...(r?.duplicate ? { duplicate: r.duplicate } : {}), ...(r?.cost_changed ? { cost_changed: true } : {}),
+    };
+  }
+  // Ulangan formulir yang sama: pesanan pertama tetap satu-satunya, tidak dikirim lagi dari sini.
+  if (r.repeat) return { ok: true, invoice: r.invoice, repeat: true };
+  await io.discord({ content: `🧾 Order manual **${r.invoice}** oleh ${a.actorName}: ${r.game_name} ${r.product_name}, diterima Rp${rupiah(a.input.received)}. Mengirim ke Sancay.`, allowed_mentions: { parse: [] } });
+  await dispatch(io, r.invoice);
+  return { ok: true, invoice: r.invoice, repeat: false };
+}
+
+/**
+ * Batalkan order manual yang belum masuk ke Sancay. Hanya jawaban "tidak ada" dari
+ * Sancay sendiri (404 dengan status false) yang membolehkan pembatalan; jawaban lain
+ * atau relay mati berarti pesanan mungkin sudah masuk, jadi tidak dibatalkan.
+ */
+export async function cancelManual(io: IO, invoice: string, actor: string, now = Date.now()): Promise<{ ok: true } | { ok: false; error: string }> {
+  const [o] = await io.select(`topup_orders?invoice=eq.${invoice}&select=status,manual,last_dispatch_at`);
+  if (!o?.manual || o.status !== 'paid') return { ok: false, error: 'Hanya order manual yang belum masuk ke Sancay bisa dibatalkan.' };
+  if (o.last_dispatch_at && now - Date.parse(o.last_dispatch_at) < 60_000) {
+    return { ok: false, error: 'Order ini baru saja dicoba kirim. Tunggu satu menit lalu coba batalkan lagi.' };
+  }
+  const { status, data } = await io.relay('GET', `/order/${invoice}`);
+  if (status === 200 && data && data.status !== false) {
+    await refresh(io, invoice);
+    return { ok: false, error: 'Order ini sudah masuk ke Sancay, jadi tidak bisa dibatalkan. Statusnya sudah diperbarui.' };
+  }
+  if (status !== 404 || data?.status !== false) return { ok: false, error: 'Sancay sedang tidak bisa dicek, jadi order belum dibatalkan. Coba lagi nanti.' };
+  const ok = await io.rpc('topup_order_cancel_manual', { p_invoice: invoice, p_last_dispatch: o.last_dispatch_at ?? null, p_actor: actor });
+  if (!ok) return { ok: false, error: 'Status order baru saja berubah. Muat ulang lalu periksa lagi.' };
+  await io.discord({ content: `🚫 Order manual **${invoice}** dibatalkan sebelum masuk ke Sancay. Saldo Vault tidak terpotong.` });
+  return { ok: true };
+}
+
 // ─── Pembayaran masuk ────────────────────────────────────────────────────────
 
 /**
@@ -833,6 +884,7 @@ export async function notify(io: IO, o: any): Promise<void> {
       ? `✅ Top up **${o.invoice}** berhasil: ${o.game_name} ${o.product_name}, Rp${rupiah(o.total)}.`
       : backToCredit
         ? `↩️ Top up **${o.invoice}** gagal, saldo Rp${rupiah(o.credit_used)} sudah dikembalikan otomatis. Kode: ${o.error_code ?? 'tidak ada'}.`
+        : o.manual ? `❌ Order manual **${o.invoice}** GAGAL (diterima Rp${rupiah(o.total)}). Kembalikan dana pembeli lalu tandai di /admin/topup. Kode: ${o.error_code ?? 'tidak ada'}.`
         : `❌ Top up **${o.invoice}** GAGAL setelah dibayar (Rp${rupiah(o.total)}). Menunggu pembeli memilih saldo atau transfer. Kode: ${o.error_code ?? 'tidak ada'}.`,
   });
   if (o.contact_email) {

@@ -6,13 +6,14 @@
 //  viewer : balance, usage, events, check, pay_preview (biaya Duitku, Midtrans, DOKU, iPaymu per metode)
 //  editor : sancay_search, preview_game (lihat nominal tanpa menyimpan), nickname_games, add_game, sync, retry
 //  owner  : refund (tandai sudah ditransfer), refund_credit (jadikan saldo pembeli)
+//           manual_create (order tanpa payment gateway), manual_cancel (belum masuk ke Sancay)
 //  Pengaturan, katalog (aktif, markup, override harga), dan voucher diubah
 //  langsung dari halaman CMS lewat RLS (editor), bukan lewat fungsi ini.
 // ════════════════════════════════════════════════════════════════════════════
 
 import { CORS, json, readEnv } from '../_shared/topup/env.ts';
-import { INVOICE_RE, dokuReady, ipaymuReady, midtransReady, packOf, pickCandidate, routeCandidates, sameCategory, sancaySearchPath, searchGames, searchOptions } from '../_shared/topup/logic.ts';
-import { advance, createIO, dispatch, gatewaysOn, loadRoutes, parseVaultBalance, paymentMethods, previewSancayGame, refresh, syncGame } from '../_shared/topup/service.ts';
+import { INVOICE_RE, dokuReady, ipaymuReady, midtransReady, newInvoice, newLookupKey, parseManual, packOf, pickCandidate, routeCandidates, sameCategory, sancaySearchPath, searchGames, searchOptions } from '../_shared/topup/logic.ts';
+import { advance, cancelManual, createIO, dispatch, gatewaysOn, loadRoutes, manualOrder, parseVaultBalance, paymentMethods, previewSancayGame, refresh, syncGame } from '../_shared/topup/service.ts';
 
 const env = readEnv();
 const io = createIO(env);
@@ -21,18 +22,18 @@ const RANK: Record<string, number> = { viewer: 1, admin: 2, owner: 3 };
 const NEED: Record<string, number> = {
   balance: 1, usage: 1, events: 1, check: 1, pay_preview: 1,
   sancay_search: 2, preview_game: 2, nickname_games: 2, add_game: 2, sync: 2, retry: 2,
-  refund: 3, refund_credit: 3,
+  refund: 3, refund_credit: 3, manual_create: 3, manual_cancel: 3,
 };
 
-async function caller(req: Request): Promise<{ id: string; role: string } | null> {
+async function caller(req: Request): Promise<{ id: string; role: string; name: string } | null> {
   const token = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
   if (!token) return null;
   const res = await fetch(`${env.supabaseUrl}/auth/v1/user`, { headers: { apikey: env.serviceKey, Authorization: `Bearer ${token}` } });
   if (!res.ok) return null;
   const u = await res.json().catch(() => null);
   if (typeof u?.id !== 'string') return null;
-  const [a] = await io.select(`admin_users?id=eq.${u.id}&select=role`);
-  return a?.role ? { id: u.id, role: a.role } : null;
+  const [a] = await io.select(`admin_users?id=eq.${u.id}&select=role,username,display_name`);
+  return a?.role ? { id: u.id, role: a.role, name: String(a.display_name || a.username || 'owner') } : null;
 }
 
 function invoiceOf(body: Record<string, unknown>): string | null {
@@ -176,6 +177,21 @@ Deno.serve(async (req) => {
         if (!inv) return reply(400, { error: 'Invoice tidak valid.' });
         const events = await io.select(`topup_events?invoice=eq.${inv}&select=kind,detail,created_at&order=id.desc&limit=50`);
         return reply(200, { events });
+      }
+      case 'manual_create': {
+        const parsed = parseManual(body);
+        if (!parsed.ok) return reply(400, { error: parsed.error });
+        const r = await manualOrder(io, { invoice: newInvoice(), lookupKey: newLookupKey(), actor: me.id, actorName: me.name, input: parsed.input });
+        // Penolakan memakai `reason` dengan status 200: CMS butuh `duplicate` dan `cost_changed`.
+        if (!r.ok) return reply(200, { ok: false, reason: r.error, duplicate: r.duplicate ?? null, cost_changed: Boolean(r.cost_changed) });
+        const [order] = await io.select(`topup_orders?invoice=eq.${r.invoice}&select=invoice,status,message`);
+        return reply(200, { ok: true, repeat: r.repeat, order });
+      }
+      case 'manual_cancel': {
+        const inv = invoiceOf(body);
+        if (!inv) return reply(400, { error: 'Invoice tidak valid.' });
+        const r = await cancelManual(io, inv, me.id);
+        return reply(r.ok ? 200 : 400, r.ok ? { ok: true } : { error: r.error });
       }
       case 'refund': {
         const inv = invoiceOf(body);

@@ -815,6 +815,68 @@ end $$;
 reset role;
 reset request.jwt.claims;
 
+-- Order manual owner: tanpa gateway, tepat sekali per formulir, batal hanya sebelum terkirim.
+do $$
+declare
+  r jsonb; o public.topup_orders; c integer;
+  v_on boolean := (select enabled from public.topup_settings where id = 1);
+  a constant text := '00000000-0000-0000-0000-00000000a0ad';
+  base jsonb;
+begin
+  update public.topup_settings set enabled = false;
+  update public.topup_games set active = true where slug = 'mobile-legends';
+  update public.topup_products set active = true, in_stock = true, gone = false, dup_of = null where id = 3312 returning cost into c;
+  base := jsonb_build_object('product_id', 3312, 'target', '777', 'zone', '1', 'received', c + 500, 'expect_cost', c, 'actor', a, 'actor_name', 'Owner', 'vault_balance', c);
+  r := public.topup_order_create_manual(base || '{"invoice":"VT261224MN000001","lookup_key":"k","request_id":"00000000-0000-4000-8000-000000000001"}');
+  if not (r->>'ok')::boolean then raise exception 'GAGAL: order manual ditolak saat toko tutup: %', r; end if;
+  select * into o from public.topup_orders where invoice = 'VT261224MN000001';
+  if o.status <> 'paid' or not o.manual or o.fee <> 0 or o.total <> c + 500 or o.manual_by::text <> a or o.paid_at is null then raise exception 'GAGAL: isi order manual salah'; end if;
+  r := public.topup_order_create_manual(base || '{"invoice":"VT261224MN000002","lookup_key":"k","request_id":"00000000-0000-4000-8000-000000000001"}');
+  if not (r->>'repeat')::boolean or r->>'invoice' <> 'VT261224MN000001' then raise exception 'GAGAL: klik ganda membuat order baru'; end if;
+  r := public.topup_order_create_manual(base || '{"invoice":"VT261224MN000003","lookup_key":"k","request_id":"00000000-0000-4000-8000-000000000003"}');
+  if r->>'duplicate' is distinct from 'VT261224MN000001' then raise exception 'GAGAL: order kembar tidak diperingatkan'; end if;
+  r := public.topup_order_create_manual(base || '{"invoice":"VT261224MN000003","lookup_key":"k","request_id":"00000000-0000-4000-8000-000000000003","confirm_duplicate":true,"received":0}');
+  if not (r->>'ok')::boolean then raise exception 'GAGAL: konfirmasi kembar atau uang 0 ditolak'; end if;
+  r := public.topup_order_create_manual(base || jsonb_build_object('invoice','VT261224MN000004','lookup_key','k','request_id','00000000-0000-4000-8000-000000000004','target','778','expect_cost', c - 1));
+  if not coalesce((r->>'cost_changed')::boolean, false) then raise exception 'GAGAL: modal naik tetap diterima'; end if;
+  r := public.topup_order_create_manual(base || jsonb_build_object('invoice','VT261224MN000004','lookup_key','k','request_id','00000000-0000-4000-8000-000000000004','target','778','vault_balance', c - 1));
+  if (r->>'ok')::boolean then raise exception 'GAGAL: saldo Vault kurang tetap diterima'; end if;
+  if exists (select 1 from public.topup_orders where invoice in ('VT261224MN000002', 'VT261224MN000004')) then raise exception 'GAGAL: order yang ditolak tersimpan'; end if;
+
+  -- Batal: ditolak bila ada pengiriman baru sejak dicek, atau baru saja dikirim.
+  perform public.topup_order_claim_dispatch('VT261224MN000001');
+  select * into o from public.topup_orders where invoice = 'VT261224MN000001';
+  if public.topup_order_cancel_manual(o.invoice, null, a::uuid) then raise exception 'GAGAL: batal padahal ada pengiriman baru'; end if;
+  if public.topup_order_cancel_manual(o.invoice, o.last_dispatch_at, a::uuid) then raise exception 'GAGAL: batal saat pengiriman masih berjalan'; end if;
+  update public.topup_orders set last_dispatch_at = now() - interval '5 minutes' where invoice = o.invoice returning * into o;
+  if not public.topup_order_cancel_manual(o.invoice, o.last_dispatch_at, a::uuid) then raise exception 'GAGAL: order belum terkirim tidak bisa dibatalkan'; end if;
+  if public.topup_order_claim_dispatch(o.invoice) is not null then raise exception 'GAGAL: order batal masih bisa dikirim'; end if;
+
+  -- Gagal: pembeli tidak bisa memilih pengembalian sendiri, owner bisa.
+  update public.topup_orders set contact_email = 'manual@contoh.id' where invoice = o.invoice;
+  if (public.topup_order_refund_credit(o.invoice)->>'ok')::boolean or (public.topup_order_choose_transfer(o.invoice)->>'ok')::boolean then
+    raise exception 'GAGAL: pembeli memilih pengembalian order manual';
+  end if;
+  r := public.topup_order_refund_credit(o.invoice, a::uuid, 'x');
+  if (r->>'amount')::integer is distinct from c + 500 then raise exception 'GAGAL: owner tidak bisa menjadikan saldo'; end if;
+  perform public.topup_order_apply('VT261224MN000003', 'failed', null, null, 'INVALID_TARGET', 'm', 'Pilih cara pengembalian dana di halaman pesanan.', null);
+  if (select public_message from public.topup_orders where invoice = 'VT261224MN000003') not like '%Hubungi admin%' then raise exception 'GAGAL: pesan pembeli order manual salah'; end if;
+  update public.topup_settings set enabled = v_on;
+  raise notice 'LULUS: order manual owner';
+end $$;
+set role authenticated;
+do $$ begin
+  perform public.topup_order_create_manual('{}');
+  raise exception 'GAGAL: pengguna login memanggil topup_order_create_manual';
+exception when insufficient_privilege then null;
+end $$;
+do $$ begin
+  perform public.topup_order_cancel_manual('VT261224MN000003', null, null);
+  raise exception 'GAGAL: pengguna login memanggil topup_order_cancel_manual';
+exception when insufficient_privilege then null;
+end $$;
+reset role;
+
 set client_min_messages = warning;
 \i supabase/topup-rollback.sql
 \i supabase/topup.sql
