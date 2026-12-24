@@ -4,6 +4,7 @@
 //  tanpa I/O, sehingga berjalan sama di Deno (Supabase) dan Node (tests/topup-*.test.ts).
 // ════════════════════════════════════════════════════════════════════════════
 
+import { cleanTarget } from './account-id.ts';
 import { matchKey } from './catalog.ts';
 
 // ─── Hash ────────────────────────────────────────────────────────────────────
@@ -559,8 +560,8 @@ export function normalizeWa(v: string): string | null {
 export function parseCheckout(body: Record<string, unknown>): { ok: true; input: CheckoutInput } | { ok: false; error: string } {
   const productId = Number(body.product_id);
   if (!Number.isInteger(productId) || productId <= 0) return { ok: false, error: 'Pilih nominal top up dulu.' };
-  const target = String(body.target ?? '').trim();
-  if (!target || target.length > 64 || !/^[\w.@+-]+$/.test(target)) return { ok: false, error: 'ID akun tidak valid.' };
+  const target = cleanTarget(body.target);
+  if (!target) return { ok: false, error: 'ID akun tidak valid.' };
   const zoneRaw = String(body.zone ?? '').trim();
   if (zoneRaw && (zoneRaw.length > 32 || !/^[\w.-]+$/.test(zoneRaw))) return { ok: false, error: 'Server atau zone tidak valid.' };
   // Email wajib: bukti pesanan, cek pesanan, dan pemilik saldo bila dana dikembalikan.

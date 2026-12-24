@@ -18,6 +18,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 
 import { CORS, json, rateLimited, readEnv, userFromRequest } from '../_shared/topup/env.ts';
+import { cleanTarget } from '../_shared/topup/account-id.ts';
 import { INVOICE_RE, newInvoice, newLookupKey, normalizeWa, parseCheckout, publicOrder, safeEqual, voucherDiscount, voucherInfo } from '../_shared/topup/logic.ts';
 import { advance, anyGateway, checkout, recheckUnpaidSnap, createIO, duitkuEnabled, loadRoutes, paymentMethods, resolvePayment, type PayMethod } from '../_shared/topup/service.ts';
 import type { PayRoute } from '../_shared/topup/logic.ts';
@@ -81,9 +82,9 @@ Deno.serve(async (req) => {
     if (action === 'nickname') {
       if (rateLimited(req, 'nick', 12)) return reply(429, { error: 'Terlalu sering. Tunggu sebentar.' });
       const slug = String(body.game ?? '');
-      const target = String(body.target ?? '').trim();
+      const target = cleanTarget(body.target);
       const zone = String(body.zone ?? '').trim();
-      if (!/^[a-z0-9-]{1,100}$/.test(slug) || !/^[\w.@+-]{1,64}$/.test(target) || (zone && !/^[\w.-]{1,32}$/.test(zone))) {
+      if (!/^[a-z0-9-]{1,100}$/.test(slug) || !target || (zone && !/^[\w.-]{1,32}$/.test(zone))) {
         return reply(400, { error: 'Data akun tidak valid.' });
       }
       // Gabung Pack: kode cek nama dari induk, atau dari anggota bila induk tidak punya.

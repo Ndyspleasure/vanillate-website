@@ -155,6 +155,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
 
 <script>
   import { ikon } from '@/lib/topup/ikon';
+  import { riotError } from '../../../../supabase/functions/_shared/topup/account-id';
   import { urutVarian } from '@/lib/topup/groups';
   import { hasilNama, ISI_ID, SEDANG_CEK, type HasilNama, type NadaNama } from '@/lib/topup/cek-nama-hasil';
   import { esc } from '@/lib/admin-ui';
@@ -620,6 +621,8 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     $('bar-msg').textContent = '';
     if (!produk) return salah('Pilih nominal.', 'produk');
     if (!val('f-target')) return salah('Isi ID akun.', 'f-target');
+    const riot = riotError(game!.fields.find((f) => f.name === 'target')?.label, val('f-target'));
+    if (riot) return salah(riot, 'f-target');
     if (game!.fields.some((f) => f.name === 'zone' && f.required) && !val('f-zone')) return salah('Isi server atau zone.', 'f-zone');
     if (!metode && !lunasSaldo()) return salah('Pilih metode pembayaran.', 'metode');
     if (!val('email')) return salah('Isi email.', 'email');
