@@ -17,6 +17,8 @@ const LABEL = 'block text-sm mb-1';
     <form id="f" class="hidden grid gap-4 sm:grid-cols-2" novalidate>
       <div><label class={LABEL} for="cari">Cari game</label><input id="cari" class={INPUT} autocomplete="off" placeholder="Ketik nama game" /></div>
       <div><label class={LABEL} for="game">Game</label><select id="game" class={INPUT}><option value="">Memuat game…</option></select></div>
+      <div id="k-region" class="hidden sm:col-span-2"><label class={LABEL} for="region">Region</label><select id="region" class={INPUT}></select>
+        <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/60">Harus sama dengan region akun pembeli.</p></div>
       <div class="sm:col-span-2"><label class={LABEL} for="produk">Nominal</label><select id="produk" class={INPUT} disabled><option value="">Pilih game dulu</option></select>
         <p id="harga" class="mt-1 text-xs text-ink-500 dark:text-cream-300/60"></p></div>
       <div><label class={LABEL} for="target" id="l-target">ID akun</label><input id="target" maxlength="64" class={INPUT} autocomplete="off" /></div>
@@ -58,26 +60,27 @@ const LABEL = 'block text-sm mb-1';
   import { esc, pesanError } from '@/lib/admin-ui';
   import { adminAction, rp } from '@/lib/topup/admin';
   import { nickname, STATUS_LABEL } from '@/lib/topup/client';
-  import { hargaToko, peringatan, type ProdukManual } from '@/lib/topup/manual';
+  import { cocokCari } from '@/lib/topup/groups';
+  import { hargaToko, peringatan, susunPilihan, type PilihanGame, type ProdukManual } from '@/lib/topup/manual';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const inp = (id: string) => el<HTMLInputElement>(id);
   const tampil = (id: string, ya: boolean) => el(id).classList.toggle('hidden', !ya);
   const pesan = (t: string) => { el('pesan').textContent = t; };
 
-  let games: any[] = [];
+  let semua: PilihanGame[] = [];
+  let fields: { name: string; label: string; required: boolean }[] = [];
   let produk: ProdukManual[] = [];
   let siap: Record<string, unknown> | null = null; // isi order yang sedang ditampilkan di ringkasan
   let invoice = '';
-  let urutGame = 0;
   let urutProduk = 0;
 
   document.addEventListener('admin:ready', (e) => {
     if ((e as CustomEvent).detail?.role !== 'owner') return tampil('kunci', true);
     tampil('f', true);
-    let jeda = 0;
-    inp('cari').addEventListener('input', () => { clearTimeout(jeda); jeda = window.setTimeout(() => void muatGame(), 350); });
-    el('game').addEventListener('change', () => void muatProduk());
+    inp('cari').addEventListener('input', tampilGame);
+    el('game').addEventListener('change', tampilRegion);
+    el('region').addEventListener('change', () => void muatProduk());
     el('produk').addEventListener('change', pilihProduk);
     el('f').addEventListener('submit', (ev) => { ev.preventDefault(); void periksa(); });
     el('b-ubah').addEventListener('click', ubah);
@@ -87,41 +90,62 @@ const LABEL = 'block text-sm mb-1';
     void muatGame();
   });
 
+  // Satu SELECT saat halaman dibuka. Pencarian sesudahnya di browser, tanpa query.
   async function muatGame() {
-    const n = ++urutGame;
-    const q = inp('cari').value.trim().replace(/[%_\\]/g, '');
-    let r = getSupabase()!.from('topup_games').select('slug,name,fields').eq('active', true).is('merge_into', null);
-    if (q) r = r.ilike('name', `%${q}%`);
-    const { data, error } = await r.order('name').limit(50);
-    if (n !== urutGame) return;
+    const { data, error } = await getSupabase()!.from('topup_games').select('slug,name,group_name,variant_label')
+      .eq('active', true).is('merge_into', null).order('sort').order('name').limit(1000);
     if (error) return pesan(pesanError(error));
-    games = data ?? [];
-    el('game').innerHTML = `<option value="">${games.length ? 'Pilih game' : 'Game tidak ditemukan'}</option>` + games.map((g) => `<option value="${esc(g.slug)}">${esc(g.name)}</option>`).join('');
-    if (games.length === 1) el<HTMLSelectElement>('game').value = games[0].slug;
+    semua = susunPilihan(data ?? []);
+    tampilGame();
+  }
+
+  function tampilGame() {
+    const s = el<HTMLSelectElement>('game');
+    const lama = s.value;
+    const cocok = semua.filter((g) => cocokCari(g.cari, inp('cari').value));
+    s.innerHTML = `<option value="">${cocok.length ? `Pilih game (${cocok.length})` : 'Game tidak ditemukan'}</option>`
+      + cocok.map((g) => `<option value="${esc(g.key)}">${esc(g.nama)}${g.region.length > 1 ? ` (${g.region.length} region)` : ''}</option>`).join('');
+    s.value = cocok.some((g) => g.key === lama) ? lama : cocok.length === 1 ? cocok[0].key : '';
+    if (s.value !== lama) tampilRegion();
+  }
+
+  // Lebih dari satu region: wajib dipilih sendiri, tidak ada yang terpilih otomatis.
+  function tampilRegion() {
+    const list = game()?.region ?? [];
+    el('region').innerHTML = (list.length > 1 ? '<option value="">Pilih region</option>' : '')
+      + list.map((r) => `<option value="${esc(r.slug)}">${esc(r.label)}${r.label === r.name ? '' : ` (${esc(r.name)})`}</option>`).join('');
+    tampil('k-region', list.length > 1);
     void muatProduk();
   }
 
-  const game = () => games.find((g) => g.slug === el<HTMLSelectElement>('game').value);
+  const game = () => semua.find((g) => g.key === el<HTMLSelectElement>('game').value);
+  const region = () => game()?.region.find((r) => r.slug === el<HTMLSelectElement>('region').value);
   const dipilih = () => produk.find((p) => String(p.id) === el<HTMLSelectElement>('produk').value);
 
-  async function muatProduk() {
-    const n = ++urutProduk;
-    const g = game();
-    const s = el<HTMLSelectElement>('produk');
-    produk = [];
-    s.disabled = true;
-    s.innerHTML = `<option value="">${g ? 'Memuat nominal…' : 'Pilih game dulu'}</option>`;
-    pilihProduk();
-    const kolom = (nama: string) => (g?.fields ?? []).find((f: any) => f.name === nama);
+  function kolomAkun() {
+    const kolom = (nama: string) => fields.find((f) => f.name === nama);
     el('l-target').textContent = kolom('target')?.label || 'ID akun';
     const zone = kolom('zone');
     el('l-zone').textContent = `${zone?.label || 'Server atau zone'}${zone && !zone.required ? ' (opsional)' : ''}`;
     tampil('k-zone', Boolean(zone));
-    inp('zone').value = '';
-    if (!g) return;
-    const { data, error } = await getSupabase()!.rpc('topup_admin_family', { p_slug: g.slug });
+    if (!zone) inp('zone').value = '';
+  }
+
+  async function muatProduk() {
+    const n = ++urutProduk;
+    const r = region();
+    const s = el<HTMLSelectElement>('produk');
+    produk = [];
+    fields = [];
+    s.disabled = true;
+    s.innerHTML = `<option value="">${r ? 'Memuat nominal…' : game() ? 'Pilih region dulu' : 'Pilih game dulu'}</option>`;
+    pilihProduk();
+    if (!r) return kolomAkun();
+    const { data, error } = await getSupabase()!.rpc('topup_admin_family', { p_slug: r.slug });
     if (n !== urutProduk) return;
     if (error) return pesan(pesanError(error));
+    fields = ((data?.games ?? []) as any[]).find((x) => x.root)?.fields ?? [];
+    kolomAkun();
     produk = ((data?.products ?? []) as any[]).filter((p) => p.active && !p.gone && !p.dup_of).sort((a, b) => a.cost - b.cost);
     s.innerHTML = `<option value="">${produk.length ? 'Pilih nominal' : 'Belum ada nominal yang dijual'}</option>`
       + produk.map((p) => `<option value="${p.id}" ${p.in_stock ? '' : 'disabled'}>${esc(p.denom_label || p.name)}, modal ${rp(p.cost)}${p.in_stock ? '' : ' (stok habis)'}</option>`).join('');
@@ -136,19 +160,22 @@ const LABEL = 'block text-sm mb-1';
 
   async function periksa() {
     const g = game();
+    const r = region();
     const p = dipilih();
     const target = inp('target').value.trim();
     const zone = inp('zone').value.trim();
     const terima = inp('terima').value.trim();
-    if (!g || !p) return pesan('Pilih game dan nominal dulu.');
+    if (!g) return pesan('Pilih game dulu.');
+    if (!r) return pesan('Pilih region dulu.');
+    if (!p) return pesan('Pilih nominal dulu.');
     if (!target) return pesan('Isi ID akun.');
-    if (!zone && (g.fields ?? []).some((f: any) => f.name === 'zone' && f.required)) return pesan('Isi server atau zone.');
+    if (!zone && fields.some((f) => f.name === 'zone' && f.required)) return pesan('Isi server atau zone.');
     if (!/^[0-9]+$/.test(terima)) return pesan('Isi uang yang diterima. Tulis 0 bila tidak ada.');
     if (!inp('email').checkValidity()) return pesan('Alamat email tidak valid.');
     pesan('Mengecek nama akun…');
     el<HTMLButtonElement>('b-periksa').disabled = true;
     kunciForm(true);
-    const n = await nickname(g.slug, target, zone);
+    const n = await nickname(r.slug, target, zone);
     pesan('');
     const nama = n.data?.found ? n.data.nickname || null : null;
     const diterima = Number(terima);
@@ -157,7 +184,7 @@ const LABEL = 'block text-sm mb-1';
       received: diterima, expect_cost: p.cost, request_id: crypto.randomUUID(),
     };
     const baris = (k: string, v: string) => `<div class="flex justify-between gap-4 py-1.5"><dt class="text-ink-500 dark:text-cream-300/60">${k}</dt><dd class="text-right font-medium [overflow-wrap:anywhere]">${v}</dd></div>`;
-    el('r-isi').innerHTML = baris('Game', esc(g.name)) + baris('Nominal', esc(p.denom_label || p.name)) + baris(esc(el('l-target').textContent ?? ''), esc(target))
+    el('r-isi').innerHTML = baris('Game', esc(g.nama)) + (g.region.length > 1 ? baris('Region', esc(r.label)) + baris('Nama di katalog', esc(r.name)) : '') + baris('Nominal', esc(p.denom_label || p.name)) + baris(esc(el('l-target').textContent ?? ''), esc(target))
       + (zone ? baris('Server atau zone', esc(zone)) : '') + baris('Nama akun', nama ? esc(nama) : 'belum terverifikasi')
       + (siap.email ? baris('Email pembeli', esc(siap.email)) : '')
       + baris('Uang diterima', rp(diterima)) + baris('Modal (dipotong dari Vault)', rp(p.cost)) + baris(diterima < p.cost ? 'Rugi' : 'Laba', rp(Math.abs(diterima - p.cost)));

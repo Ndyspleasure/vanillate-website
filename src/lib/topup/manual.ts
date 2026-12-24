@@ -1,6 +1,18 @@
 // Order manual owner: hitungan dan peringatan ringkasan (murni, dites).
 // Aturan yang mengikat ada di server (parseManual, topup_order_create_manual).
 import { rupiah } from './rupiah.ts';
+import { kelompokkan, kunciGrup, rapikanNama, urutVarian, type GameKatalog } from './groups.ts';
+
+export interface PilihanGame { key: string; nama: string; cari: string; region: { slug: string; label: string; name: string }[] }
+
+/** Satu baris per game (grup toko), dengan region di dalamnya. Indonesia paling depan, sama seperti halaman beli. */
+export function susunPilihan(rows: { slug: string; name: string; group_name: string | null; variant_label: string | null }[]): PilihanGame[] {
+  const games: GameKatalog[] = rows.map((r) => ({ slug: r.slug, name: r.name, group: r.group_name, variant: r.variant_label, category: null, image: null, popular: false, from_price: null }));
+  return kelompokkan(games).map((k) => ({
+    key: k.key, nama: k.name, cari: k.cari,
+    region: urutVarian(games.filter((g) => kunciGrup(g) === k.key).map((g) => ({ slug: g.slug, name: rapikanNama(g.name), label: (g.variant ?? '').trim() || rapikanNama(g.name) }))),
+  })).sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
+}
 
 export interface ProdukManual { id: number; name: string; denom_label: string | null; cost: number; price: number; price_override: number | null; in_stock: boolean }
 

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { parseManual, publicOrder } from '../supabase/functions/_shared/topup/logic.ts';
 import { cancelManual, manualOrder, type IO } from '../supabase/functions/_shared/topup/service.ts';
 import { finalMail } from '../supabase/functions/_shared/topup/mail.ts';
-import { hargaToko, peringatan } from '../src/lib/topup/manual.ts';
+import { cocokCari } from '../src/lib/topup/groups.ts';
+import { hargaToko, peringatan, susunPilihan } from '../src/lib/topup/manual.ts';
 
 const RID = '11111111-2222-4333-8444-555555555555';
 const BODY = { product_id: 3312, target: '123', zone: '22', received: 23000, expect_cost: 21500, request_id: RID };
@@ -110,4 +111,17 @@ test('harga toko dan peringatan ringkasan', () => {
   assert.equal(hargaToko({ cost: 100, price: 120, price_override: 90 }), 100);
   assert.deepEqual(peringatan({ cost: 100, received: 100, cekNama: 'cocok' }), []);
   assert.match(peringatan({ cost: 5000, received: 0, cekNama: 'tidak_ada' }).join(' '), /tidak mendukung cek nama.*rugi/);
+});
+
+test('pilihan game: region digabung per grup, Indonesia di depan, game lepas tetap satu', () => {
+  const p = susunPilihan([
+    { slug: 'ff-br', name: 'Free Fire Brazil', group_name: 'Free Fire', variant_label: 'Brasil' },
+    { slug: 'ff', name: 'FREE FIRE', group_name: 'free fire ', variant_label: 'Indonesia' },
+    { slug: 'aov', name: 'Arena of Valor (EU)', group_name: null, variant_label: null },
+  ]);
+  assert.deepEqual(p.map((g) => [g.nama, g.region.map((r) => [r.slug, r.label])]), [
+    ['Arena of Valor (EU)', [['aov', 'Arena of Valor (EU)']]],
+    ['Free Fire', [['ff', 'Indonesia'], ['ff-br', 'Brasil']]],
+  ]);
+  assert.ok(cocokCari(p[1].cari, 'ff indonesia'));
 });

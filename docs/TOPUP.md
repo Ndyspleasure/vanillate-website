@@ -391,8 +391,13 @@ dikirim ke Sancay. Tidak ada tagihan, jadi tidak ada biaya payment gateway.
   Uang pembeli dikembalikan owner lalu ditandai di Pesanan. Pembeli tidak bisa
   memilih pengembalian sendiri, supaya dana tidak kembali dua kali.
 - Batas relay (`TOPUP_MAX_ORDER`, `TOPUP_DAILY_CAP`) dipakai bersama toko.
+- **Pilihan produk:** game (grup toko, §3b), lalu region, lalu nominal. Region
+  wajib dipilih sendiri bila lebih dari satu, Indonesia paling depan, dan ikut
+  tampil di ringkasan. Game yang salah atau belum punya label diperbaiki di
+  `/admin/topup/grup`.
 - Biaya: tanpa polling. Satu order = satu baca saldo Vault, satu cek harga, dan
-  beberapa query kecil. Daftar game dibaca maks. 50 baris per pencarian.
+  beberapa query kecil. Daftar game satu SELECT ringan saat halaman dibuka
+  (empat kolom teks), pencarian di browser.
 - Alternatif yang tidak dipilih: metode bayar tersembunyi di halaman beli (terbuka
   untuk publik) dan order di luar database (tidak masuk laporan).
 - Urutan pasang: `supabase/topup.sql`, Edge Function `topup`, `topup-admin`,
