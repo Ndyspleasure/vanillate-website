@@ -19,6 +19,10 @@ dipakai verifikasi payment gateway, `/topup/invoice` ada di email pembeli).
   dan gambar pratinjau. `sectionFor(alamat)` menentukan kategori. Halaman baru
   yang tidak terdaftar otomatis masuk Studio; tambahkan awalannya di `PREFIX`
   bila milik Store atau Discord.
+- **Footer**: tiga kolom per kategori, setiap kolom satu jenis tautan (isi, bantuan,
+  ketentuan atau kerja sama). Pindah kategori hanya lewat baris Store, Discord,
+  Studio di paling bawah. Menu, tombol, dan kolom Discord atau Studio tidak menaut ke top up
+  (dijaga tes).
 - Dibaca `Header.astro`, `Footer.astro`, `SectionLogo.astro`, dan `SEO.astro`.
 - Teks footer dan deskripsi **toko** tetap dari CMS (tab Global). Teks Discord
   dan Studio ada di kode. Judul dan pembuka `/studio` dari tab "Studio (Tentang)".

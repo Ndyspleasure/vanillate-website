@@ -32,12 +32,25 @@ test('tautan menu dan footer menuju halaman yang ada, teks tanpa tanda pisah', (
     assert.ok(existsSync(`public${s.ogImage}`), s.ogImage);
     assert.equal(sectionFor(s.home).id, s.id);
     for (const t of [s.name, s.summary, s.description, s.tagline]) assert.doesNotMatch(t, /—|–| - /);
-    for (const l of [...s.nav, ...s.footerLinks, s.cta]) {
+    for (const l of [...s.nav, ...s.footer.flatMap((g) => g.links), s.cta]) {
       const p = l.href.replace(/#.*$/, '').replace(/\/$/, '');
       if (dinamis.test(p)) continue;
       assert.ok(existsSync(`src/pages${p}/index.astro`) || existsSync(`src/pages${p}.astro`), l.href);
     }
   }
+});
+
+// Keluhan pemilik 2026-12-24: footer bercampur dan halaman non-toko menaut ke top up.
+test('footer terkelompok, tidak ada menu kategori lain yang tercampur', () => {
+  for (const s of sectionList) {
+    assert.equal(s.footer.length, 3, s.id);
+    const tautan = s.footer.flatMap((g) => g.links.map((l) => l.href));
+    assert.equal(new Set(tautan).size, tautan.length, `${s.id}: tautan ganda`);
+    assert.ok(tautan.includes('/privacy'), s.id);
+    if (s.id !== 'store') for (const h of [...tautan, ...s.nav.map((l) => l.href), s.cta.href]) assert.doesNotMatch(h, /^\/($|#|topup)/, `${s.id}: ${h}`);
+  }
+  const toko = sectionList[0]!.footer.flatMap((g) => g.links.map((l) => l.href));
+  for (const h of ['/topup/ketentuan', '/topup/refund', '/topup/faq', '/topup/kontak']) assert.ok(toko.includes(h), h);
 });
 
 // Alamat ini dipakai verifikasi payment gateway, email invoice, dan bot.

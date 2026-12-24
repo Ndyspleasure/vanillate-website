@@ -19,7 +19,7 @@ Cara kerja toko (Duitku, Sancay, relay, Edge Function) tetap di `docs/TOPUP.md`.
 | Menu bawah (ponsel) | `StoreBottomNav`: Beranda, Transaksi, Bantuan. Hanya di `/`, `/topup/*`, `/support`; tombol kembali ke atas dinaikkan, Vani kontak disembunyikan di ponsel |
 | Transaksi `/topup/riwayat` | Lacak pesanan (invoice + kontak) dan riwayat pembeli yang login Google, dengan empat saringan status berangka (Semua, Belum Bayar, Diproses, Selesai) yang muat satu baris di ponsel, dihitung di browser tanpa query tambahan, dan tombol Beli lagi yang mengisi ulang formulir beli |
 | Menu atas | Top Up, Cek Pesanan, Ketentuan, Bantuan, dan tombol "Top Up Sekarang" (sebelumnya "Gabung Discord") |
-| Footer | Kolom **Vanillate Store** (Top Up, Cek Pesanan, FAQ, Kebijakan Refund, Syarat dan Ketentuan, Kontak, Bantuan) dan **Semua bagian Vanillate** (Store, Discord, Studio, Kebijakan Privasi) |
+| Footer | Tiga kolom: **Top Up** (Top Up Game, Cek Pesanan), **Bantuan** (FAQ, Lapor Pesanan, Kontak), **Ketentuan** (Syarat dan Ketentuan, Kebijakan Refund, Kebijakan Privasi). Baris bawah: Store, Discord, Studio |
 | `/topup` | Pengalihan ke `/` (RedirectStub, `noindex`) |
 | `/topup/faq` | FAQ lengkap toko per kelompok, data terstruktur `FAQPage` (§4a) |
 | `/topup/refund` | Kebijakan Refund lengkap (§4a) |
