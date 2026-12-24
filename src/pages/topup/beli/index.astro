@@ -13,7 +13,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
 
 <BaseLayout title="Beli Top Up" description="Isi ID akun, pilih nominal, lalu bayar. Top up diproses otomatis." noindex={true}>
   <section class="container-page pt-6 md:pt-12 pb-20">
-    <a href="/" class="text-sm text-ink-500 dark:text-cream-300/60 hover:text-amber-600">Kembali ke daftar game</a>
+    <a href="/" class="text-sm text-ink-500 dark:text-cream-300/70 hover:text-amber-600">Kembali ke daftar game</a>
     <div id="kosong" class="hidden mt-10 text-sm"></div>
 
     <div id="isi" class="hidden mt-6 grid gap-6 lg:grid-cols-[1fr_340px]">
@@ -22,7 +22,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
           <img id="g-img" alt="" class="hidden h-16 w-16 rounded-2xl object-cover" />
           <div>
             <h1 id="g-nama" class="font-display text-3xl font-semibold tracking-tightest"></h1>
-            <p id="g-pub" class="text-sm text-ink-500 dark:text-cream-300/60"></p>
+            <p id="g-pub" class="text-sm text-ink-500 dark:text-cream-300/70"></p>
           </div>
         </header>
         <nav id="varian-wrap" class="hidden" aria-labelledby="varian-judul">
@@ -59,7 +59,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
         <section id="bagian-metode" class={`${CARD} scroll-mt-20`}>
           <h2 class="flex items-center gap-3 font-semibold"><span class={STEP}>3</span> Metode pembayaran</h2>
           <div id="metode" class="mt-4 grid gap-3 sm:grid-cols-2">
-            <p class="text-sm text-ink-500 dark:text-cream-300/60">Pilih nominal dulu.</p>
+            <p class="text-sm text-ink-500 dark:text-cream-300/70">Pilih nominal dulu.</p>
           </div>
         </section>
 
@@ -69,7 +69,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
             <div><label class="block text-sm font-medium mb-1.5" for="email">Email</label><input id="email" type="email" required maxlength="120" autocomplete="email" class={INPUT} placeholder="nama@email.com" /></div>
             <div><label class="block text-sm font-medium mb-1.5" for="wa">WhatsApp (opsional)</label><input id="wa" inputmode="tel" maxlength="20" class={INPUT} placeholder="081234567890" /></div>
           </div>
-          <p id="email-info" class="mt-2 text-xs text-ink-500 dark:text-cream-300/60">Email wajib. Dipakai untuk bukti pesanan, cek pesanan, dan menyimpan saldo bila dana dikembalikan.</p>
+          <p id="email-info" class="mt-2 text-xs text-ink-500 dark:text-cream-300/70">Email wajib. Dipakai untuk bukti pesanan, cek pesanan, dan menyimpan saldo bila dana dikembalikan.</p>
         </section>
       </div>
 
@@ -77,11 +77,11 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
         <section class={CARD}>
           <h2 class="font-semibold">Ringkasan</h2>
           <dl class="mt-4 space-y-2 text-sm">
-            <div class="flex justify-between gap-3"><dt class="text-ink-500 dark:text-cream-300/60">Produk</dt><dd id="r-produk" class="text-right">Belum dipilih</dd></div>
-            <div class="flex justify-between gap-3"><dt class="text-ink-500 dark:text-cream-300/60">Harga</dt><dd id="r-harga">Rp0</dd></div>
-            <div class="flex justify-between gap-3"><dt class="text-ink-500 dark:text-cream-300/60">Potongan voucher</dt><dd id="r-diskon">Rp0</dd></div>
-            <div class="flex justify-between gap-3"><dt class="text-ink-500 dark:text-cream-300/60">Biaya pembayaran</dt><dd id="r-fee">Rp0</dd></div>
-            <div id="r-saldo-row" class="hidden flex justify-between gap-3"><dt class="text-ink-500 dark:text-cream-300/60">Dibayar dengan saldo</dt><dd id="r-saldo">Rp0</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-500 dark:text-cream-300/70">Produk</dt><dd id="r-produk" class="text-right">Belum dipilih</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-500 dark:text-cream-300/70">Harga</dt><dd id="r-harga">Rp0</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-500 dark:text-cream-300/70">Potongan voucher</dt><dd id="r-diskon">Rp0</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-500 dark:text-cream-300/70">Biaya pembayaran</dt><dd id="r-fee">Rp0</dd></div>
+            <div id="r-saldo-row" class="hidden flex justify-between gap-3"><dt class="text-ink-500 dark:text-cream-300/70">Dibayar dengan saldo</dt><dd id="r-saldo">Rp0</dd></div>
             <div class="flex justify-between gap-3 border-t border-ink-900/10 dark:border-cream-100/10 pt-2 font-semibold"><dt>Total</dt><dd id="r-total">Rp0</dd></div>
           </dl>
           <div class="mt-4 flex gap-2">
@@ -99,7 +99,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
           </label>
           <button type="button" id="b-bayar" class="mt-5 w-full rounded-xl bg-amber-500 px-4 py-3 font-semibold text-ink-900 hover:bg-amber-400 disabled:opacity-50">Bayar sekarang</button>
           <p id="msg" class="mt-3 text-sm text-rose-600" role="alert"></p>
-          <p class="mt-3 text-xs text-ink-500 dark:text-cream-300/60">Dengan membayar, kamu memastikan ID akun sudah benar dan menyetujui <a href={url('/topup/ketentuan')} class="underline">Syarat dan Ketentuan</a> serta <a href={url('/topup/refund')} class="underline">Kebijakan Refund</a>. Datamu diproses sesuai <a href={url('/privacy#data-pembeli')} class="underline">Kebijakan Privasi</a>. Top up ke ID yang salah tidak bisa dibatalkan.</p>
+          <p class="mt-3 text-xs text-ink-500 dark:text-cream-300/70">Dengan membayar, kamu memastikan ID akun sudah benar dan menyetujui <a href={url('/topup/ketentuan')} class="underline">Syarat dan Ketentuan</a> serta <a href={url('/topup/refund')} class="underline">Kebijakan Refund</a>. Datamu diproses sesuai <a href={url('/privacy#data-pembeli')} class="underline">Kebijakan Privasi</a>. Top up ke ID yang salah tidak bisa dibatalkan.</p>
         </section>
       </aside>
     </div>
@@ -223,7 +223,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
       ringkas();
       return;
     }
-    box.innerHTML = '<p class="text-sm text-ink-500 dark:text-cream-300/60">Memuat metode pembayaran…</p>';
+    box.innerHTML = '<p class="text-sm text-ink-500 dark:text-cream-300/70">Memuat metode pembayaran…</p>';
     const { data, error } = await methods(Math.max(1000, produk.price - diskon - kredit()));
     if (error || !data) {
       box.innerHTML = `<p class="text-sm text-rose-600">${esc(error ?? 'Metode pembayaran gagal dimuat.')}</p>`;
@@ -239,11 +239,11 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
         ${m.image ? `<img src="${esc(m.image)}" alt="" class="h-6 w-12 object-contain" loading="lazy" />` : ''}
         <span class="flex-1">
           <span class="block">${esc(m.name)}</span>
-          ${m.min ? `<span class="block text-xs ${kurang ? 'text-rose-600 dark:text-rose-400' : 'text-ink-500 dark:text-cream-300/60'}">Pembayaran ini minimal ${rupiah(m.min)}</span>` : ''}
+          ${m.min ? `<span class="block text-xs ${kurang ? 'text-rose-600 dark:text-rose-400' : 'text-ink-500 dark:text-cream-300/70'}">Pembayaran ini minimal ${rupiah(m.min)}</span>` : ''}
         </span>
         <span class="text-right">
           <span class="block font-semibold">${rupiah(total)}</span>
-          ${game?.fee_by_buyer ? `<span class="block text-xs text-ink-500 dark:text-cream-300/60">${m.fee > 0 ? `termasuk biaya ${rupiah(m.fee)}` : 'tanpa biaya'}</span>` : ''}
+          ${game?.fee_by_buyer ? `<span class="block text-xs text-ink-500 dark:text-cream-300/70">${m.fee > 0 ? `termasuk biaya ${rupiah(m.fee)}` : 'tanpa biaya'}</span>` : ''}
         </span>
       </button>`;
     }).join('') || '<p class="text-sm">Tidak ada metode pembayaran untuk nominal ini.</p>';
@@ -297,9 +297,9 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
       <button type="button" data-id="${p.id}" aria-pressed="${on}" ${p.in_stock ? '' : 'disabled'} class="${on ? PILIH : ''} relative rounded-xl border ${flash ? 'border-rose-500/40 bg-rose-500/5' : 'border-ink-900/15 dark:border-cream-100/15'} p-3 text-left disabled:opacity-40">
         ${flash ? '<span class="absolute -top-2 right-2 rounded-md bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">Flash sale</span>' : ''}
         <span class="block text-sm font-medium">${esc(judul)}</span>
-        ${rincian ? `<span class="block text-xs text-ink-500 dark:text-cream-300/60">${esc(rincian)}</span>` : ''}
+        ${rincian ? `<span class="block text-xs text-ink-500 dark:text-cream-300/70">${esc(rincian)}</span>` : ''}
         <span class="mt-1 block text-sm ${flash ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-amber-700 dark:text-amber-400'}">${rupiah(p.price)}</span>
-        ${flash ? `<span class="block text-xs text-ink-500 dark:text-cream-300/60"><s>${rupiah(p.normal_price)}</s>${p.flash!.left !== null ? `, sisa ${p.flash!.left}` : ''}</span>` : ''}
+        ${flash ? `<span class="block text-xs text-ink-500 dark:text-cream-300/70"><s>${rupiah(p.normal_price)}</s>${p.flash!.left !== null ? `, sisa ${p.flash!.left}` : ''}</span>` : ''}
         ${p.in_stock ? '' : '<span class="mt-1 block text-xs">Stok habis</span>'}
       </button>`;
     }).join('') || '<p class="text-sm">Belum ada nominal yang dijual.</p>';
@@ -377,7 +377,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     history.replaceState(null, '', `/topup/beli/?g=${encodeURIComponent(slug)}`);
     produk = null; metode = null; diskon = 0; kodeVoucher = '';
     $('v-msg').textContent = ''; detailVoucher(null);
-    $('metode').innerHTML = '<p class="text-sm text-ink-500 dark:text-cream-300/60">Pilih nominal dulu.</p>';
+    $('metode').innerHTML = '<p class="text-sm text-ink-500 dark:text-cream-300/70">Pilih nominal dulu.</p>';
     tampilGame();
     renderProduk();
     ringkas();
@@ -405,7 +405,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
   async function init() {
     const { data, error } = await loadGame(slug);
     if (error || !data) {
-      $('kosong').innerHTML = esc(error ?? 'Game tidak ditemukan atau toko sedang ditutup.') + ' <a class="text-amber-600 underline" href="/">Lihat game lain</a>';
+      $('kosong').innerHTML = esc(error ?? 'Game tidak ditemukan atau toko sedang ditutup.') + ' <a class="text-amber-600 dark:text-amber-400 underline" href="/">Lihat game lain</a>';
       $('kosong').classList.remove('hidden');
       return;
     }
@@ -635,7 +635,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
       const row = document.createElement('div');
       row.className = `flex justify-between gap-4${tebal ? ' border-t border-ink-900/10 dark:border-cream-100/10 pt-2 font-semibold' : ''}`;
       const dt = document.createElement('dt');
-      dt.className = tebal ? '' : 'text-ink-500 dark:text-cream-300/60';
+      dt.className = tebal ? '' : 'text-ink-500 dark:text-cream-300/70';
       dt.textContent = label;
       const dd = document.createElement('dd');
       dd.className = 'text-right break-all';

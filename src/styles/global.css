@@ -58,18 +58,13 @@
     @apply mx-auto w-full max-w-6xl px-6 sm:px-8;
   }
 
-  /* Signature aurora blob */
-  .aurora {
-    @apply pointer-events-none absolute -z-10 rounded-full blur-3xl opacity-40;
-    animation: aurora 18s ease-in-out infinite;
-  }
-
-  /* Section eyebrow label */
+  /* Judul kecil untuk daftar di samping atau bawah isi (daftar isi, FAQ lainnya).
+     Bukan untuk ditaruh di atas judul bagian (docs/DESAIN-ANTI-SLOP.md). */
   .eyebrow {
-    @apply font-mono text-xs uppercase tracking-[0.2em] text-amber-600;
+    @apply text-sm font-semibold text-ink-700;
   }
   html.dark .eyebrow {
-    @apply text-amber-400;
+    @apply text-cream-200;
   }
 
   /* Hairline divider */
@@ -113,33 +108,9 @@
 
 /* ─────────────────────────────────────────────────────────────────────────
    Motion system utilities — pair with src/scripts/motion.ts. Opt-in via
-   data-* attributes; the amber signature drives the tilt glare + cursor ring.
+   data-* attributes; the amber signature drives the cursor ring.
    Everything below is disabled for reduced motion / touch pointers.
    ───────────────────────────────────────────────────────────────────────── */
-[data-tilt] {
-  transform: perspective(820px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg))
-    translate3d(0, var(--lift, 0px), 0);
-  transform-style: preserve-3d;
-  isolation: isolate;
-  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.3s ease;
-}
-[data-tilt].is-tilting { transition: border-color 0.3s ease; }
-.tilt-glare {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: 0;
-  z-index: -1;
-  background: radial-gradient(
-    280px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(232, 184, 74, 0.22),
-    transparent 60%
-  );
-  transition: opacity 0.4s ease;
-}
-[data-tilt].is-tilting .tilt-glare { opacity: 0.6; }
-
 [data-magnetic] {
   transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   will-change: transform;
@@ -170,10 +141,8 @@
 
 @media (hover: none), (pointer: coarse) {
   .cursor { display: none; }
-  [data-tilt] { transform: translate3d(0, var(--lift, 0px), 0); }
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-tilt] { transform: none !important; }
   .cursor { display: none !important; }
 }
 

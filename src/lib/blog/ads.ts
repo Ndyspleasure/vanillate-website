@@ -57,7 +57,7 @@ export function adHtml(name: AdSlotName, cfg = ADSENSE): string {
       : 'data-ad-format="auto" data-full-width-responsive="true"';
   return (
     `<aside class="blog-iklan my-10 min-h-[120px] border-y border-ink-900/10 dark:border-cream-100/10 py-4" aria-label="Iklan">` +
-    `<span class="mb-2 block text-center font-mono text-[0.65rem] uppercase tracking-[0.2em] text-ink-500 dark:text-cream-300/60">Iklan</span>` +
+    `<span class="mb-2 block text-center font-mono text-[0.65rem] uppercase tracking-[0.2em] text-ink-500 dark:text-cream-300/70">Iklan</span>` +
     `<ins class="adsbygoogle" style="display:block;text-align:center" data-ad-client="${client}" data-ad-slot="${slot}" ${format}></ins>` +
     `</aside>`
   );

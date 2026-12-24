@@ -46,7 +46,7 @@ const LINK = 'font-medium text-amber-700 dark:text-amber-400 underline';
         <h2 class="font-semibold">Supaya cepat ditangani</h2>
         <ul class="mt-3 space-y-3 text-sm text-ink-600 dark:text-cream-200/80">
           {tips.map((t) => (
-            <li class="flex gap-2"><Icon name="check" class="mt-0.5 h-4 w-4 flex-none text-teal-600" /><span set:html={inlineMarkdown(t)} /></li>
+            <li class="flex gap-2"><Icon name="check" class="mt-0.5 h-4 w-4 flex-none text-teal-600 dark:text-teal-400" /><span set:html={inlineMarkdown(t)} /></li>
           ))}
         </ul>
       </aside>

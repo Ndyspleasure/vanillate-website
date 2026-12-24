@@ -124,7 +124,7 @@ const linkMuted = 'hover:text-amber-600 dark:hover:text-amber-400 transition-col
       <!-- HEADER -->
       <header class="container-page pt-14 md:pt-20">
         <div class="max-w-3xl">
-          <nav aria-label="Breadcrumb" class="mb-6 flex flex-wrap items-center gap-2 text-sm text-ink-500 dark:text-cream-300/60">
+          <nav aria-label="Breadcrumb" class="mb-6 flex flex-wrap items-center gap-2 text-sm text-ink-500 dark:text-cream-300/70">
             <a href={url('/blog')} class={linkMuted}>Blog</a>
             {kategori && (
               <>
@@ -137,7 +137,7 @@ const linkMuted = 'hover:text-amber-600 dark:hover:text-amber-400 transition-col
           <h1 class="font-display font-semibold tracking-tightest text-[clamp(2rem,4.6vw,3.25rem)] leading-[1.08]">{post.title}</h1>
           <p class="mt-5 text-lg md:text-xl text-ink-600 dark:text-cream-200/80 leading-relaxed">{post.excerpt}</p>
 
-          <div class="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3 text-sm text-ink-500 dark:text-cream-300/60">
+          <div class="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3 text-sm text-ink-500 dark:text-cream-300/70">
             {post.author && (
               <a href={url(authorPath(post.author.slug))} class={`flex items-center gap-2.5 ${linkMuted}`}>
                 {avatar ? (
@@ -173,10 +173,10 @@ const linkMuted = 'hover:text-amber-600 dark:hover:text-amber-400 transition-col
             height={img.height ?? undefined}
             fetchpriority="high"
             decoding="async"
-            class="w-full max-w-5xl max-h-[560px] object-cover rounded-3xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-100 dark:bg-ink-900"
+            class="w-full max-w-5xl max-h-[560px] object-cover rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-100 dark:bg-ink-900"
             style={img.lqip ? `background-image:url(${img.lqip});background-size:cover` : undefined}
           />
-          {img.caption && <figcaption class="mt-3 max-w-5xl text-center text-sm text-ink-500 dark:text-cream-300/60">{img.caption}</figcaption>}
+          {img.caption && <figcaption class="mt-3 max-w-5xl text-center text-sm text-ink-500 dark:text-cream-300/70">{img.caption}</figcaption>}
         </figure>
       )}
 
@@ -185,7 +185,7 @@ const linkMuted = 'hover:text-amber-600 dark:hover:text-amber-400 transition-col
         <div class="min-w-0 max-w-[720px]">
           {post.tldr.length > 0 && (
             <section id="poin-penting-ringkas" aria-labelledby="poin-penting" class="mb-10 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-6">
-              <h2 id="poin-penting" class="font-mono text-xs uppercase tracking-[0.2em] text-amber-700 dark:text-amber-400 mb-3">Poin penting</h2>
+              <h2 id="poin-penting" class="text-sm font-medium text-amber-700 dark:text-amber-400 mb-3">Poin penting</h2>
               <ul class="space-y-2">
                 {post.tldr.map((t) => (
                   <li class="flex gap-3 text-ink-700 dark:text-cream-200 leading-relaxed">
@@ -218,7 +218,7 @@ const linkMuted = 'hover:text-amber-600 dark:hover:text-amber-400 transition-col
                   <details class="group px-5 py-4">
                     <summary class="flex cursor-pointer list-none items-start justify-between gap-4 font-medium text-ink-900 dark:text-cream-50">
                       <h3 class="text-base">{f.q}</h3>
-                      <span class="mt-0.5 text-amber-600 transition-transform group-open:rotate-45" aria-hidden="true">+</span>
+                      <span class="mt-0.5 text-amber-600 dark:text-amber-400 transition-transform group-open:rotate-45" aria-hidden="true">+</span>
                     </summary>
                     <div class="mt-3 [&_p]:mb-3 [&_p:last-child]:mb-0" set:html={f.a} />
                   </details>
@@ -240,7 +240,7 @@ const linkMuted = 'hover:text-amber-600 dark:hover:text-amber-400 transition-col
           )}
 
           <div class="mt-8 flex flex-wrap items-center gap-3 border-t border-ink-900/10 dark:border-cream-100/10 pt-6 text-sm">
-            <span class="text-ink-500 dark:text-cream-300/60">Bagikan:</span>
+            <span class="text-ink-500 dark:text-cream-300/70">Bagikan:</span>
             {share.map((s) => (
               <a href={s.href} target="_blank" rel="noopener noreferrer" class="rounded-full border border-ink-900/10 dark:border-cream-100/10 px-3 py-1 hover:border-amber-500/50 transition-colors">{s.label}</a>
             ))}
@@ -254,9 +254,9 @@ const linkMuted = 'hover:text-amber-600 dark:hover:text-amber-400 transition-col
                 <span class="flex h-14 w-14 flex-none items-center justify-center rounded-full bg-amber-500/15 text-xl font-semibold text-amber-700 dark:text-amber-400" aria-hidden="true">{post.author.name.slice(0, 1)}</span>
               )}
               <div>
-                <p class="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-ink-500 dark:text-cream-300/60">Ditulis oleh</p>
+                <p class="text-sm text-ink-500 dark:text-cream-300/70">Ditulis oleh</p>
                 <a href={url(authorPath(post.author.slug))} class={`font-display text-lg font-semibold tracking-tightest ${linkMuted}`}>{post.author.name}</a>
-                {post.author.role && <p class="text-sm text-ink-500 dark:text-cream-300/60">{post.author.role}</p>}
+                {post.author.role && <p class="text-sm text-ink-500 dark:text-cream-300/70">{post.author.role}</p>}
                 {post.author.bio && <p class="mt-2 text-sm text-ink-600 dark:text-cream-200/80 leading-relaxed">{post.author.bio}</p>}
               </div>
             </aside>
@@ -284,7 +284,7 @@ const linkMuted = 'hover:text-amber-600 dark:hover:text-amber-400 transition-col
                     <li>
                       <a href={url(`/products/${p.slug}`)} class="block rounded-xl border border-ink-900/10 dark:border-cream-100/10 p-3 hover:border-amber-500/50 transition-colors">
                         <span class="block font-medium text-sm">{p.name}</span>
-                        <span class="block text-xs text-ink-500 dark:text-cream-300/60 line-clamp-2">{p.tagline}</span>
+                        <span class="block text-xs text-ink-500 dark:text-cream-300/70 line-clamp-2">{p.tagline}</span>
                       </a>
                     </li>
                   ))}

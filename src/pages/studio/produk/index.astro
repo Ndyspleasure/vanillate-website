@@ -22,53 +22,36 @@ const faqUmum = faqItemsFrom(kategoriUmum.map((k) => k.slug), 8);
 // Ringkasan status untuk strip angka di bawah hero.
 const liveCount = bots.filter((b) => b.status === 'live').length;
 const totalCount = bots.length;
-const categories = [...new Set(bots.map((b) => b.category))];
 ---
 
-<BaseLayout title="Game dan Bot Komunitas" description="Game dan bot buatan komunitas Vanillate Studio untuk main bareng di Discord. Gratis, dirawat tiap hari, dan dipakai ratusan ribu orang Indonesia.">
+<BaseLayout title="Game dan Bot Komunitas" description="Game dan bot buatan komunitas Vanillate Studio untuk main bareng di Discord. Gratis, berbahasa Indonesia, dan terus dirawat.">
   <!-- HERO -->
   <section class="relative overflow-hidden pt-20 pb-12 md:pt-28">
-    <div class="aurora bg-amber-500/25 h-[420px] w-[420px] top-[-120px] left-[5%]" aria-hidden="true"></div>
-    <div class="aurora bg-teal-500/20 h-[360px] w-[360px] top-[40px] right-[0%]" style="animation-delay: -7s" aria-hidden="true"></div>
 
     <div class="container-page relative">
-      <p class="eyebrow mb-6 animate-fade-up">{c.heroEyebrow}</p>
-      <h1 class="font-display font-semibold tracking-tightest text-[clamp(2.25rem,6vw,4.5rem)] leading-[1.02] max-w-4xl animate-fade-up">
-        {c.heroTitle}<br /><span class="italic text-amber-600 dark:text-amber-500">{c.heroTitleAccent}</span> {c.heroTitleEnd}
+      <h1 class="font-display font-semibold tracking-tightest text-[clamp(2.25rem,6vw,4.5rem)] leading-[1.02] max-w-4xl">
+        {c.heroTitle} {c.heroTitleAccent} {c.heroTitleEnd}
       </h1>
-      <p class="mt-6 max-w-2xl text-lg text-ink-600 dark:text-cream-200/80 leading-relaxed animate-fade-up" style="animation-delay: 0.1s">
+      <p class="mt-6 max-w-2xl text-lg text-ink-600 dark:text-cream-200/80 leading-relaxed">
         {c.heroLead}
       </p>
 
-      <!-- Ringkasan katalog -->
-      <div class="mt-10 flex flex-wrap gap-3 animate-fade-up" style="animation-delay: 0.2s">
-        <span class="inline-flex items-center gap-2 rounded-full border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/50 dark:bg-ink-900/50 px-4 py-2 text-sm">
-          <span class="h-2 w-2 rounded-full bg-teal-500 animate-pulse"></span>
-          {liveCount} siap dimainkan
-        </span>
-        <span class="inline-flex items-center gap-2 rounded-full border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/50 dark:bg-ink-900/50 px-4 py-2 text-sm">
-          {totalCount} game & bot
-        </span>
-        <span class="inline-flex items-center gap-2 rounded-full border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/50 dark:bg-ink-900/50 px-4 py-2 text-sm">
-          {categories.length} jenis
-        </span>
-        <span class="inline-flex items-center gap-2 rounded-full border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/50 dark:bg-ink-900/50 px-4 py-2 text-sm">
-          100% gratis
-        </span>
-      </div>
+      <p class="mt-6 text-sm text-ink-600 dark:text-cream-200/80">
+        {totalCount} produk, {liveCount} di antaranya sudah rilis penuh. Semuanya gratis dipakai.
+      </p>
     </div>
   </section>
 
   <!-- GAME & BOT -->
   <section class="container-page pb-8">
     {bots.length > 0 ? (
-      <div class="grid gap-6 reveal">
-        {bots.map((bot) => <BotCard bot={bot} featured />)}
+      <div class="grid gap-6 md:grid-cols-2">
+        {bots.map((bot, i) => <BotCard bot={bot} featured={i === 0} />)}
       </div>
     ) : (
       <div class="flex flex-col items-center gap-4 rounded-2xl border border-dashed border-ink-900/15 dark:border-cream-100/15 px-6 py-14 text-center">
         <Vani expression="sleeping" size="md" animation="subtle" alt="" />
-        <p class="text-ink-500 dark:text-cream-300/60">
+        <p class="text-ink-500 dark:text-cream-300/70">
           Belum ada game atau bot yang ditampilkan. Tambahkan lewat panel admin.
         </p>
       </div>
@@ -77,8 +60,7 @@ const categories = [...new Set(bots.map((b) => b.category))];
 
   <!-- CARA MULAI -->
   <section class="container-page py-20 border-t border-ink-900/10 dark:border-cream-100/10">
-    <div class="max-w-3xl mb-12 reveal">
-      <p class="eyebrow mb-3">{c.stepsEyebrow}</p>
+    <div class="max-w-3xl mb-12">
       <h2 class="font-display text-3xl md:text-5xl font-semibold tracking-tightest">
         {c.stepsTitle}
       </h2>
@@ -87,27 +69,20 @@ const categories = [...new Set(bots.map((b) => b.category))];
       </p>
     </div>
 
-    <div class="grid gap-4 md:grid-cols-3">
+    <ol class="grid gap-8 md:grid-cols-3">
       {inviteSteps.map((step, i) => (
-        <div class="reveal rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/40 dark:bg-ink-900/40 p-7 transition-colors hover:border-amber-500/40" style={`--reveal-delay: ${i * 110}ms`}>
-          <div class="flex items-center justify-between mb-5">
-            <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={step.icon} />
-            </span>
-            <span class="font-mono text-3xl font-bold text-ink-900/10 dark:text-cream-100/15 leading-none">{step.n}</span>
-          </div>
-          <h3 class="font-display text-xl font-semibold tracking-tightest mb-2">{step.title}</h3>
-          <p class="text-ink-600 dark:text-cream-200/80 leading-relaxed text-[0.95rem]">{step.desc}</p>
-        </div>
+        <li class="border-t border-ink-900/15 dark:border-cream-100/15 pt-5">
+          <h3 class="font-display text-xl font-semibold tracking-tightest mb-2">{i + 1}. {step.title}</h3>
+          <p class="text-ink-600 dark:text-cream-200/80 leading-relaxed">{step.desc}</p>
+        </li>
       ))}
-    </div>
+    </ol>
   </section>
 
   <!-- KENAPA BETAH -->
   <section class="container-page py-20 border-t border-ink-900/10 dark:border-cream-100/10">
     <div class="grid gap-12 md:grid-cols-3">
-      <div class="md:col-span-1 reveal">
-        <p class="eyebrow mb-3">{c.whyEyebrow}</p>
+      <div class="md:col-span-1">
         <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">
           {c.whyTitle}
         </h2>
@@ -115,17 +90,14 @@ const categories = [...new Set(bots.map((b) => b.category))];
           {c.whyLead}
         </p>
       </div>
-      <div class="md:col-span-2 grid gap-4 sm:grid-cols-2">
-        {whyVanillate.map((item, i) => (
-          <div class="reveal rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-6" style={`--reveal-delay: ${i * 90}ms`}>
-            <span class="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={item.icon} />
-            </span>
-            <h3 class="font-display text-lg font-semibold mb-2">{item.title}</h3>
-            <p class="text-sm text-ink-600 dark:text-cream-200/80 leading-relaxed">{item.desc}</p>
+      <dl class="md:col-span-2 divide-y divide-ink-900/10 dark:divide-cream-100/10">
+        {whyVanillate.map((item) => (
+          <div class="py-5 first:pt-0 last:pb-0">
+            <dt class="font-display text-lg font-semibold">{item.title}</dt>
+            <dd class="mt-1 max-w-prose text-ink-600 dark:text-cream-200/80 leading-relaxed">{item.desc}</dd>
           </div>
         ))}
-      </div>
+      </dl>
     </div>
   </section>
 
@@ -133,8 +105,7 @@ const categories = [...new Set(bots.map((b) => b.category))];
   {faqUmum.length > 0 && (
   <section class="container-page py-20 border-t border-ink-900/10 dark:border-cream-100/10">
     <div class="grid gap-12 md:grid-cols-3">
-      <div class="md:col-span-1 reveal">
-        <p class="eyebrow mb-3">{c.faqEyebrow}</p>
+      <div class="md:col-span-1">
         <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">
           {c.faqTitle}
         </h2>
@@ -142,7 +113,7 @@ const categories = [...new Set(bots.map((b) => b.category))];
           {c.faqLead}
         </p>
       </div>
-      <div class="md:col-span-2 reveal" style="--reveal-delay: 80ms">
+      <div class="md:col-span-2">
         <FAQAccordion items={faqUmum} />
       </div>
     </div>
@@ -151,8 +122,7 @@ const categories = [...new Set(bots.map((b) => b.category))];
 
   <!-- CTA -->
   <section class="container-page pb-24">
-    <div class="rounded-3xl bg-ink-900 dark:bg-ink-900 p-10 md:p-16 relative overflow-hidden reveal">
-      <div class="aurora bg-amber-500/20 h-[300px] w-[300px] top-[-50px] right-[-50px]" aria-hidden="true"></div>
+    <div class="rounded-2xl bg-ink-900 dark:bg-ink-900 p-6 sm:p-10 md:p-16">
       <div class="relative grid gap-8 md:grid-cols-[auto_1fr] md:items-center">
         <div class="hidden md:flex">
           <Vani expression="point-right" size="sm" animation="subtle" alt="" />

@@ -67,7 +67,7 @@ export function panelHtml(c: PageCtx, o: OverviewOptions): string {
     <div class="${CARD} min-w-0 p-3 sm:p-5">
       <p class="text-xs text-ink-500 dark:text-cream-300/70">${label}</p>
       <p class="mt-1 font-display text-xl font-semibold sm:text-3xl ${tone}">${value}</p>
-      ${sub ? `<p class="mt-1 hidden text-xs text-ink-500 sm:block dark:text-cream-300/60">${sub}</p>` : ''}
+      ${sub ? `<p class="mt-1 hidden text-xs text-ink-500 sm:block dark:text-cream-300/70">${sub}</p>` : ''}
     </div>`;
 
   // Masalah konfigurasi dari pemeriksaan yang sama dengan tab fitur (tanpa data bot tambahan).

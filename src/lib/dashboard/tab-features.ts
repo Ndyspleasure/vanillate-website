@@ -63,7 +63,7 @@ export function panelHtml(c: PageCtx, tab: Tab): string {
     const summaryBlock = section === 'security' ? securitySummaryHtml(c) : '';
     return `
       <p class="max-w-3xl text-sm text-ink-600 dark:text-cream-300">${intro}</p>
-      ${c.data.snapshot?.refreshed_at ? `<p class="mt-2 text-xs text-ink-500 dark:text-cream-300/60">Daftar channel dari Discord: ${esc(relativeTime(c.data.snapshot.refreshed_at))}.</p>` : ''}
+      ${c.data.snapshot?.refreshed_at ? `<p class="mt-2 text-xs text-ink-500 dark:text-cream-300/70">Daftar channel dari Discord: ${esc(relativeTime(c.data.snapshot.refreshed_at))}.</p>` : ''}
       ${
         feats.length === 1
           ? `<div class="mt-4 sm:mt-5">${featureSectionHtml(c, feats[0])}</div>`
@@ -82,9 +82,9 @@ export function panelHtml(c: PageCtx, tab: Tab): string {
     }
     const tile = (label: string, value: number, hint = '') => `
       <div class="rounded-xl border border-ink-900/10 p-3 dark:border-cream-100/10">
-        <p class="text-xs text-ink-500 dark:text-cream-300/60">${esc(label)}</p>
+        <p class="text-xs text-ink-500 dark:text-cream-300/70">${esc(label)}</p>
         <p class="mt-1 font-display text-xl font-semibold sm:text-2xl">${value}</p>
-        ${hint ? `<p class="mt-0.5 text-xs text-ink-500 dark:text-cream-300/60">${esc(hint)}</p>` : ''}
+        ${hint ? `<p class="mt-0.5 text-xs text-ink-500 dark:text-cream-300/70">${esc(hint)}</p>` : ''}
       </div>`;
     const max = Math.max(1, ...s.by_reason.map((c) => c.count));
     const bars = s.by_reason.length
@@ -98,7 +98,7 @@ export function panelHtml(c: PageCtx, tab: Tab): string {
     return `<div class="${CARD} mt-4 p-4 sm:mt-5 sm:p-5">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <h3 class="font-display text-base font-semibold">Ringkasan data server</h3>
-        <p class="text-xs text-ink-500 dark:text-cream-300/60">${s.updated_at ? `Diperbarui ${esc(relativeTime(s.updated_at))}` : ''}</p>
+        <p class="text-xs text-ink-500 dark:text-cream-300/70">${s.updated_at ? `Diperbarui ${esc(relativeTime(s.updated_at))}` : ''}</p>
       </div>
       <div class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         ${tile('Kick aktif', s.kick_active)}
@@ -110,7 +110,7 @@ export function panelHtml(c: PageCtx, tab: Tab): string {
       </div>
       <h4 class="mt-4 text-sm font-semibold">Kategori alasan (catatan aktif)</h4>
       <ul class="mt-2 grid gap-2">${bars}</ul>
-      <p class="mt-4 text-xs text-ink-500 dark:text-cream-300/60">${s.last_at ? `Kejadian terakhir ${esc(relativeTime(s.last_at))}. ` : ''}Hanya angka gabungan untuk server ini. Tidak ada nama atau ID di halaman ini, dan catatan tidak dibagikan ke server lain. Catatan aktif disimpan maksimal 90 hari.</p>
+      <p class="mt-4 text-xs text-ink-500 dark:text-cream-300/70">${s.last_at ? `Kejadian terakhir ${esc(relativeTime(s.last_at))}. ` : ''}Hanya angka gabungan untuk server ini. Tidak ada nama atau ID di halaman ini, dan catatan tidak dibagikan ke server lain. Catatan aktif disimpan maksimal 90 hari.</p>
     </div>`;
   }
 
@@ -144,7 +144,7 @@ export function panelHtml(c: PageCtx, tab: Tab): string {
             .join('')}
         </select>
       </label>
-      ${p.help ? `<p class="mt-1.5 text-xs text-ink-500 dark:text-cream-300/60">${esc(p.help)}</p>` : ''}
+      ${p.help ? `<p class="mt-1.5 text-xs text-ink-500 dark:text-cream-300/70">${esc(p.help)}</p>` : ''}
       ${!d.snapshot?.refreshed_at ? `<p class="mt-1.5 text-xs text-amber-800 dark:text-amber-300">Daftar channel belum dimuat. Tekan Cek lagi.</p>` : ''}
       ${missing.length ? (() => {
         const fix = permissionFix(d.snapshot, missing, c.text.invitePermissions ?? '0');
@@ -167,7 +167,7 @@ export function panelHtml(c: PageCtx, tab: Tab): string {
             ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''} />
           Tidak dipakai di server ini
         </label>
-        <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/60">Centang bila server ini sengaja tidak memakai fitur ini, supaya pengingat setup dari bot berhenti menanyakannya. Bisa diaktifkan kapan saja.</p>
+        <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/70">Centang bila server ini sengaja tidak memakai fitur ini, supaya pengingat setup dari bot berhenti menanyakannya. Bisa diaktifkan kapan saja.</p>
       </div>`;
   }
 
@@ -236,11 +236,11 @@ export function panelHtml(c: PageCtx, tab: Tab): string {
           const full = cats.every((c) => count(c) >= (p.limits?.[c] ?? 0));
           return `
             <div class="mt-1.5 space-y-2" data-focus="st-${esc(f.key)}-${esc(p.key)}">
-              ${rowHtml || '<p class="text-xs text-ink-500 dark:text-cream-300/60">Belum ada reward.</p>'}
+              ${rowHtml || '<p class="text-xs text-ink-500 dark:text-cream-300/70">Belum ada reward.</p>'}
               <div class="flex flex-wrap items-center gap-3">
                 <button type="button" data-reward-add="${esc(f.key)}|${esc(p.key)}" ${disabled || full ? 'disabled' : ''}
                   class="min-h-[44px] rounded-lg border border-ink-900/15 px-3 py-1.5 text-xs font-medium hover:bg-ink-900/5 disabled:opacity-50 dark:border-cream-100/15 dark:hover:bg-cream-100/5">+ Tambah reward</button>
-                <span class="text-xs text-ink-500 dark:text-cream-300/60">${cats.map((c) => `${esc(categoryLabel(c))} ${count(c)}/${p.limits?.[c] ?? 0}`).join(' · ')}</span>
+                <span class="text-xs text-ink-500 dark:text-cream-300/70">${cats.map((c) => `${esc(categoryLabel(c))} ${count(c)}/${p.limits?.[c] ?? 0}`).join(' · ')}</span>
               </div>
             </div>`;
         }
@@ -276,11 +276,11 @@ export function panelHtml(c: PageCtx, tab: Tab): string {
           const full = p.max_items != null && rows.length >= p.max_items;
           return `
             <div class="mt-1.5 space-y-2" data-focus="st-${esc(f.key)}-${esc(p.key)}">
-              ${rowHtml || '<p class="text-xs text-ink-500 dark:text-cream-300/60">Belum ada baris.</p>'}
+              ${rowHtml || '<p class="text-xs text-ink-500 dark:text-cream-300/70">Belum ada baris.</p>'}
               <div class="flex flex-wrap items-center gap-3">
                 <button type="button" data-guide-add="${esc(f.key)}|${esc(p.key)}" ${disabled || full ? 'disabled' : ''}
                   class="min-h-[44px] rounded-lg border border-ink-900/15 px-3 py-1.5 text-xs font-medium hover:bg-ink-900/5 disabled:opacity-50 dark:border-cream-100/15 dark:hover:bg-cream-100/5">+ Tambah channel</button>
-                <span class="text-xs text-ink-500 dark:text-cream-300/60">${rows.length}${p.max_items != null ? ` dari maksimal ${p.max_items}` : ''} baris</span>
+                <span class="text-xs text-ink-500 dark:text-cream-300/70">${rows.length}${p.max_items != null ? ` dari maksimal ${p.max_items}` : ''} baris</span>
               </div>
             </div>`;
         }
@@ -323,12 +323,12 @@ export function panelHtml(c: PageCtx, tab: Tab): string {
         .join('');
       return `
         <div class="mt-1.5 max-h-56 overflow-y-auto rounded-xl border border-ink-900/15 bg-white p-1 dark:border-cream-100/15 dark:bg-ink-800" data-scroll-keep="${esc(key)}">
-          ${rows || `<p class="px-2 py-1.5 text-xs text-ink-500 dark:text-cream-300/60">Belum ada ${noun} yang bisa dipilih. Tekan Cek lagi.</p>`}
+          ${rows || `<p class="px-2 py-1.5 text-xs text-ink-500 dark:text-cream-300/70">Belum ada ${noun} yang bisa dipilih. Tekan Cek lagi.</p>`}
         </div>
-        <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/60">${chosen.length} dipilih${p.max_items != null ? ` dari maksimal ${p.max_items}` : ''}.</p>`;
+        <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/70">${chosen.length} dipilih${p.max_items != null ? ` dari maksimal ${p.max_items}` : ''}.</p>`;
     };
     const hint = (p: SettingProp) => {
-      const note = (t: string) => `<p class="mt-1 text-xs text-ink-500 dark:text-cream-300/60">${esc(t)}</p>`;
+      const note = (t: string) => `<p class="mt-1 text-xs text-ink-500 dark:text-cream-300/70">${esc(t)}</p>`;
       const parts: string[] = [];
       if (p.help) parts.push(note(p.help));
       if (p.type === 'integer' && (p.min != null || p.max != null)) {
@@ -410,7 +410,7 @@ export function panelHtml(c: PageCtx, tab: Tab): string {
       list.length
         ? `<div class="mt-6">
             <h3 class="font-display text-base font-semibold">${title}</h3>
-            <p class="mt-0.5 text-xs text-ink-500 dark:text-cream-300/60">${hint}</p>
+            <p class="mt-0.5 text-xs text-ink-500 dark:text-cream-300/70">${hint}</p>
             <div class="${list.some((b) => previewKind(b.props)) ? 'grid gap-3 sm:gap-4' : `${SPAN_LAST} grid gap-3 sm:gap-4 lg:grid-cols-2`} mt-3">${list.map(groupCard).join('')}</div>
           </div>`
         : '';
@@ -469,7 +469,7 @@ export function panelHtml(c: PageCtx, tab: Tab): string {
             <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300">${icon(featureIcon(f), 'h-5 w-5')}</span>
             <div class="min-w-0">
               <h3 id="feat-${esc(f.key)}" class="font-display text-lg font-semibold leading-tight">${esc(f.name)}</h3>
-              ${command ? `<p class="mt-0.5 font-mono text-xs text-ink-500 dark:text-cream-300/60">${esc(command)}</p>` : ''}
+              ${command ? `<p class="mt-0.5 font-mono text-xs text-ink-500 dark:text-cream-300/70">${esc(command)}</p>` : ''}
             </div>
           </div>
           <button type="button" role="switch" aria-checked="${s.enabled}" aria-label="${esc(f.name)}: ${s.enabled ? 'aktif' : 'nonaktif'}"
@@ -488,14 +488,14 @@ export function panelHtml(c: PageCtx, tab: Tab): string {
             s.enabled
               ? f.purposes.map((p) => `<div>${selectHtml(c, f, p)}</div>`).join('') + (withSettings ? settingsHtml(c, f) : '')
               : savedChannels.length
-                ? `<p class="text-xs text-ink-500 dark:text-cream-300/60">Tersimpan: ${esc(savedChannels.join(' · '))}, dipakai lagi saat fitur diaktifkan.</p>`
+                ? `<p class="text-xs text-ink-500 dark:text-cream-300/70">Tersimpan: ${esc(savedChannels.join(' · '))}, dipakai lagi saat fitur diaktifkan.</p>`
                 : ''
           }
           ${!s.enabled && supportsNotUsed(f) ? notUsedHtml(c, f, notUsed, disabled) : ''}
           ${lockFull ? '' : lockNoticeHtml(c, f)}
         </div>
         <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-ink-900/5 pt-4 dark:border-cream-100/5">
-          <span class="text-xs text-ink-500 dark:text-cream-300/60">Status:</span> ${statusPill}
+          <span class="text-xs text-ink-500 dark:text-cream-300/70">Status:</span> ${statusPill}
         </div>
         ${
           status.messages.length

@@ -10,12 +10,12 @@ export type CampaignStatus =
   | 'draft' | 'scheduled' | 'queued' | 'running' | 'completed' | 'cancelled' | 'failed';
 
 const WARNA: Record<string, string> = {
-  draft:     'bg-ink-500/15 text-ink-500 dark:text-cream-300/60',
+  draft:     'bg-ink-500/15 text-ink-500 dark:text-cream-300/70',
   scheduled: 'bg-teal-500/15 text-teal-700 dark:text-teal-300',
   queued:    'bg-amber-500/15 text-amber-700 dark:text-amber-400',
   running:   'bg-amber-500/25 text-amber-800 dark:text-amber-300',
   completed: 'bg-teal-500/15 text-teal-700 dark:text-teal-300',
-  cancelled: 'bg-ink-500/15 text-ink-500 dark:text-cream-300/60',
+  cancelled: 'bg-ink-500/15 text-ink-500 dark:text-cream-300/70',
   failed:    'bg-red-500/15 text-red-600 dark:text-red-400',
 };
 
@@ -40,7 +40,7 @@ export function statusBadge(status: string): string {
 /** Badge status pengiriman per penerima. */
 export function recipientBadge(status: string): string {
   const peta: Record<string, string> = {
-    pending: 'bg-ink-500/15 text-ink-500 dark:text-cream-300/60',
+    pending: 'bg-ink-500/15 text-ink-500 dark:text-cream-300/70',
     success: 'bg-teal-500/15 text-teal-700 dark:text-teal-300',
     failed:  'bg-red-500/15 text-red-600 dark:text-red-400',
     skipped: 'bg-amber-500/15 text-amber-700 dark:text-amber-400',
@@ -63,5 +63,5 @@ export function progressBar(sent: number, total: number): string {
     <div class="h-2 w-full overflow-hidden rounded-full bg-ink-900/10 dark:bg-cream-100/10">
       <div class="h-full rounded-full bg-amber-500 transition-all" style="width:${pct}%"></div>
     </div>
-    <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/60 tabular-nums">${s} / ${t} terkirim (${pct}%)</p>`;
+    <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/70 tabular-nums">${s} / ${t} terkirim (${pct}%)</p>`;
 }

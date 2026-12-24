@@ -17,7 +17,6 @@ interface Props {
   servers: ShowcaseServer[];
   /** Jumlah seluruh server tampil (untuk judul). */
   total: number;
-  eyebrow: string;
   heading: string;
   intro: string;
   /** Catatan kecil di bawah daftar (mis. cara mematikan tampilan). */
@@ -25,7 +24,7 @@ interface Props {
   id?: string;
 }
 
-const { variant = 'compact', servers, total, eyebrow, heading, intro, note, id = `showcase-${variant}` } = Astro.props;
+const { variant = 'compact', servers, total, heading, intro, note, id = `showcase-${variant}` } = Astro.props;
 const layout = layoutFor(servers.length);
 const rows = splitRows(servers, variant === 'wall' ? 2 : 1);
 const size = variant === 'wall' ? 48 : 36;
@@ -45,7 +44,6 @@ const count = countLabel(total);
   >
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div class="max-w-2xl">
-        <p class="eyebrow mb-3">{eyebrow}</p>
         <h2 id={`${id}-title`} class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">
           {heading.replace('{count}', count)}
         </h2>
@@ -116,7 +114,7 @@ const count = countLabel(total);
     </div>
 
     <div class="mt-6 flex flex-wrap items-center justify-between gap-4">
-      {note ? <p class="text-sm text-ink-500 dark:text-cream-300/60 max-w-xl">{note}</p> : <span></span>}
+      {note ? <p class="text-sm text-ink-500 dark:text-cream-300/70 max-w-xl">{note}</p> : <span></span>}
       <button
         type="button"
         data-showcase-all

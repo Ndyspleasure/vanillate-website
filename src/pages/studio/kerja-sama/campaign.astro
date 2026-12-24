@@ -16,7 +16,8 @@ import Button from '@components/Button.astro';
 import FAQAccordion from '@components/FAQAccordion.astro';
 import Icon from '@components/Icon.astro';
 import partnership from '@data/synced/partnership.json';
-import { site, homeStats } from '@data/site';
+import { site } from '@data/site';
+import { getShowcase } from '@/lib/showcase';
 import { url } from '@utils/url';
 import { buildPartnershipWhatsappUrl, formatPrice, safeUrl } from '@data/partnership';
 
@@ -71,6 +72,19 @@ const rulesNot: string[] = Array.isArray(rules?.notAllowed) ? rules.notAllowed :
 const cta = content?.cta ?? {};
 const seo = content?.seo ?? {};
 const showStats = content?.showStats !== false;
+
+// Angka jangkauan dihitung dari daftar server pemakai bot saat build (request
+// yang sama dengan /discord/fitur, jadi tanpa query tambahan), bukan ditulis tangan.
+const showcaseServers = showStats ? (await getShowcase()).servers : [];
+const jumlahServer = showcaseServers.length;
+const jumlahAnggota = Math.floor(showcaseServers.reduce((n, s) => n + (s.m || 0), 0) / 1000) * 1000;
+const angka = (n: number) => n.toLocaleString('id-ID');
+
+/** Label bawaan lama di CMS berbahasa Inggris; tampilkan dalam bahasa Indonesia. */
+const labelCta = (v: unknown) => {
+  const t = String(v ?? '').trim();
+  return !t || t === 'Become a Partner' ? 'Ajukan kerja sama' : t;
+};
 
 /** Tujuan tombol: WhatsApp (default) atau URL kustom dari CMS. */
 function ctaHref(p: any): string {
@@ -167,7 +181,7 @@ const jsonLd = JSON.stringify(structuredData).replace(/</g, '\\u003c');
   <!-- HERO -->
   <section class="container-page pt-16 pb-12 md:pt-24 md:pb-16">
     <div class="max-w-3xl">
-      <p class="font-mono text-xs uppercase tracking-[0.2em] text-amber-600 dark:text-amber-400">
+      <p class="text-sm font-medium text-amber-600 dark:text-amber-400">
         Vanillate Campaign
       </p>
       <h1 class="mt-3 font-display text-4xl md:text-6xl font-semibold tracking-tightest leading-[1.05]">
@@ -180,7 +194,7 @@ const jsonLd = JSON.stringify(structuredData).replace(/</g, '\\u003c');
       )}
       <div class="mt-8 flex flex-wrap items-center gap-3">
         <Button href={applyHref} external size="lg">
-          {hero.ctaLabel || 'Become a Partner'}
+          {labelCta(hero.ctaLabel)}
         </Button>
         {products.length > 0 && (
           <Button href="#paket" variant="secondary" size="lg">Lihat paket &amp; harga</Button>
@@ -190,19 +204,14 @@ const jsonLd = JSON.stringify(structuredData).replace(/</g, '\\u003c');
   </section>
 
   <!-- SOCIAL PROOF: bukti jangkauan sebelum bicara harga -->
-  {showStats && (
+  {jumlahServer > 0 && (
     <section class="container-page pb-12 md:pb-16">
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {homeStats.map((s) => (
-          <div class="rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5">
-            <p class="font-display text-3xl md:text-4xl font-semibold tracking-tightest text-amber-600 dark:text-amber-400">
-              {s.prefix}{s.num.toLocaleString('id-ID')}{s.suffix}
-            </p>
-            <p class="mt-1 text-sm font-medium">{s.label}</p>
-            <p class="mt-0.5 text-xs text-ink-500 dark:text-cream-300/60">{s.hint}</p>
-          </div>
-        ))}
-      </div>
+      <p class="max-w-3xl font-display text-2xl md:text-3xl font-semibold leading-snug">
+        Bot kami terpasang di {angka(jumlahServer)} server Discord{jumlahAnggota > 0 && ` dengan gabungan lebih dari ${angka(jumlahAnggota)} anggota`}.
+      </p>
+      <p class="mt-2 text-sm text-ink-600 dark:text-cream-200/80">
+        Dihitung dari server yang tampil di daftar pengguna bot. Satu orang bisa menjadi anggota beberapa server.
+      </p>
     </section>
   )}
 
@@ -224,14 +233,14 @@ const jsonLd = JSON.stringify(structuredData).replace(/</g, '\\u003c');
               <div class="mb-4">
                 <h3 class="font-display text-xl font-semibold tracking-tightest">{grup.label}</h3>
                 {grup.description && (
-                  <p class="mt-1 text-sm text-ink-500 dark:text-cream-300/60">{grup.description}</p>
+                  <p class="mt-1 text-sm text-ink-500 dark:text-cream-300/70">{grup.description}</p>
                 )}
               </div>
             )}
             <div class="grid gap-5 md:grid-cols-2">
             {grup.items.map((p: any) => (
               <article
-                class={`relative flex flex-col rounded-3xl border p-6 md:p-7 ${
+                class={`relative flex flex-col rounded-2xl border p-6 md:p-7 ${
                   p.badge
                     ? 'border-amber-500/40 bg-amber-500/[0.04]'
                     : 'border-ink-900/10 dark:border-cream-100/10'
@@ -252,7 +261,7 @@ const jsonLd = JSON.stringify(structuredData).replace(/</g, '\\u003c');
                     {/* Satuan paket dari CMS ("Pemain"/"Hari") lebih spesifik daripada
                         priceUnit lama, jadi ia yang dipakai bila tersedia. */}
                     {(p.unit || p.priceUnit) && (
-                      <span class="ml-1.5 text-sm font-normal text-ink-500 dark:text-cream-300/60">
+                      <span class="ml-1.5 text-sm font-normal text-ink-500 dark:text-cream-300/70">
                         {p.unit ? `/ ${p.unit}` : p.priceUnit}
                       </span>
                     )}
@@ -263,10 +272,10 @@ const jsonLd = JSON.stringify(structuredData).replace(/</g, '\\u003c');
                     </p>
                   )}
                   {p.priceNote && (
-                    <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/60">{p.priceNote}</p>
+                    <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/70">{p.priceNote}</p>
                   )}
                   {(p.price === null || p.price === undefined) && (
-                    <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/60">
+                    <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/70">
                       Hubungi kami untuk penawaran.
                     </p>
                   )}
@@ -321,7 +330,7 @@ const jsonLd = JSON.stringify(structuredData).replace(/</g, '\\u003c');
         <table class="w-full min-w-[36rem] text-left text-sm">
           <thead class="bg-cream-100/60 dark:bg-ink-900/40">
             <tr>
-              <th scope="col" class="px-5 py-3.5 font-medium text-ink-500 dark:text-cream-300/60">Aspek</th>
+              <th scope="col" class="px-5 py-3.5 font-medium text-ink-500 dark:text-cream-300/70">Aspek</th>
               {compareCols.map((c) => (
                 <th scope="col" class="px-5 py-3.5 font-display text-base font-semibold tracking-tightest">{c}</th>
               ))}
@@ -357,7 +366,7 @@ const jsonLd = JSON.stringify(structuredData).replace(/</g, '\\u003c');
         {previewItems.map((it) => (
           <figure class="rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5">
             {it.label && (
-              <figcaption class="font-mono text-xs uppercase tracking-[0.2em] text-amber-600 dark:text-amber-400">
+              <figcaption class="text-sm font-medium text-amber-600 dark:text-amber-400">
                 {it.label}
               </figcaption>
             )}
@@ -382,7 +391,7 @@ const jsonLd = JSON.stringify(structuredData).replace(/</g, '\\u003c');
           </figure>
         ))}
       </div>
-      <p class="mt-4 text-xs text-ink-500 dark:text-cream-300/60">
+      <p class="mt-4 text-xs text-ink-500 dark:text-cream-300/70">
         Ilustrasi tampilan, bukan tangkapan layar sesungguhnya.
       </p>
     </section>
@@ -512,7 +521,7 @@ const jsonLd = JSON.stringify(structuredData).replace(/</g, '\\u003c');
 
   <!-- CTA PENUTUP -->
   <section class="container-page py-16 md:py-24">
-    <div class="rounded-3xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/50 dark:bg-ink-900/40 px-6 py-12 md:px-12 md:py-16 text-center">
+    <div class="rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/50 dark:bg-ink-900/40 px-6 py-12 md:px-12 md:py-16 text-center">
       <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">
         {cta.title || 'Tertarik bekerja sama dengan kami?'}
       </h2>
@@ -520,9 +529,9 @@ const jsonLd = JSON.stringify(structuredData).replace(/</g, '\\u003c');
         <p class="mt-4 mx-auto max-w-xl text-ink-600 dark:text-cream-200/80 leading-relaxed">{cta.text}</p>
       )}
       <div class="mt-8 flex justify-center">
-        <Button href={applyHref} external size="lg">{cta.label || 'Become a Partner'}</Button>
+        <Button href={applyHref} external size="lg">{labelCta(cta.label)}</Button>
       </div>
-      <p class="mt-4 text-xs text-ink-500 dark:text-cream-300/60">
+      <p class="mt-4 text-xs text-ink-500 dark:text-cream-300/70">
         Tombol ini membuka WhatsApp official Vanillate dengan pesan yang sudah terisi.
       </p>
       <p class="mt-3 text-sm text-ink-600 dark:text-cream-200/80">

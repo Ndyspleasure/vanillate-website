@@ -48,7 +48,7 @@ const structuredData = {
 
   <!-- HERO -->
   <section class="container-page pt-20 pb-12 md:pt-28">
-    <nav aria-label="Breadcrumb" class="mb-8 flex flex-wrap items-center gap-2 font-mono text-xs text-ink-500 dark:text-cream-300/60">
+    <nav aria-label="Breadcrumb" class="mb-8 flex flex-wrap items-center gap-2 text-sm text-ink-500 dark:text-cream-300/70">
       <a href={url('/')} class="hover:text-amber-600 dark:hover:text-amber-400">Vanillate</a>
       <span aria-hidden="true">/</span>
       <a href={url('/studio')} class="hover:text-amber-600 dark:hover:text-amber-400">Vanillate Studio</a>
@@ -56,23 +56,13 @@ const structuredData = {
       <span class="text-ink-800 dark:text-cream-100">Pengurus</span>
     </nav>
 
-    <p class="eyebrow mb-6">Pengurus</p>
     <h1 class="font-display font-semibold tracking-tightest text-[clamp(2.25rem,6vw,4.5rem)] leading-[1.02] max-w-3xl">
-      Orang-orang di balik <span class="italic text-amber-600 dark:text-amber-500">Vanillate</span>
+      Orang-orang di balik Vanillate
     </h1>
     <p class="mt-8 max-w-2xl text-lg md:text-xl text-ink-600 dark:text-cream-200/80 leading-relaxed">
-      Komunitas kecil dengan hati yang besar. Inilah pengurus yang menjaga obrolan, merawat game dan
-      bot, dan siap membantu kamu setiap hari. Mereka juga anggota, sama seperti kamu.
+      Mereka yang menjaga obrolan, merawat game dan bot, dan membantu anggota setiap hari.
     </p>
 
-    {team.length > 0 && (
-      <div class="mt-8">
-        <span class="inline-flex items-center gap-2 rounded-full border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/50 dark:bg-ink-900/50 px-4 py-2 text-sm">
-          <span class="h-2 w-2 rounded-full bg-teal-500"></span>
-          {team.length} pengurus aktif
-        </span>
-      </div>
-    )}
   </section>
 
   <!-- DAFTAR ANGGOTA -->
@@ -81,12 +71,11 @@ const structuredData = {
       <div
         class="grid gap-6 items-start [grid-template-columns:repeat(auto-fill,minmax(min(100%,16rem),1fr))]"
       >
-        {team.map((m, i) => {
+        {team.map((m) => {
           const handle = discordHandle(m.discordUsername);
           return (
             <article
-              class="reveal group flex flex-col items-center rounded-3xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/40 dark:bg-ink-900/40 p-6 text-center transition-all hover:-translate-y-0.5 hover:border-amber-500/40 hover:shadow-[0_20px_60px_-30px_rgba(11,10,14,0.4)]"
-              style={`--reveal-delay: ${(i % 4) * 70}ms`}
+              class="flex flex-col items-center rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/40 dark:bg-ink-900/40 p-6 text-center"
             >
               <TeamAvatar member={m} class="w-28 sm:w-32" />
 
@@ -125,7 +114,7 @@ const structuredData = {
     ) : (
       <div class="flex flex-col items-center gap-4 rounded-2xl border border-dashed border-ink-900/15 dark:border-cream-100/15 px-6 py-16 text-center">
         <Vani expression="sleeping" size="md" animation="subtle" alt="" />
-        <p class="max-w-md text-ink-500 dark:text-cream-300/60">
+        <p class="max-w-md text-ink-500 dark:text-cream-300/70">
           Belum ada pengurus yang ditampilkan. Tambahkan lewat panel admin di Team Management.
         </p>
       </div>
@@ -139,12 +128,12 @@ const structuredData = {
         Ingin tahu lebih banyak tentang komunitasnya?
       </h2>
       <p class="text-lg text-ink-600 dark:text-cream-200/80 leading-relaxed mb-8">
-        Cerita, nilai, dan arah Vanillate ada di halaman Tentang. Atau mampir langsung ke Discord
+        Cerita, nilai, dan arah Vanillate ada di halaman Vanillate Studio. Atau mampir langsung ke Discord
         kami dan sapa pengurusnya.
       </p>
       <div class="flex flex-wrap gap-3">
         <Button href={site.links.discordSupport} variant="primary" size="lg" external>Gabung Discord</Button>
-        <Button href="/studio" variant="secondary" size="lg">Tentang Kita</Button>
+        <Button href="/studio" variant="secondary" size="lg">Tentang Vanillate Studio</Button>
       </div>
     </div>
   </section>

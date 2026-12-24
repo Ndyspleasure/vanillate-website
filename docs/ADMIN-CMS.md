@@ -764,7 +764,7 @@ mengubah copy tidak pernah butuh perubahan kode.
 | Bagian | Kunci JSON | Bentuk pengisian di CMS | Perilaku bila dikosongkan |
 |---|---|---|---|
 | Hero (judul, subjudul, label CTA) | `hero` | tiga kolom teks | judul jatuh ke "Partnership" |
-| Bukti jangkauan (statistik) | `showStats` | otomatis dari `homeStats` | set `false` untuk menyembunyikan |
+| Bukti jangkauan (statistik) | `showStats` | otomatis dari daftar server pemakai bot (`getShowcase()`) | set `false` untuk menyembunyikan |
 | Paket & harga | *(dari tab Produk & Harga)* | — | bagian hilang bila tak ada produk aktif |
 | **Bandingkan paket** | `compare` | judul, catatan, nama kolom (satu per baris), baris `Aspek \| Kolom 1 \| Kolom 2` | tabel disembunyikan |
 | **Contoh tampilan** | `preview` | judul, catatan, kartu `Label \| Judul \| Isi \| Label tombol` | bagian disembunyikan |

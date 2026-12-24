@@ -87,7 +87,7 @@ const cardIcon =
     </div>
 
     <div data-progress class="mt-6">
-      <div class="flex items-center justify-between gap-3 text-xs text-ink-500 dark:text-cream-300/60">
+      <div class="flex items-center justify-between gap-3 text-xs text-ink-500 dark:text-cream-300/70">
         <span data-step-label>Langkah 1 dari 5 &middot; Produk</span>
         <span data-step-percent>20%</span>
       </div>
@@ -99,9 +99,9 @@ const cardIcon =
           <li data-step-dot={i + 1} class="flex items-center gap-2 text-xs">
             <span
               data-dot-circle
-              class="flex h-6 w-6 flex-none items-center justify-center rounded-full border border-ink-900/15 dark:border-cream-100/15 text-[0.7rem] tabular-nums text-ink-500 dark:text-cream-300/60 transition-colors"
+              class="flex h-6 w-6 flex-none items-center justify-center rounded-full border border-ink-900/15 dark:border-cream-100/15 text-[0.7rem] tabular-nums text-ink-500 dark:text-cream-300/70 transition-colors"
             >{i + 1}</span>
-            <span data-dot-label class="truncate text-ink-500 dark:text-cream-300/60 transition-colors">{label}</span>
+            <span data-dot-label class="truncate text-ink-500 dark:text-cream-300/70 transition-colors">{label}</span>
           </li>
         ))}
       </ol>
@@ -249,7 +249,7 @@ const cardIcon =
               placeholder="Contoh: 123456789012345678"
               class={`${field} font-mono`}
             />
-            <p class="mt-2 text-xs text-ink-500 dark:text-cream-300/60">
+            <p class="mt-2 text-xs text-ink-500 dark:text-cream-300/70">
               Aktifkan Developer Mode di Discord, klik kanan profilmu, lalu pilih <span class="font-medium">Copy User ID</span>.
             </p>
           </div>
@@ -266,7 +266,7 @@ const cardIcon =
               />
               <span class="min-w-0">
                 <span class="block text-sm font-medium">Sertakan informasi teknis</span>
-                <span class="mt-0.5 block text-xs leading-relaxed text-ink-500 dark:text-cream-300/60">
+                <span class="mt-0.5 block text-xs leading-relaxed text-ink-500 dark:text-cream-300/70">
                   Browser, sistem operasi, halaman, dan versi situs. Membantu tim menelusuri bug lebih cepat.
                 </span>
                 <span data-tech-preview class="mt-1.5 block font-mono text-[0.7rem] text-ink-400 dark:text-cream-300/50"></span>
@@ -294,7 +294,7 @@ const cardIcon =
         <div class="mt-6 overflow-hidden rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-50 dark:bg-ink-900">
           <div class="flex flex-wrap items-center justify-between gap-3 border-b border-ink-900/10 dark:border-cream-100/10 px-5 py-4">
             <div>
-              <p class="text-xs text-ink-500 dark:text-cream-300/60">Support ID</p>
+              <p class="text-xs text-ink-500 dark:text-cream-300/70">Support ID</p>
               <p data-review-id class="mt-1 font-mono text-base font-medium text-ink-900 dark:text-cream-50"></p>
             </div>
             <button
@@ -315,9 +315,9 @@ const cardIcon =
             <Icon name="chevron-down" class="h-4 w-4 flex-none text-amber-600 transition-transform duration-200 group-open:rotate-180 dark:text-amber-500" />
           </summary>
           <div class="border-t border-ink-900/10 dark:border-cream-100/10 p-5">
-            <p class="mb-2 text-xs font-medium text-ink-500 dark:text-cream-300/60">Subjek email</p>
+            <p class="mb-2 text-xs font-medium text-ink-500 dark:text-cream-300/70">Subjek email</p>
             <p data-review-subject class="mb-5 break-words font-mono text-xs leading-relaxed text-ink-700 dark:text-cream-200/85"></p>
-            <p class="mb-2 text-xs font-medium text-ink-500 dark:text-cream-300/60">Isi pesan</p>
+            <p class="mb-2 text-xs font-medium text-ink-500 dark:text-cream-300/70">Isi pesan</p>
             <pre data-review-message class="max-h-72 overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-ink-700 dark:text-cream-200/85"></pre>
             <button
               type="button"
@@ -340,7 +340,7 @@ const cardIcon =
           </div>
         </div>
 
-        <p class="mt-4 flex items-start gap-2 text-xs leading-relaxed text-ink-500 dark:text-cream-300/60">
+        <p class="mt-4 flex items-start gap-2 text-xs leading-relaxed text-ink-500 dark:text-cream-300/70">
           <Icon name="info" class="mt-0.5 h-3.5 w-3.5 flex-none" />
           <span>Website tidak mengirim pesan otomatis. WhatsApp atau aplikasi email akan terbuka dengan pesan yang sudah terisi, dan kamu sendiri yang menekan Kirim.</span>
         </p>
@@ -371,7 +371,7 @@ const cardIcon =
             <span>Punya screenshot atau video? Lampirkan langsung di sana sebelum menekan Kirim.</span>
           </p>
 
-          <p class="mx-auto mt-4 max-w-md text-xs leading-relaxed text-ink-500 dark:text-cream-300/60">
+          <p class="mx-auto mt-4 max-w-md text-xs leading-relaxed text-ink-500 dark:text-cream-300/70">
             Aplikasinya tidak terbuka atau isinya terpotong? Salin pesannya, lalu tempel manual.
           </p>
 
@@ -565,6 +565,7 @@ const cardIcon =
         circle?.classList.toggle('text-ink-950', active);
         circle?.classList.toggle('text-amber-600', passed);
         circle?.classList.toggle('dark:text-amber-400', passed);
+        circle?.classList.toggle('dark:text-amber-400', passed);
         text?.classList.toggle('text-ink-900', active);
         text?.classList.toggle('dark:text-cream-50', active);
         text?.classList.toggle('font-medium', active);
@@ -698,7 +699,7 @@ const cardIcon =
 
       const dt = document.createElement('dt');
       dt.className =
-        'flex-none text-xs font-medium text-ink-500 dark:text-cream-300/60 sm:w-28 sm:pt-0.5';
+        'flex-none text-xs font-medium text-ink-500 dark:text-cream-300/70 sm:w-28 sm:pt-0.5';
       dt.textContent = label;
 
       const dd = document.createElement('dd');
@@ -708,7 +709,7 @@ const cardIcon =
       const edit = document.createElement('button');
       edit.type = 'button';
       edit.className =
-        'inline-flex flex-none items-center gap-1.5 self-start rounded-full px-2.5 py-1 text-xs text-ink-500 transition-colors hover:bg-ink-900/5 hover:text-amber-600 dark:text-cream-300/60 dark:hover:bg-cream-100/5 dark:hover:text-amber-400';
+        'inline-flex flex-none items-center gap-1.5 self-start rounded-full px-2.5 py-1 text-xs text-ink-500 transition-colors hover:bg-ink-900/5 hover:text-amber-600 dark:text-cream-300/70 dark:hover:bg-cream-100/5 dark:hover:text-amber-400';
       if (editIconTpl) edit.appendChild(editIconTpl.content.cloneNode(true));
       edit.appendChild(document.createTextNode('Ubah'));
       edit.addEventListener('click', () => goTo(step));
@@ -837,6 +838,7 @@ const cardIcon =
       const nearLimit = length > supportConfig.maxMessage * 0.9;
       counter.textContent = `${length} / ${supportConfig.maxMessage}`;
       counter.classList.toggle('text-amber-600', nearLimit);
+      counter.classList.toggle('dark:text-amber-400', nearLimit);
       counter.classList.toggle('dark:text-amber-400', nearLimit);
     }
 

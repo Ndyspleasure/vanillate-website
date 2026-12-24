@@ -218,7 +218,7 @@ export function mountServersPage(cfg: PageConfig): void {
             ? `<p class="mt-8 text-sm text-ink-500 dark:text-cream-300/70">${query.trim() ? `Tidak ada server yang cocok dengan “${esc(query)}”.` : 'Tidak ada server di saringan ini.'}</p>`
             : `<ul class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">${cards}</ul>`
       }
-      <p class="mt-8 text-xs text-ink-500 dark:text-cream-300/60">
+      <p class="mt-8 text-xs text-ink-500 dark:text-cream-300/70">
         Daftar diverifikasi ke Discord ${esc(relativeTime(data.synced_at))}${data.cached ? ' (tersimpan sementara)' : ''}.
         Bot belum ada di server? Tekan <strong>Undang Bot</strong>, lalu kembali ke sini.
       </p>`;

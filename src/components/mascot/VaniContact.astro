@@ -128,7 +128,6 @@ const peekSrc = url('/mascot/vani/vani-peek.png');
     line-height: 0;
     filter: drop-shadow(0 10px 16px rgba(11, 10, 14, 0.28));
     transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), filter 0.35s ease;
-    animation: vc-bob 4.8s ease-in-out infinite;
   }
   .vani-contact__btn img {
     width: 100%;
@@ -258,10 +257,10 @@ const peekSrc = url('/mascot/vani/vani-peek.png');
     border-radius: 0.6rem;
     color: #fff;
   }
-  .vani-contact__ic--chat { background: linear-gradient(135deg, #e8b84a, #c99a2e); }
+  .vani-contact__ic--chat { background: #7f5c10; }
   .vani-contact__ic--discord { background: #5865f2; }
   .vani-contact__ic--wa { background: #25d366; }
-  .vani-contact__ic--mail { background: linear-gradient(135deg, #e8b84a, #c99a2e); }
+  .vani-contact__ic--mail { background: #7f5c10; }
 
   /* Live Chat ditonjolkan sebagai kanal utama. */
   .vani-contact__item--primary {
@@ -357,17 +356,24 @@ const peekSrc = url('/mascot/vani/vani-peek.png');
     50% { transform: translateY(-5px); }
   }
 
-  @keyframes vc-bob {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-4px); }
-  }
   @keyframes vc-pop {
     from { opacity: 0; transform: translateY(8px) scale(0.96); }
     to { opacity: 1; transform: translateY(0) scale(1); }
   }
   @media (prefers-reduced-motion: reduce) {
-    .vani-contact__btn { animation: none; }
     .vani-contact__btn, .vani-contact__panel { transition: none; }
+  }
+
+  /* Ponsel: tombol isi halaman rata kiri, jadi Vani pindah ke kanan dan mengecil
+     supaya tidak menutupi "Undang ke Server" dan sejenisnya. Tombol "Kembali ke
+     atas" naik ke atasnya. Harus di akhir: menimpa posisi bawaan di atas. */
+  @media (max-width: 639px) {
+    .vani-contact { left: auto; right: 0.75rem; bottom: 0.75rem; }
+    .vani-contact__btn { width: 52px; }
+    .vani-contact__btn, .vani-contact__tag { margin-left: auto; }
+    .vani-contact__panel, .vani-contact__bubble { left: auto; right: 0; transform-origin: bottom right; }
+    .vani-contact__bubble::after { left: auto; right: 1.1rem; }
+    :global(body:has(.vani-contact):not(:has(.store-bottom-nav)) #back-to-top) { bottom: 6.5rem; right: 1rem; }
   }
 </style>
 

@@ -8,11 +8,11 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
 
 <BaseLayout title="Invoice Top Up" description="Status pesanan top up." noindex={true}>
   <section class="container-page max-w-2xl pt-6 md:pt-12 pb-20">
-    <a href="/" class="text-sm text-ink-500 dark:text-cream-300/60 hover:text-amber-600">Kembali ke daftar game</a>
+    <a href="/" class="text-sm text-ink-500 dark:text-cream-300/70 hover:text-amber-600">Kembali ke daftar game</a>
     <div id="box" class={`mt-6 ${CARD}`}>
-      <p class="text-sm text-ink-500 dark:text-cream-300/60">Memuat pesanan…</p>
+      <p class="text-sm text-ink-500 dark:text-cream-300/70">Memuat pesanan…</p>
     </div>
-    <p class="mt-4 text-xs text-ink-500 dark:text-cream-300/60">Simpan alamat halaman ini untuk melihat status pesanan kapan saja. Ada masalah? <a id="link-bantuan" class="underline" href="/support/#lapor-pesanan">Laporkan pesanan ini</a> lewat WhatsApp.</p>
+    <p class="mt-4 text-xs text-ink-500 dark:text-cream-300/70">Simpan alamat halaman ini untuk melihat status pesanan kapan saja. Ada masalah? <a id="link-bantuan" class="underline" href="/support/#lapor-pesanan">Laporkan pesanan ini</a> lewat WhatsApp.</p>
   </section>
 </BaseLayout>
 
@@ -34,7 +34,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
   const mulai = Date.now();
   let timer: number | undefined;
 
-  const baris = (k: string, v: string) => `<div class="flex justify-between gap-4 py-1.5"><dt class="text-ink-500 dark:text-cream-300/60">${k}</dt><dd class="text-right break-all">${v}</dd></div>`;
+  const baris = (k: string, v: string) => `<div class="flex justify-between gap-4 py-1.5"><dt class="text-ink-500 dark:text-cream-300/70">${k}</dt><dd class="text-right break-all">${v}</dd></div>`;
   const waktu = (iso: string | null) => (iso ? new Date(iso).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : 'belum ada');
 
   let pesanan: any = null;
@@ -64,7 +64,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
         <p>Bayar <b>${rupiah(o.total)}</b> lewat <b>${esc(o.pay_name ?? o.pay_method)}</b> sebelum <b>${esc(waktu(o.pay_expires_at))}</b>.</p>
         ${o.pay_code ? `<p>Nomor pembayaran: <b class="font-mono text-base">${esc(o.pay_code)}</b> <button type="button" data-copy="${esc(o.pay_code)}" class="ml-2 underline">Salin</button></p>` : ''}
         ${o.pay_url ? `<a href="${esc(o.pay_url)}" target="_blank" rel="noopener" class="inline-block rounded-xl bg-amber-500 px-4 py-2.5 font-semibold text-ink-900 hover:bg-amber-400">Buka halaman pembayaran</a>` : ''}
-        <p class="text-xs text-ink-500 dark:text-cream-300/60">Status di halaman ini berubah otomatis setelah pembayaran diterima.</p>
+        <p class="text-xs text-ink-500 dark:text-cream-300/70">Status di halaman ini berubah otomatis setelah pembayaran diterima.</p>
       </div>` : '';
     const hasil = o.status === 'success'
       ? `<div class="mt-6 rounded-xl border border-teal-500/30 bg-teal-500/10 p-4 text-sm">Top up berhasil masuk ke akunmu.${akun.sn ? `<br>Nomor seri: <b class="font-mono">${esc(akun.sn)}</b>` : ''}</div>`
@@ -72,7 +72,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
       : (o.status === 'paid' || o.status === 'processing') ? '<div class="mt-6 rounded-xl border border-sky-500/30 bg-sky-500/10 p-4 text-sm">Pembayaran diterima. Top up sedang diproses, biasanya selesai dalam beberapa menit.</div>' : '';
     box.innerHTML = `
       <div class="flex flex-wrap items-start justify-between gap-3">
-        <div><p class="text-sm text-ink-500 dark:text-cream-300/60">Nomor invoice</p>
+        <div><p class="text-sm text-ink-500 dark:text-cream-300/70">Nomor invoice</p>
         <h1 class="font-mono text-xl font-semibold">${esc(o.invoice)}</h1></div>
         <span class="rounded-full px-3 py-1 text-sm ${STATUS_STYLE[o.status] ?? ''}">${esc(o.status_label)}</span>
       </div>

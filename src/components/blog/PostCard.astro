@@ -47,7 +47,7 @@ const kategori = post.categories[0];
         style={img?.lqip ? `background-image:url(${img.lqip});background-size:cover` : undefined}
       />
     ) : (
-      <div class="flex h-full w-full items-center justify-center bg-gradient-to-br from-amber-500/20 via-cream-100 to-teal-500/15 dark:via-ink-900" aria-hidden="true">
+      <div class="flex h-full w-full items-center justify-center bg-cream-200 dark:bg-ink-800" aria-hidden="true">
         <span class="font-display text-4xl font-semibold tracking-tightest text-amber-600/60 dark:text-amber-400/50">V.</span>
       </div>
     )}
@@ -65,7 +65,7 @@ const kategori = post.categories[0];
     <p class:list={['mt-3 text-ink-600 dark:text-cream-200/80 leading-relaxed', featured ? 'text-base' : 'text-sm line-clamp-3']}>
       {post.excerpt}
     </p>
-    <p class="mt-auto pt-5 font-mono text-xs text-ink-500 dark:text-cream-300/60">
+    <p class="mt-auto pt-5 font-mono text-xs text-ink-500 dark:text-cream-300/70">
       <time datetime={post.publishedAt}>{formatTanggal(post.publishedAt)}</time>
       <span aria-hidden="true"> · </span>{post.readingMinutes} menit baca
     </p>

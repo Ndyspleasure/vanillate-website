@@ -289,7 +289,7 @@ export function productAnimated(slug: string): string | null {
 export function badgeClass(tone: BadgeTone): string {
   switch (tone) {
     case 'info':    return 'bg-teal-500/15 text-teal-700 dark:text-teal-300';
-    case 'success': return 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400';
+    case 'success': return 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-400';
     case 'warn':    return 'bg-amber-500/15 text-amber-700 dark:text-amber-400';
     case 'neutral': return 'bg-ink-900/10 dark:bg-cream-100/10 text-ink-600 dark:text-cream-200';
     default:        return 'bg-amber-500/15 text-amber-700 dark:text-amber-400';

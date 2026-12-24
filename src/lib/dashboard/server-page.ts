@@ -455,7 +455,7 @@ export function mountServerPage(cfg: PageConfig): void {
     const side = `
       <nav aria-label="Menu Server Hub" class="hidden md:sticky md:top-24 md:block md:rounded-2xl md:border md:border-ink-900/10 md:bg-white/60 md:p-2 dark:md:border-cream-100/10 dark:md:bg-ink-900/40">
         ${SERVER_GROUPS.map(
-          (g, gi) => `<p class="${gi ? 'mt-3' : ''} px-3 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-500 dark:text-cream-300/60">${esc(g.label)}</p>
+          (g, gi) => `<p class="${gi ? 'mt-3' : ''} px-3 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-500 dark:text-cream-300/70">${esc(g.label)}</p>
           <ul>${g.tabs
             .map((t) => {
               const on = t.id === tab;
@@ -516,7 +516,7 @@ export function mountServerPage(cfg: PageConfig): void {
               <h1 class="truncate font-display text-2xl font-semibold sm:text-3xl" title="${esc(name)}">${esc(name)}</h1>
               <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-500 dark:text-cream-300/70">
                 <span class="inline-flex items-center">Guild ID <span class="ml-1 font-mono">${esc(guildId)}</span>
-                  <button type="button" data-action="copy-id" class="-my-3 inline-flex h-11 w-9 items-center justify-center text-ink-400 hover:text-amber-600" aria-label="Salin Guild ID" title="Salin Guild ID">${icon('copy', 'h-3.5 w-3.5')}</button></span>
+                  <button type="button" data-action="copy-id" class="-my-3 inline-flex h-11 w-9 items-center justify-center text-ink-400 hover:text-amber-600 dark:hover:text-amber-400" aria-label="Salin Guild ID" title="Salin Guild ID">${icon('copy', 'h-3.5 w-3.5')}</button></span>
                 ${d.guild.member_count != null ? `<span>${d.guild.member_count.toLocaleString('id-ID')} member</span>` : ''}
               </p>
             </div>
@@ -948,7 +948,7 @@ export function mountServerPage(cfg: PageConfig): void {
           ${lines
             .map(
               (l) => `<li class="break-words"><strong>${esc(l.featureName)}</strong> <span aria-hidden="true">·</span> ${esc(l.label)}:
-                <span class="text-ink-500 line-through decoration-ink-400/60 dark:text-cream-300/60">${esc(l.from)}</span>
+                <span class="text-ink-500 line-through decoration-ink-400/60 dark:text-cream-300/70">${esc(l.from)}</span>
                 <span aria-hidden="true">→</span><span class="sr-only"> menjadi </span> <span class="font-medium">${esc(l.to)}</span></li>`,
             )
             .join('')}
@@ -969,7 +969,7 @@ export function mountServerPage(cfg: PageConfig): void {
           n ? 'border-amber-500/40 bg-cream-50/95 dark:bg-ink-900/95' : 'border-ink-900/10 bg-white/90 dark:border-cream-100/10 dark:bg-ink-900/90'
         }">
           ${reviewOpen && n ? reviewHtml() : ''}
-          <p class="text-sm ${n ? 'font-medium text-amber-800 dark:text-amber-300' : 'text-ink-500 dark:text-cream-300/60'}" aria-live="polite">
+          <p class="text-sm ${n ? 'font-medium text-amber-800 dark:text-amber-300' : 'text-ink-500 dark:text-cream-300/70'}" aria-live="polite">
             ${saving ? 'Menyimpan perubahan…' : n ? `${n} perubahan belum disimpan` : 'Tidak ada perubahan'}
           </p>
           <div class="flex flex-wrap gap-2">

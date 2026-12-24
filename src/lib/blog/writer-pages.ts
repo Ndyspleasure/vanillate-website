@@ -16,7 +16,7 @@ import { previewBody, quickChecks, statusMeta, tagsFromText, tldrFromText } from
 const INPUT =
   'w-full rounded-xl border border-ink-900/15 bg-cream-100/40 px-4 py-2.5 text-sm outline-none transition-colors focus:border-amber-500 dark:border-cream-100/15 dark:bg-ink-900/40';
 const LABEL = 'mb-1.5 block text-sm font-medium';
-const HINT = 'mt-1 text-xs text-ink-500 dark:text-cream-300/60';
+const HINT = 'mt-1 text-xs text-ink-500 dark:text-cream-300/70';
 const TOOL =
   'rounded-lg border border-ink-900/10 px-2.5 py-1 text-xs font-medium hover:bg-ink-900/5 dark:border-cream-100/10 dark:hover:bg-cream-100/5';
 
@@ -55,7 +55,7 @@ export async function mountLogin(o: PageOpts): Promise<void> {
         <button type="button" id="w-google" class="${BTN_PRIMARY} w-full justify-center">Masuk dengan Google</button>
         <p id="w-err" class="text-sm text-red-600 dark:text-red-400" role="alert"></p>
       </div>
-      <p class="text-xs text-ink-500 dark:text-cream-300/60">
+      <p class="text-xs text-ink-500 dark:text-cream-300/70">
         Dengan masuk, kamu setuju tulisan yang disetujui tayang di blog Vanillate dengan namamu sebagai penulis.
         <a class="underline" href="${esc(o.blogUrl)}">Kembali ke blog</a>
       </p>
@@ -116,7 +116,7 @@ export async function mountDashboard(o: PageOpts): Promise<void> {
           <div><label class="${LABEL}" for="p-links">Tautan profil (satu per baris, https://)</label>
             <textarea id="p-links" rows="3" class="${INPUT} font-mono">${esc((w?.links ?? []).join('\n'))}</textarea>
             <p class="${HINT}">Mis. LinkedIn atau X. Membantu Google mengenali penulis.</p></div>
-          <p class="text-xs text-ink-500 dark:text-cream-300/60">Email: ${esc(me.email)}</p>
+          <p class="text-xs text-ink-500 dark:text-cream-300/70">Email: ${esc(me.email)}</p>
           <div class="flex flex-wrap items-center gap-3">
             <button class="${BTN_PRIMARY}" type="submit">Simpan profil</button>
             ${w ? `<button class="${BTN_SECONDARY}" type="button" id="p-back">Kembali</button>` : `<button class="${BTN_SECONDARY}" type="button" id="p-out">Keluar</button>`}
@@ -151,7 +151,7 @@ export async function mountDashboard(o: PageOpts): Promise<void> {
     if (!r.ok) { o.root.innerHTML = `<p class="${CARD} p-6 text-sm" role="alert">${esc(r.error.message)}</p>`; return; }
     const { submissions, log } = r.data;
     const discord = me.discord.linked
-      ? `<p class="text-sm">${pill('Discord tertaut', 'success')} <span class="ml-1 text-ink-500 dark:text-cream-300/60">${esc(me.discord.username ?? '')}</span></p>`
+      ? `<p class="text-sm">${pill('Discord tertaut', 'success')} <span class="ml-1 text-ink-500 dark:text-cream-300/70">${esc(me.discord.username ?? '')}</span></p>`
       : `<div class="rounded-xl bg-amber-500/10 p-4 text-sm ring-1 ring-inset ring-amber-500/25">
            <p class="font-medium">Tautkan Discord untuk mengajukan tulisan</p>
            <p class="mt-1 text-ink-600 dark:text-cream-200/80">Verifikasi satu kali. Kamu tetap bisa menulis dan menyimpan draf tanpa Discord.</p>
@@ -174,7 +174,7 @@ export async function mountDashboard(o: PageOpts): Promise<void> {
           <h3 class="font-medium">${esc(s.title || 'Tanpa judul')}</h3>
           ${pill(s.revision_of && s.status === 'draf' ? 'Revisi (draf)' : s.revision_of && s.status === 'menunggu' ? 'Revisi menunggu' : m.label, m.tone)}
         </div>
-        <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/60">${esc(m.hint)}</p>${alasan}
+        <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/70">${esc(m.hint)}</p>${alasan}
         <div class="mt-3 flex flex-wrap gap-2">${aksi}</div></article>`;
     }).join('') || `<p class="${CARD} p-6 text-sm text-ink-500">Belum ada tulisan. Mulai dengan tombol Tulis baru.</p>`;
 
@@ -182,7 +182,7 @@ export async function mountDashboard(o: PageOpts): Promise<void> {
       ? `<ul class="divide-y divide-ink-900/5 dark:divide-cream-100/5">${log.map((l) => `
           <li class="py-2.5 text-sm"><span class="font-medium">${esc(l.title)}</span>
             ${pill(l.action === 'tolak' ? 'Ditolak' : l.action === 'setujui' ? 'Disetujui' : 'Diajukan', l.action === 'tolak' ? 'danger' : l.action === 'setujui' ? 'success' : 'neutral')}
-            <span class="text-xs text-ink-500 dark:text-cream-300/60">${esc(new Date(l.at).toLocaleString('id-ID'))}</span>
+            <span class="text-xs text-ink-500 dark:text-cream-300/70">${esc(new Date(l.at).toLocaleString('id-ID'))}</span>
             ${l.reason ? `<div class="mt-1 text-ink-600 dark:text-cream-200/80">Alasan: ${esc(l.reason)}</div>` : ''}</li>`).join('')}</ul>`
       : '<p class="text-sm text-ink-500">Belum ada riwayat.</p>';
 
@@ -191,7 +191,7 @@ export async function mountDashboard(o: PageOpts): Promise<void> {
         <header class="flex flex-wrap items-start justify-between gap-4">
           <div><p class="font-mono text-[0.65rem] uppercase tracking-[0.2em] text-amber-600 dark:text-amber-400">Dasbor penulis</p>
             <h1 class="mt-1 font-display text-2xl font-semibold tracking-tightest">Halo, ${esc(me.writer!.displayName)}</h1>
-            <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/60">${me.isTeam ? 'Tim Vanillate: tulisanmu terbit langsung setelah diajukan. ' : ''}${esc(me.email)}</p></div>
+            <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/70">${me.isTeam ? 'Tim Vanillate: tulisanmu terbit langsung setelah diajukan. ' : ''}${esc(me.email)}</p></div>
           <div class="flex gap-2"><button id="w-prof-btn" class="${BTN_SECONDARY}">Profil</button><button id="w-out" class="${BTN_SECONDARY}">Keluar</button></div>
         </header>
         ${discord}
@@ -328,7 +328,7 @@ export async function mountDashboard(o: PageOpts): Promise<void> {
     const refresh = () => {
       const d = read();
       $('#e-count').textContent = `${wordCount(d.body)} kata`;
-      $('#e-hints').innerHTML = quickChecks(d).map((h) => `<li class="${h.ok ? 'text-teal-700 dark:text-teal-300' : 'text-ink-500 dark:text-cream-300/60'}">${h.ok ? '✓' : '○'} ${esc(h.text)}</li>`).join('');
+      $('#e-hints').innerHTML = quickChecks(d).map((h) => `<li class="${h.ok ? 'text-teal-700 dark:text-teal-300' : 'text-ink-500 dark:text-cream-300/70'}">${h.ok ? '✓' : '○'} ${esc(h.text)}</li>`).join('');
       const m = $('#e-main');
       m.innerHTML = mainPath && urls[mainPath] ? `<img src="${esc(urls[mainPath])}" alt="" class="max-h-40 rounded-xl" />` : mainPath ? 'Gambar terunggah.' : '<span class="text-ink-500">Belum ada gambar utama.</span>';
       if (!$('#e-preview').classList.contains('hidden')) {
