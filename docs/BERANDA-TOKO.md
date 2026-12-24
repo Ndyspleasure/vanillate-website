@@ -1,5 +1,9 @@
 # vanillate.id = Vanillate Store
 
+> **Sejak 2026-12-24 situs dibagi tiga kategori** (Store, Discord, Studio).
+> Header, footer, dan identitas halaman non-toko diatur di
+> `docs/KATEGORI-SITUS.md`. Dokumen ini tinggal mengatur bagian toko.
+
 Keputusan pemilik **2026-12-14**: vanillate.id dirombak sepenuhnya menjadi toko
 top up game bernama **Vanillate Store**. Isi komunitas di beranda dihapus.
 Halaman lain yang sudah ada dibiarkan, tetapi dibuat tidak menonjol. Bot
@@ -15,7 +19,7 @@ Cara kerja toko (Duitku, Sancay, relay, Edge Function) tetap di `docs/TOPUP.md`.
 | Menu bawah (ponsel) | `StoreBottomNav`: Beranda, Transaksi, Bantuan. Hanya di `/`, `/topup/*`, `/support`; tombol kembali ke atas dinaikkan, Vani kontak disembunyikan di ponsel |
 | Transaksi `/topup/riwayat` | Lacak pesanan (invoice + kontak) dan riwayat pembeli yang login Google, dengan empat saringan status berangka (Semua, Belum Bayar, Diproses, Selesai) yang muat satu baris di ponsel, dihitung di browser tanpa query tambahan, dan tombol Beli lagi yang mengisi ulang formulir beli |
 | Menu atas | Top Up, Cek Pesanan, Ketentuan, Bantuan, dan tombol "Top Up Sekarang" (sebelumnya "Gabung Discord") |
-| Footer | Kolom **Vanillate Store** (Top Up, Cek Pesanan, FAQ, Kebijakan Refund, Syarat dan Ketentuan, Kontak, Bantuan) dan **Lainnya** (Bot Vanillate.ID, Dashboard Server, Blog, Kerja Sama, Ketentuan Bot, Privacy) |
+| Footer | Kolom **Vanillate Store** (Top Up, Cek Pesanan, FAQ, Kebijakan Refund, Syarat dan Ketentuan, Kontak, Bantuan) dan **Semua bagian Vanillate** (Store, Discord, Studio, Kebijakan Privasi) |
 | `/topup` | Pengalihan ke `/` (RedirectStub, `noindex`) |
 | `/topup/faq` | FAQ lengkap toko per kelompok, data terstruktur `FAQPage` (§4a) |
 | `/topup/refund` | Kebijakan Refund lengkap (§4a) |
@@ -27,9 +31,9 @@ Teks beranda bisa diubah dari `/admin/halaman` tab Beranda (skema dan teks
 bawaan di `src/data/pages.ts`). Nama situs, tagline, dan deskripsi SEO ada di
 `src/data/site.ts` dan tab Global.
 
-Logo di header dan footer memakai `StoreLogo.astro` (emblem resmi ditambah teks
-"Vanillate Store") sampai ada berkas logo Store resmi. `LogoPNG` "Vanillate
-Studio" tinggal dipakai di `/about`.
+Logo halaman toko memakai `StoreLogo.astro` (emblem resmi ditambah teks
+"Vanillate Store") sampai ada berkas logo Store resmi. Halaman Discord dan
+Studio memakai `LogoPNG` "Vanillate Studio".
 
 Gambar banner tampil utuh 3:1 di semua ukuran layar (ukuran unggahan 1500x500).
 Bila ada banner teks, ponsel memakai 2:1.
@@ -47,9 +51,13 @@ Halaman lama tidak dihapus karena dipakai dari luar website:
 | `/topup/beli/?g=…` | Kartu katalog |
 | `/blog/*`, `/partnership/*`, `/admin/*` | Mesin pencari, portal partner, CMS |
 
-Halaman komunitas lama (`/about`, `/team`, `/changelog`, `/faq`) masih ada di
-alamatnya tetapi tidak lagi ditautkan dari menu atau footer. Menghapusnya
-adalah keputusan terpisah dari pemilik.
+`/about` dialihkan ke `/studio` (2026-12-24). `/team`, `/changelog`, dan `/faq`
+tetap di alamatnya dan ditautkan dari menu Studio atau Discord.
+
+**`/topup/faq`, `/topup/refund`, `/topup/ketentuan`, dan `/topup/kontak` dipakai
+untuk verifikasi payment gateway** (keputusan pemilik 2026-12-24): isinya boleh
+diperbaiki atau ditambah, alamatnya jangan dihapus, dipindah, atau dialihkan.
+Dijaga `tests/sections.test.ts`.
 
 ## 3. Yang dihapus
 
@@ -87,6 +95,12 @@ tanpa nama penyedia). Waktu transfer refund (keputusan pemilik 2026-12-19): **pa
 rekening lengkap diterima; tertulis di `/topup/refund` §3 dan §4,
 `/topup/ketentuan` §5, dan FAQ. Bukan penarikan Vanillate Wallet di bot (aturan
 sendiri, `docs/wallet.md`). Jam layanan belum diputuskan.
+
+**Pembayaran terlambat (2026-12-24).** Teks refund dan FAQ mengikuti
+`topup_order_mark_paid`: pesanan biasa yang kedaluwarsa lalu tetap dibayar
+diproses dan dikirim; hanya pesanan yang memakai saldo (`credit_used > 0`) yang
+tidak dikirim dan pembayarannya menjadi saldo. Mengubah fungsi itu berarti
+mengubah `/topup/refund#terlambat`, tabel di atasnya, dan FAQ.
 
 ## 5. Biaya sumber daya
 

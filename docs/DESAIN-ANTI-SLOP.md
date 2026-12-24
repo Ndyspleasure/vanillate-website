@@ -93,4 +93,4 @@ alasan di deskripsi PR. Setelah itu ambil tangkapan layar ponsel dan desktop
 - **Belum diubah, dengan alasan:**
   - Palet krem, hitam, dan kuning adalah warna merek Vanillate.
   - Font isi Inter dipakai di seluruh situs, jadi menggantinya perlu keputusan terpisah.
-  - Halaman lama (`/about`, `/products`) masih memakai judul beraksen. Ikut dibereskan saat halaman itu dirombak.
+  - Halaman lama (`/products`; `/about` sudah diganti `/studio`) masih memakai judul beraksen. Ikut dibereskan saat halaman itu dirombak.

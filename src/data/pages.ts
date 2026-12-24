@@ -81,14 +81,11 @@ export const pageSchemas: PageSchema[] = [
   },
   {
     key: 'about',
-    label: 'Tentang',
-    description: 'Hero halaman Tentang.',
+    label: 'Studio (Tentang)',
+    description: 'Judul dan paragraf pembuka halaman /studio.',
     fields: [
-      { key: 'heroEyebrow', label: 'Eyebrow hero', type: 'text' },
-      { key: 'heroTitle', label: 'Judul hero (sebelum kata beraksen)', type: 'text' },
-      { key: 'heroTitleAccent', label: 'Kata beraksen', type: 'text' },
-      { key: 'heroTitleEnd', label: 'Judul hero (setelah kata beraksen)', type: 'text' },
-      { key: 'heroLead', label: 'Paragraf hero', type: 'textarea' },
+      { key: 'heroTitle', label: 'Judul', type: 'text' },
+      { key: 'heroLead', label: 'Paragraf pembuka', type: 'textarea' },
     ],
   },
   {
@@ -102,7 +99,7 @@ export const pageSchemas: PageSchema[] = [
   {
     key: 'global',
     label: 'Global',
-    description: 'Teks yang dipakai lintas halaman: tagline, deskripsi SEO, dan footer.',
+    description: 'Teks bawaan halaman toko: tagline, deskripsi SEO, dan footer. Halaman Discord dan Studio memakai teks sendiri di kode.',
     fields: [
       { key: 'tagline', label: 'Tagline situs', type: 'text', help: 'Ikut tampil di judul SEO halaman depan.' },
       { key: 'description', label: 'Deskripsi SEO & footer', type: 'textarea' },
@@ -159,12 +156,9 @@ export const pageDefaults: Record<string, Record<string, any>> = {
     ctaText: 'Baca FAQ lengkapnya, atau tanya langsung di Discord kami.',
   },
   about: {
-    heroEyebrow: 'Tentang Kita',
-    heroTitle: 'Komunitas kecil,',
-    heroTitleAccent: 'hangat',
-    heroTitleEnd: 'dan terus tumbuh.',
+    heroTitle: 'Kami membuat dan merawat Vanillate.',
     heroLead:
-      'Vanillate Studio adalah komunitas Indonesia yang berkumpul untuk main, ngobrol, dan membuat hal seru bersama. Game dan bot kami lahir dari obrolan anggota, lalu dirawat supaya rumah ini tetap nyaman.',
+      'Vanillate Studio adalah tim dari Bekasi. Kami menjalankan toko top up Vanillate Store, bot Discord Vanillate.ID, dan beberapa aplikasi web yang bisa dipakai siapa saja.',
   },
   support: {
     heroLead:

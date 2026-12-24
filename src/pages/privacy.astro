@@ -1,7 +1,18 @@
 ---
 import BaseLayout from '@layouts/BaseLayout.astro';
+import { buildDirectMailtoUrl, supportEmail } from '@data/support';
 
-const lastUpdated = '24 November 2026';
+const lastUpdated = '24 Desember 2026';
+
+// Satu kebijakan untuk ketiga kategori (docs/KATEGORI-SITUS.md). Bagian data
+// pembeli mengikuti cara kerja toko (docs/TOPUP.md): perubahan data yang
+// disimpan atau dikirim ke pihak lain wajib ikut diperbarui di sini.
+const ringkasan = [
+  { layanan: 'Vanillate Store', data: 'Data pesanan, email, nomor WhatsApp bila diisi, dan status pembayaran.', href: '#data-pembeli' },
+  { layanan: 'Bot Discord dan Dashboard', data: 'ID dan nama Discord, progres game, serta pengaturan server.', href: '#information-we-collect' },
+  { layanan: 'Vanillate Wallet', data: 'Riwayat Vani Poin dan data rekening penarikan yang disimpan terenkripsi.', href: '#wallet-data' },
+  { layanan: 'Blog', data: 'Akun penulis bila kamu mendaftar, dan cookie iklan di halaman artikel.', href: '#third-party-services' },
+];
 
 // Daftar isi ringkas — sekaligus penanda nomor & judul tiap section.
 const toc = [
@@ -22,8 +33,8 @@ const toc = [
 ---
 
 <BaseLayout
-  title="Privacy Policy"
-  description="Kebijakan privasi komunitas, game, bot, dan layanan Vanillate Studio."
+  title="Kebijakan Privasi"
+  description="Data apa yang diproses Vanillate Store, bot Discord Vanillate.ID, Vanillate Wallet, dan layanan lain Vanillate Studio, untuk apa, dan apa hakmu."
 >
   <!-- HERO -->
   <section class="relative overflow-hidden pt-20 md:pt-28 pb-10">
@@ -34,12 +45,61 @@ const toc = [
         Kebijakan Privasi
       </h1>
       <p class="max-w-2xl text-lg text-ink-600 dark:text-cream-200/80 leading-relaxed animate-fade-up" style="animation-delay: 0.1s">
-        Bagaimana Vanillate Studio mengumpulkan, menggunakan, dan melindungi data yang diperlukan untuk menjalankan seluruh produk dan layanannya. Dokumen lengkap di bawah ini ditulis dalam bahasa Inggris.
+        Bagaimana Vanillate Studio mengumpulkan, menggunakan, dan melindungi data yang diperlukan untuk menjalankan seluruh produk dan layanannya. Ringkasan dan data pembeli toko ditulis dalam bahasa Indonesia. Rincian layanan lain di bawahnya masih berbahasa Inggris.
       </p>
       <div class="mt-6 inline-flex items-center gap-2 rounded-full border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/50 dark:bg-ink-900/50 px-3.5 py-1.5 font-mono text-xs text-ink-500 dark:text-cream-300/70 animate-fade-up" style="animation-delay: 0.15s">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
         Diperbarui {lastUpdated}
       </div>
+    </div>
+  </section>
+
+  <!-- RINGKASAN + DATA PEMBELI (bahasa Indonesia) -->
+  <section id="ringkasan" class="container-page max-w-3xl pb-10 scroll-mt-24">
+    <h2 class="font-display text-2xl font-semibold tracking-tight">Ringkasnya</h2>
+    <p class="mt-2 text-ink-600 dark:text-cream-200/80 leading-relaxed">Satu kebijakan ini berlaku untuk semua bagian Vanillate. Data yang diproses tergantung layanan yang kamu pakai.</p>
+    <dl class="mt-5 divide-y divide-ink-900/10 dark:divide-cream-100/10 border-y border-ink-900/10 dark:border-cream-100/10">
+      {ringkasan.map((r) => (
+        <div class="grid gap-1 py-4 sm:grid-cols-[12rem_1fr] sm:gap-6">
+          <dt class="font-semibold">{r.layanan}</dt>
+          <dd class="text-ink-700 dark:text-cream-200 leading-relaxed">{r.data} <a href={r.href} class="underline">Rincian</a></dd>
+        </div>
+      ))}
+    </dl>
+    <p class="mt-4 text-ink-700 dark:text-cream-200 leading-relaxed">Kami tidak menjual data pribadimu.</p>
+  </section>
+
+  <section id="data-pembeli" class="container-page max-w-3xl pb-12 scroll-mt-24">
+    <h2 class="font-display text-2xl font-semibold tracking-tight">Data pembeli Vanillate Store</h2>
+    <div class="store-privacy text-ink-700 dark:text-cream-200 leading-relaxed">
+      <h3>Data yang kami proses</h3>
+      <ul>
+        <li>Data pesanan: ID akun game, server atau zona, nama akun game yang tampil saat dicek, produk, harga, dan status pesanan.</li>
+        <li>Kontak: email (wajib) dan nomor WhatsApp (opsional).</li>
+        <li>Pembayaran: metode, jumlah, nomor referensi, dan status. Kami tidak menerima atau menyimpan nomor kartu, PIN, atau kode OTP.</li>
+        <li>Pengembalian dana: catatan saldo pada emailmu, atau nama bank atau e-wallet, nomor tujuan, dan nama pemilik rekening yang kamu kirim lewat WhatsApp atau email bila memilih transfer.</li>
+        <li>Akun Google: alamat email dan identitas akun, hanya bila kamu masuk untuk melihat riwayat atau memakai saldo.</li>
+        <li>Data teknis: alamat IP dipakai sementara untuk membatasi permintaan berlebihan. Browser menyimpan kunci invoice supaya kamu bisa membuka pesanan lagi dari perangkat yang sama.</li>
+      </ul>
+      <h3>Untuk apa</h3>
+      <p>Memproses dan mengirim pesanan, mengirim invoice, mengembalikan dana, menjawab laporanmu, mencegah penipuan, dan menyimpan catatan transaksi. Dasarnya adalah pelaksanaan pembelian yang kamu minta, kewajiban hukum, dan kepentingan sah untuk menjaga keamanan transaksi. Data pembeli tidak dipakai untuk iklan.</p>
+      <h3>Siapa yang menerima</h3>
+      <ul>
+        <li>Penyedia layanan pembayaran berizin menerima nomor pesanan, jumlah, email, dan nomor WhatsApp bila diisi untuk membuat tagihan.</li>
+        <li>Distributor top up menerima ID akun game, server atau zona, dan produk untuk mengecek nama akun dan mengirim pesanan.</li>
+        <li>Penyedia pengiriman email menerima alamat email dan isi invoice.</li>
+        <li>Penyedia komputasi awan menyimpan basis data dan menjalankan situs. Servernya bisa berada di luar Indonesia.</li>
+        <li>Bank atau e-wallet tujuan menerima data rekening bila dana ditransfer kepadamu.</li>
+        <li>Pihak berwenang, bila diwajibkan oleh hukum.</li>
+      </ul>
+      <h3>Berapa lama</h3>
+      <p>Catatan pesanan, pembayaran, dan saldo disimpan selama diperlukan untuk pembukuan, saldo yang masih kamu miliki, penyelesaian masalah, dan kewajiban hukum. Catatan teknis pesanan dihapus setelah 180 hari.</p>
+      <h3>Hakmu</h3>
+      <p>Kamu bisa meminta salinan data, perbaikan, penghapusan, atau pembatasan pemrosesan, serta menarik persetujuan untuk pemrosesan yang didasarkan pada persetujuan. Kirim permintaan ke <a href={buildDirectMailtoUrl()} class="underline">{supportEmail}</a> dari email yang dipakai saat membeli. Kami perlu memastikan permintaan datang dari pemilik data. Catatan transaksi yang wajib disimpan tidak bisa langsung dihapus.</p>
+      <h3>Pembeli di bawah 18 tahun</h3>
+      <p>Pembelian harus dengan izin orang tua atau wali. Orang tua atau wali bisa menghubungi kami untuk meminta data anak diperiksa atau dihapus.</p>
+      <h3>Bila terjadi kebocoran data</h3>
+      <p>Kami menangani kejadiannya dan memberi tahu pembeli yang terdampak serta lembaga terkait sesuai hukum pelindungan data pribadi Indonesia.</p>
     </div>
   </section>
 
@@ -107,7 +167,7 @@ const toc = [
           <li class="flex gap-3"><span class="text-amber-600 dark:text-amber-500 font-mono text-sm mt-1.5 flex-none">→</span><span>Guild-specific configuration settings</span></li>
           <li class="flex gap-3"><span class="text-amber-600 dark:text-amber-500 font-mono text-sm mt-1.5 flex-none">→</span><span>Gameplay-related server data</span></li>
           <li class="flex gap-3"><span class="text-amber-600 dark:text-amber-500 font-mono text-sm mt-1.5 flex-none">→</span><span>Server promotion settings and invite links, for servers that use Share Server</span></li>
-          <li class="flex gap-3"><span class="text-amber-600 dark:text-amber-500 font-mono text-sm mt-1.5 flex-none">→</span><span>Public server listing: by default a server that uses our bots is shown on vanillate.id (home page and product page) with its public name, icon, an approximate member count, and an optional invite link (set by the server's administrators, or created automatically only for servers that already have a vanity URL or are listed on Discord Discovery). Server administrators can turn this off at any time in the Vanillate Dashboard (Share Server), and the listing is removed when the server removes the bot</span></li>
+          <li class="flex gap-3"><span class="text-amber-600 dark:text-amber-500 font-mono text-sm mt-1.5 flex-none">→</span><span>Public server listing: by default a server that uses our bots is shown on vanillate.id (the Vanillate.ID product page) with its public name, icon, an approximate member count, and an optional invite link (set by the server's administrators, or created automatically only for servers that already have a vanity URL or are listed on Discord Discovery). Server administrators can turn this off at any time in the Vanillate Dashboard (Share Server), and the listing is removed when the server removes the bot</span></li>
           <li class="flex gap-3"><span class="text-amber-600 dark:text-amber-500 font-mono text-sm mt-1.5 flex-none">→</span><span>Discord User IDs of server administrators, used to send server-related notices</span></li>
           <li class="flex gap-3"><span class="text-amber-600 dark:text-amber-500 font-mono text-sm mt-1.5 flex-none">→</span><span>Short-lived records of kick, ban, and unban events (the Discord User IDs involved, the type of action, and a reason category), for servers that enable security notifications</span></li>
         </ul>
@@ -146,7 +206,7 @@ const toc = [
         </ul>
 
         <p>
-          Apart from the email address tied to a website sign-in (Live Chat or the Vanillate Dashboard) and the Vanillate Wallet payout account details described above, we do not collect passwords, payment information, email addresses, direct messages unrelated to Service functionality, or other sensitive personal information. The Vanillate Dashboard cannot read your messages or act on your behalf in Discord.
+          This section covers our Discord bots, the Vanillate Dashboard, and our other non-store services. Data of Vanillate Store buyers, including email address, optional WhatsApp number, and payment status, is described in <a href="#data-pembeli" class="underline">Data pembeli Vanillate Store</a> (in Indonesian). Apart from that store data, the email address tied to a website sign-in (Live Chat, the Vanillate Dashboard, the partner portal, or a blog writer account), details you put in a support request, and the Vanillate Wallet payout account details described above, we do not collect passwords, payment information, email addresses, direct messages unrelated to Service functionality, or other sensitive personal information. The Vanillate Dashboard cannot read your messages or act on your behalf in Discord.
         </p>
       </section>
 
@@ -202,6 +262,7 @@ const toc = [
           <li class="flex gap-3"><span class="text-amber-600 dark:text-amber-500 font-mono text-sm mt-1.5 flex-none">→</span><span>To protect the security, integrity, or operation of the Services</span></li>
           <li class="flex gap-3"><span class="text-amber-600 dark:text-amber-500 font-mono text-sm mt-1.5 flex-none">→</span><span>To investigate abuse, fraud, or violations of our policies</span></li>
           <li class="flex gap-3"><span class="text-amber-600 dark:text-amber-500 font-mono text-sm mt-1.5 flex-none">→</span><span>When necessary to comply with Discord's policies and requirements</span></li>
+          <li class="flex gap-3"><span class="text-amber-600 dark:text-amber-500 font-mono text-sm mt-1.5 flex-none">→</span><span>When you buy at Vanillate Store, to the payment provider, top up distributor, and email provider needed to complete your order, as described in <a href="#data-pembeli" class="underline">Data pembeli Vanillate Store</a></span></li>
           <li class="flex gap-3"><span class="text-amber-600 dark:text-amber-500 font-mono text-sm mt-1.5 flex-none">→</span><span>When you use Vanillate Wallet, to the account name check service and to the bank or e-wallet that receives your withdrawal, as described in Third-Party Services</span></li>
         </ul>
       </section>
@@ -319,7 +380,7 @@ const toc = [
           <h2 class="legal-title">Children's Privacy</h2>
         </div>
         <p>
-          The Services are not intended for individuals who are below the minimum age required to use Discord under applicable laws and Discord's Terms of Service.
+          Our Discord services are not intended for individuals who are below the minimum age required to use Discord under applicable laws and Discord's Terms of Service. Buyers under 18 at Vanillate Store need permission from a parent or guardian.
         </p>
       </section>
 
@@ -332,10 +393,10 @@ const toc = [
         <ul class="space-y-2 pl-0 list-none mb-4">
           <li class="flex gap-3"><span class="text-amber-600 dark:text-amber-500 font-mono text-sm mt-1.5 flex-none">→</span><span>Information regarding stored data</span></li>
           <li class="flex gap-3"><span class="text-amber-600 dark:text-amber-500 font-mono text-sm mt-1.5 flex-none">→</span><span>Correction of inaccurate information</span></li>
-          <li class="flex gap-3"><span class="text-amber-600 dark:text-amber-500 font-mono text-sm mt-1.5 flex-none">→</span><span>Deletion of eligible data associated with their Discord account</span></li>
+          <li class="flex gap-3"><span class="text-amber-600 dark:text-amber-500 font-mono text-sm mt-1.5 flex-none">→</span><span>Deletion of eligible data associated with their Discord account or store email</span></li>
           <li class="flex gap-3"><span class="text-amber-600 dark:text-amber-500 font-mono text-sm mt-1.5 flex-none">→</span><span>Clarification regarding how their data is used</span></li>
         </ul>
-        <p>Requests may be submitted through our official support server and apply to data across all of our Services.</p>
+        <p>Requests may be submitted through our official support server or by email to {supportEmail}, and apply to data across all of our Services. We may need to verify that the request comes from the owner of the data.</p>
       </section>
 
       <section id="changes" class="legal-sec reveal scroll-mt-24">
@@ -345,7 +406,7 @@ const toc = [
         </div>
         <p class="mb-4">We may update this Privacy Policy from time to time.</p>
         <p>
-          Any changes will become effective upon publication of the updated policy. Continued use of the Services after such changes constitutes acceptance of the revised Privacy Policy.
+          The date at the top shows the latest version. If a change materially affects how we process your personal data, we will announce it on this website before it takes effect, and ask for your consent again where the law requires it. The update of 24 December 2026 describes the data already processed when you buy at Vanillate Store and does not change how Vanillate Wallet data is processed.
         </p>
       </section>
 
@@ -356,7 +417,7 @@ const toc = [
         </div>
         <div class="rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/40 dark:bg-ink-900/40 p-6 md:p-8">
           <p class="mb-6">
-            For privacy-related inquiries, data requests, or support, contact us through our official Discord Support Server:
+            For privacy-related inquiries, data requests, or support, email <a href={buildDirectMailtoUrl()} class="underline">{supportEmail}</a> or contact us through our official Discord Support Server:
           </p>
           <a
             href="https://discord.gg/A7n88d6uRW"
@@ -380,6 +441,9 @@ const toc = [
 </BaseLayout>
 
 <style>
+  .store-privacy h3 { margin-top: 1.5rem; margin-bottom: 0.4rem; font-weight: 600; }
+  .store-privacy ul { list-style: disc; padding-left: 1.25rem; display: grid; gap: 0.5rem; }
+
   /* Pola section legal: divider halus + jarak konsisten antar bab. */
   .legal-sec {
     margin-top: 2.5rem;

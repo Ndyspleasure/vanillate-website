@@ -1,32 +1,40 @@
 ---
+// Footer mengikuti kategori halaman (src/data/sections.ts, docs/KATEGORI-SITUS.md).
+// Kolom kedua selalu memuat ketiga kategori supaya pengunjung bisa berpindah.
 import { site } from '@data/site';
-import { VANILLATE_PRODUCT } from '@data/bots';
 import { pageContent } from '@data/pages';
+import { sectionFor, sectionList } from '@data/sections';
 import { t } from '../i18n/id';
-
-// Deskripsi & teks footer dikelola dari /admin/halaman → tab "Global".
-const global = pageContent('global');
-import StoreLogo from './StoreLogo.astro';
+import SectionLogo from './SectionLogo.astro';
 import Icon from './Icon.astro';
 import { buildDirectMailtoUrl, buildDirectWhatsappUrl } from '@data/support';
 import { url } from '@utils/url';
+
+const section = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL);
+// Deskripsi & teks footer toko dikelola dari /admin/halaman → tab "Global".
+const global = pageContent('global');
+const description = section.id === 'store' ? global.description : section.description;
+const tagline = section.id === 'store' ? global.footerTagline : section.tagline;
 const year = new Date().getFullYear();
 
 // Kanal komunikasi resmi. Ikon SVG (satu icon pack) + aria-label agar aksesibel.
 // `newTab: false` untuk mailto supaya tidak meninggalkan tab kosong.
 const channels = [
-    { label: 'WhatsApp Bantuan', href: buildDirectWhatsappUrl(), icon: 'whatsapp' as const, newTab: true },
+  ...(section.id === 'store' ? [] : [{ label: 'Discord Vanillate', href: site.links.discordSupport, icon: 'discord' as const, newTab: true }]),
+  { label: 'WhatsApp Bantuan', href: buildDirectWhatsappUrl(), icon: 'whatsapp' as const, newTab: true },
   { label: 'Email Bantuan', href: buildDirectMailtoUrl(), icon: 'mail' as const, newTab: false },
 ];
+
+const LINK = 'text-sm text-ink-700 dark:text-cream-200 hover:text-amber-600 dark:hover:text-amber-400 transition-colors';
 ---
 
 <footer class="mt-16 sm:mt-24 border-t border-ink-900/5 dark:border-cream-100/5">
   <div class="container-page py-16 grid gap-12 md:grid-cols-4">
     <div class="md:col-span-2 max-w-sm">
       <div class="inline-flex items-center mb-4">
-        <StoreLogo class="h-10" />
+        <SectionLogo section={section.id} class="h-10" />
       </div>
-      <p class="text-sm text-ink-600 dark:text-cream-300 leading-relaxed">{global.description}</p>
+      <p class="text-sm text-ink-600 dark:text-cream-300 leading-relaxed">{description}</p>
       <div class="mt-6 flex items-center gap-2">
         {channels.map((c) => (
           <a
@@ -44,29 +52,23 @@ const channels = [
     </div>
 
     <div>
-      <p class="mb-4 text-sm font-semibold text-ink-900 dark:text-cream-50">{site.name}</p>
+      <p class="mb-4 text-sm font-semibold text-ink-900 dark:text-cream-50">{section.name}</p>
       <ul class="space-y-2">
-        <li><a href={url('/')} class="text-sm text-ink-700 dark:text-cream-200 hover:text-amber-600 dark:hover:text-amber-400 transition-colors">Top Up Game</a></li>
-        <li><a href={url('/topup/riwayat')} class="text-sm text-ink-700 dark:text-cream-200 hover:text-amber-600 dark:hover:text-amber-400 transition-colors">Cek Pesanan</a></li>
-        <li><a href={url('/topup/faq')} class="text-sm text-ink-700 dark:text-cream-200 hover:text-amber-600 dark:hover:text-amber-400 transition-colors">FAQ</a></li>
-        <li><a href={url('/topup/refund')} class="text-sm text-ink-700 dark:text-cream-200 hover:text-amber-600 dark:hover:text-amber-400 transition-colors">Kebijakan Refund</a></li>
-        <li><a href={url('/topup/ketentuan')} class="text-sm text-ink-700 dark:text-cream-200 hover:text-amber-600 dark:hover:text-amber-400 transition-colors">Syarat dan Ketentuan</a></li>
-        <li><a href={url('/topup/kontak')} class="text-sm text-ink-700 dark:text-cream-200 hover:text-amber-600 dark:hover:text-amber-400 transition-colors">Kontak</a></li>
-        <li><a href={url('/support')} class="text-sm text-ink-700 dark:text-cream-200 hover:text-amber-600 dark:hover:text-amber-400 transition-colors">Bantuan</a></li>
+        {section.footerLinks.map((l) => <li><a href={url(l.href)} class={LINK}>{l.label}</a></li>)}
       </ul>
     </div>
 
-    <!-- Halaman lama tetap ada (dipakai tautan bot dan mesin pencari), sengaja
-         hanya di sini supaya tidak menonjol. docs/BERANDA-TOKO.md -->
     <div>
-      <p class="mb-4 text-sm font-semibold text-ink-900 dark:text-cream-50">Lainnya</p>
+      <p class="mb-4 text-sm font-semibold text-ink-900 dark:text-cream-50">Semua bagian Vanillate</p>
       <ul class="space-y-2">
-        <li><a href={url(`/products/${VANILLATE_PRODUCT}`)} class="text-sm text-ink-700 dark:text-cream-200 hover:text-amber-600 dark:hover:text-amber-400 transition-colors">Bot Discord Vanillate.ID</a></li>
-        <li><a href={url('/dashboard')} class="text-sm text-ink-700 dark:text-cream-200 hover:text-amber-600 dark:hover:text-amber-400 transition-colors">Dashboard Server</a></li>
-        <li><a href={url('/blog')} class="text-sm text-ink-700 dark:text-cream-200 hover:text-amber-600 dark:hover:text-amber-400 transition-colors">Blog</a></li>
-        <li><a href={url('/partnership')} class="text-sm text-ink-700 dark:text-cream-200 hover:text-amber-600 dark:hover:text-amber-400 transition-colors">Kerja Sama</a></li>
-        <li><a href={url('/terms')} class="text-sm text-ink-700 dark:text-cream-200 hover:text-amber-600 dark:hover:text-amber-400 transition-colors">Ketentuan Bot</a></li>
-        <li><a href={url('/privacy')} class="text-sm text-ink-700 dark:text-cream-200 hover:text-amber-600 dark:hover:text-amber-400 transition-colors">{t.nav.privacy}</a></li>
+        {sectionList.map((s) => (
+          <li>
+            <a href={url(s.home)} class={LINK} aria-current={s.id === section.id ? 'true' : undefined}>
+              {s.name}<span class="text-ink-500 dark:text-cream-300/70">, {s.summary.toLowerCase().replace('discord', 'Discord')}</span>
+            </a>
+          </li>
+        ))}
+        <li class="pt-2"><a href={url('/privacy')} class={LINK}>{t.nav.privacy}</a></li>
       </ul>
     </div>
   </div>
@@ -74,8 +76,8 @@ const channels = [
   <div class="hairline">
     <!-- Ruang bawah sampai layar lebar: tombol melayang tidak menutupi teks ini. -->
     <div class="container-page pt-6 pb-28 xl:pb-6 flex flex-col sm:flex-row items-center justify-between gap-2">
-      <p class="text-xs text-ink-500 dark:text-cream-300/60">&copy; {year} {site.name}. {t.footer.rights}</p>
-      <p class="text-xs text-ink-500 dark:text-cream-300/60">{global.footerTagline}</p>
+      <p class="text-xs text-ink-500 dark:text-cream-300/60">&copy; {year} {section.name}. {t.footer.rights}</p>
+      <p class="text-xs text-ink-500 dark:text-cream-300/60">{tagline}</p>
     </div>
   </div>
 </footer>

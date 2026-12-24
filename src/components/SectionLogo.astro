@@ -1,0 +1,13 @@
+---
+// Logo sesuai kategori halaman. Store memakai emblem + "Vanillate Store";
+// Discord dan Studio memakai logo resmi Vanillate Studio.
+import StoreLogo from './StoreLogo.astro';
+import LogoPNG from './LogoPNG.astro';
+import type { SectionId } from '@data/sections';
+export interface Props { section: SectionId; class?: string; eager?: boolean }
+const { section, class: className = 'h-10', eager = false } = Astro.props;
+---
+
+{section === 'store'
+  ? <StoreLogo class={className} eager={eager} />
+  : <LogoPNG variant="header" class={className} eager={eager} />}

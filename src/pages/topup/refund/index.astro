@@ -11,7 +11,7 @@ import { site } from '@data/site';
 import { buildDirectMailtoUrl, buildDirectWhatsappUrl, formatWhatsappNumber, supportEmail } from '@data/support';
 import { url } from '@utils/url';
 
-const lastUpdated = '19 Desember 2026';
+const lastUpdated = '24 Desember 2026';
 const H2 = 'font-display text-2xl font-semibold tracking-tightest mt-12 mb-4 scroll-mt-24';
 const P = 'text-ink-700 dark:text-cream-200/90 leading-relaxed';
 const UL = 'mt-3 space-y-2 list-disc pl-5 text-ink-700 dark:text-cream-200/90 leading-relaxed';
@@ -22,7 +22,8 @@ const TD = 'px-4 py-3 align-top';
 
 const kasus = [
   { kondisi: 'Pesanan Gagal setelah kamu membayar', hasil: 'Dana kembali penuh. Kamu memilih jadikan saldo atau transfer di halaman invoice.' },
-  { kondisi: 'Pembayaran diterima setelah pesanan kedaluwarsa', hasil: 'Pesanan tidak dikirim. Dana otomatis masuk saldo pada email pesanan.' },
+  { kondisi: 'Pembayaran diterima setelah pesanan kedaluwarsa', hasil: 'Pesanan tetap kami proses dan kirim. Bila gagal terkirim, dana kembali penuh.' },
+  { kondisi: 'Pembayaran diterima setelah pesanan kedaluwarsa, dan pesanan itu memakai saldo', hasil: 'Pesanan tidak dikirim. Saldo yang terpakai kembali, dan pembayaranmu masuk saldo pada email pesanan.' },
   { kondisi: 'Pesanan dibayar dengan saldo lalu kedaluwarsa', hasil: 'Saldo yang terpakai kembali utuh secara otomatis.' },
   { kondisi: 'Pesanan dibayar penuh dengan saldo lalu Gagal', hasil: 'Seluruhnya otomatis kembali menjadi saldo.' },
   { kondisi: 'Pesanan Berhasil terkirim', hasil: 'Tidak bisa dikembalikan.' },
@@ -67,6 +68,12 @@ const kasus = [
     <p class={`mt-4 ${P}`}>
       Pesanan berstatus Gagal bila item tidak bisa dikirim ke akun game, misalnya karena gangguan dari pihak pengirim atau produk tidak tersedia.
       Sebelum menandai Gagal, sistem mencoba mengirim ulang secara otomatis, jadi pesanan yang sedang diproses lebih lama belum tentu gagal.
+    </p>
+
+    <h3 id="terlambat" class="mt-6 font-semibold scroll-mt-24">Pembayaran terlambat</h3>
+    <p class={`mt-2 ${P}`}>
+      Setelah batas waktu lewat, sebaiknya jangan membayar tagihan lama. Buat pesanan baru supaya harga dan stoknya sesuai.
+      Bila pembayaranmu terlanjur kami terima, pesanan biasa tetap dikirim ke ID yang kamu isi. Pesanan yang memakai saldo tidak dikirim karena saldonya sudah dikembalikan, jadi pembayaranmu dicatat sebagai saldo.
     </p>
 
     <h2 id="tidak" class={H2}>2. Yang tidak bisa dikembalikan</h2>
@@ -134,6 +141,6 @@ const kasus = [
       <li>Email: <a href={buildDirectMailtoUrl()} class={A}>{supportEmail}</a></li>
       <li>Semua cara menghubungi kami: <a href={url('/topup/kontak')} class={A}>halaman Kontak</a></li>
     </ul>
-    <p class={`mt-6 ${P}`}>Kebijakan ini dapat diperbarui. Perubahan berlaku untuk pesanan yang dibuat setelah tanggal pembaruan di atas.</p>
+    <p class={`mt-6 ${P}`}>Kebijakan ini dapat diperbarui. Perubahan berlaku untuk pesanan yang dibuat setelah tanggal pembaruan di atas, bukan untuk pesanan sebelumnya.</p>
   </section>
 </BaseLayout>

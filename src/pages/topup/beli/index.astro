@@ -4,6 +4,7 @@
 // disimpan di memori), 1 panggilan metode bayar per nominal
 // (di-cache Edge Function), cek nama akun dan voucher hanya saat diklik.
 import BaseLayout from '@layouts/BaseLayout.astro';
+import { url } from '@utils/url';
 import { RENTANG } from '@/lib/topup/nominal';
 const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-4 py-2.5 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/30 transition-colors';
 const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/40 dark:bg-ink-900/40 p-5';
@@ -98,7 +99,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
           </label>
           <button type="button" id="b-bayar" class="mt-5 w-full rounded-xl bg-amber-500 px-4 py-3 font-semibold text-ink-900 hover:bg-amber-400 disabled:opacity-50">Bayar sekarang</button>
           <p id="msg" class="mt-3 text-sm text-rose-600" role="alert"></p>
-          <p class="mt-3 text-xs text-ink-500 dark:text-cream-300/60">Dengan membayar kamu setuju ID akun yang diisi sudah benar. Top up ke ID yang salah tidak bisa dibatalkan.</p>
+          <p class="mt-3 text-xs text-ink-500 dark:text-cream-300/60">Dengan membayar, kamu memastikan ID akun sudah benar dan menyetujui <a href={url('/topup/ketentuan')} class="underline">Syarat dan Ketentuan</a> serta <a href={url('/topup/refund')} class="underline">Kebijakan Refund</a>. Datamu diproses sesuai <a href={url('/privacy#data-pembeli')} class="underline">Kebijakan Privasi</a>. Top up ke ID yang salah tidak bisa dibatalkan.</p>
         </section>
       </aside>
     </div>

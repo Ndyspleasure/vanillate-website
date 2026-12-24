@@ -13,7 +13,6 @@ import StoreCatalog from '@components/topup/StoreCatalog.astro';
 import StoreBanner from '@components/topup/StoreBanner.astro';
 import StoreFlashSale from '@components/topup/StoreFlashSale.astro';
 import Icon from '@components/Icon.astro';
-import { VANILLATE_PRODUCT } from '@data/bots';
 import { site } from '@data/site';
 import { pageContent, type Pair } from '@data/pages';
 import { url } from '@utils/url';
@@ -126,7 +125,7 @@ const faqLd = {
 
   <!-- BANNER BOT (kecil, keputusan pemilik) -->
   <section class="container-page pb-12">
-    <a href={url(`/products/${VANILLATE_PRODUCT}`)} class="group flex items-center gap-4 rounded-2xl bg-ink-900 text-cream-50 px-5 py-4 hover:bg-ink-800 transition-colors">
+    <a href={url('/discord')} class="group flex items-center gap-4 rounded-2xl bg-ink-900 text-cream-50 px-5 py-4 hover:bg-ink-800 transition-colors">
       <span class="inline-flex h-11 w-11 flex-none items-center justify-center rounded-xl bg-[#5865F2] text-white"><Icon name="discord" class="h-6 w-6" /></span>
       <div class="min-w-0 flex-1">
         <p class="font-semibold">{c.botTitle}</p>

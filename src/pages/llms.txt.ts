@@ -5,6 +5,7 @@ import type { APIRoute } from 'astro';
 import { getBlog } from '@/lib/blog/sanity';
 import { canonicalUrl, postPath } from '@/lib/blog/model';
 import { site } from '@data/site';
+import { sectionList } from '@data/sections';
 
 /** Satu baris: spasi dan baris baru dipadatkan, kurung siku diloloskan. */
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
@@ -22,16 +23,22 @@ export const GET: APIRoute = async () => {
     });
 
   const body = [
-    '# Vanillate Store (vanillate.id)',
+    '# Vanillate (vanillate.id)',
     '',
-    `> ${site.description} Selain toko top up, situs ini juga memuat bot Discord Vanillate.ID beserta Vanillate Dashboard, serta blog panduan berbahasa Indonesia.`,
+    `> Vanillate adalah nama situs milik ${site.studioName}, tim dari Bekasi, Indonesia. Situs ini punya tiga bagian: ${sectionList.map((s) => `${s.name} (${s.summary})`).join(', ')}.`,
     '',
-    '## Halaman Utama',
+    '## Bagian Situs',
     '',
-    `- [Top Up Game](${abs('/')}): ${oneLine(site.tagline)}`,
-    `- [Ketentuan dan Kebijakan Refund](${abs('/topup/ketentuan/')}): Proses pesanan, pembayaran, pesanan gagal, dan pengembalian dana.`,
-    `- [Bot Discord Vanillate.ID](${abs('/products/vanillateID/')}): Bot Discord untuk game dan fitur server.`,
-    `- [Blog](${abs('/blog')}): Tips, panduan, dan cerita di balik produk ${site.name}.`,
+    ...sectionList.map((s) => `- [${s.name}](${abs(s.home)}): ${oneLine(s.description)}`),
+    '',
+    '## Halaman Penting',
+    '',
+    `- [Syarat dan Ketentuan Top Up](${abs('/topup/ketentuan/')}): Proses pesanan, pembayaran, keluhan, dan data pembeli.`,
+    `- [Kebijakan Refund](${abs('/topup/refund/')}): Kapan dana kembali dan caranya.`,
+    `- [Kontak Toko](${abs('/topup/kontak/')}): WhatsApp, email, dan lokasi usaha.`,
+    `- [Fitur Bot Vanillate.ID](${abs('/products/vanillateID/')}): Bot Discord untuk game dan fitur server.`,
+    `- [Blog](${abs('/blog')}): Tips, panduan, dan cerita di balik produk ${site.studioName}.`,
+    `- [Kebijakan Privasi](${abs('/privacy/')}): Data yang diproses di semua layanan Vanillate.`,
     '',
     '## Panduan & Artikel Blog',
     '',

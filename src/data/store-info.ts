@@ -30,7 +30,7 @@ export type StoreLink = {
 export const storeLinks: StoreLink[] = [
   { key: 'faq', label: 'FAQ', href: '/topup/faq', desc: 'Jawaban pertanyaan yang sering ditanyakan pembeli.' },
   { key: 'refund', label: 'Kebijakan Refund', href: '/topup/refund', desc: 'Kapan dana kembali, caranya, dan apa yang tidak bisa dikembalikan.' },
-  { key: 'ketentuan', label: 'Syarat dan Ketentuan', href: '/topup/ketentuan', desc: 'Aturan pembelian top up di Vanillate Store.' },
+  { key: 'ketentuan', label: 'Syarat dan Ketentuan', href: '/topup/ketentuan', desc: 'Aturan pembelian, keluhan, dan data pembeli di Vanillate Store.' },
   { key: 'kontak', label: 'Kontak', href: '/topup/kontak', desc: 'WhatsApp, email, dan cara melaporkan pesanan.' },
 ];
 
@@ -92,7 +92,7 @@ export const storeFaq: StoreFaqGroup[] = [
       },
       {
         q: 'Berapa lama batas waktu pembayaran?',
-        a: 'Batas waktu tertera di halaman invoice setelah kamu membuat pesanan. Pesanan yang belum dibayar sampai batas itu otomatis kedaluwarsa dan tidak diproses.',
+        a: 'Batas waktu tertera di halaman invoice setelah kamu membuat pesanan. Pesanan yang belum dibayar sampai batas itu otomatis kedaluwarsa.',
       },
       {
         q: 'Saya sudah membayar, tetapi status masih Menunggu pembayaran.',
@@ -100,7 +100,7 @@ export const storeFaq: StoreFaqGroup[] = [
       },
       {
         q: 'Bagaimana kalau saya membayar setelah batas waktu lewat?',
-        a: 'Pesanan yang sudah kedaluwarsa tidak dikirim. Bila pembayaranmu tetap diterima, dananya otomatis masuk ke saldo Vanillate Store pada email pesanan itu dan pesanan berstatus Dana dikembalikan.',
+        a: 'Sebaiknya buat pesanan baru. Bila pembayaranmu terlanjur kami terima, pesanan biasa tetap diproses dan dikirim. Pengecualiannya pesanan yang memakai saldo: pesanan itu tidak dikirim, saldo yang terpakai kembali, dan pembayaranmu dicatat sebagai saldo Vanillate Store pada email pesanan.',
       },
       {
         q: 'Apakah pembayaran di Vanillate Store aman?',
@@ -162,7 +162,7 @@ export const storeFaq: StoreFaqGroup[] = [
     items: [
       {
         q: 'Apa itu saldo Vanillate Store?',
-        a: 'Saldo adalah dana pengembalian dari pesanan yang gagal atau dibayar terlambat. Saldo tercatat pada email pesanan dan bisa dipakai untuk pembelian berikutnya.',
+        a: 'Saldo adalah dana pengembalian dari pesanan yang gagal, atau dari pembayaran terlambat untuk pesanan yang memakai saldo. Saldo tercatat pada email pesanan dan bisa dipakai untuk pembelian berikutnya.',
       },
       {
         q: 'Bagaimana cara memakai saldo?',
