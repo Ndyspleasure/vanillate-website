@@ -41,9 +41,11 @@ const SETS: Record<string, { dir: string; base: string }> = {
 const { dir, base } = SETS[variant];
 
 function buildSrcset(theme: 'light' | 'dark') {
-  const p = url(`/logos/${dir}/${theme}/${base}`);
-  if (variant === 'mark') return `${p}.png`;
-  return `${p}.png 1x, ${p}@2x.png 2x, ${p}@3x.png 3x`;
+  // url() menerima nama berkas LENGKAP: tanpa ekstensi ia dianggap halaman dan
+  // diberi garis miring penutup, sehingga logo menjadi 404 (2026-12-24).
+  const png = (akhiran = '') => url(`/logos/${dir}/${theme}/${base}${akhiran}.png`);
+  if (variant === 'mark') return png();
+  return `${png()} 1x, ${png('@2x')} 2x, ${png('@3x')} 3x`;
 }
 
 const loading = eager ? 'eager' : 'lazy';
