@@ -57,6 +57,8 @@ drop table if exists public.topup_pay_methods;
 drop function if exists public.topup_order_set_payment(text, integer, integer, text, text, text, text, text);
 drop function if exists public.topup_release_voucher(public.topup_orders);
 drop function if exists public.topup_order_create(jsonb);
+drop function if exists public.topup_order_create_manual(jsonb);
+drop function if exists public.topup_order_cancel_manual(text, timestamptz, uuid);
 drop function if exists public.topup_credit_return(public.topup_orders, text);
 drop function if exists public.topup_credit_lock(text);
 drop function if exists public.topup_credit_balance(text);

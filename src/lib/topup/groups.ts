@@ -38,7 +38,7 @@ export interface KartuGame {
   cari: string;
 }
 
-const kunciGrup = (g: GameKatalog) => {
+export const kunciGrup = (g: Pick<GameKatalog, 'slug' | 'group'>) => {
   const n = (g.group ?? '').trim().toLowerCase();
   return n ? `g:${n}` : `s:${g.slug}`;
 };

@@ -294,6 +294,17 @@ alter table public.topup_games add column if not exists merge_into text;
 -- ada checkout atau admin membuka halaman.
 alter table public.topup_settings add column if not exists vault_balance bigint;
 alter table public.topup_settings add column if not exists vault_balance_at timestamptz;
+
+-- Order manual owner dari CMS (docs/TOPUP.md §3j): dibayar langsung ke owner, tanpa
+-- payment gateway. manual_request = kunci satu formulir, supaya klik ganda atau
+-- ulangan jaringan tidak pernah membuat pesanan kedua.
+alter table public.topup_orders add column if not exists manual boolean not null default false;
+alter table public.topup_orders add column if not exists manual_by uuid;
+alter table public.topup_orders add column if not exists manual_by_name text;
+alter table public.topup_orders add column if not exists manual_note text;
+alter table public.topup_orders add column if not exists manual_request uuid;
+create unique index if not exists topup_orders_manual_request_idx
+  on public.topup_orders (manual_request) where manual_request is not null;
 do $$
 begin
   if not exists (select 1 from pg_constraint where conname = 'topup_games_merge_into_fkey') then
@@ -842,6 +853,106 @@ begin
 end;
 $$;
 
+-- Order manual owner: langsung lunas dengan uang yang diterima (boleh 0). Tidak
+-- bergantung sakelar toko, voucher, atau flash sale. Peran owner dicek di Edge
+-- Function topup-admin; fungsi ini hanya untuk service_role.
+create or replace function public.topup_order_create_manual(p jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  pr public.topup_products;
+  g public.topup_games;
+  o public.topup_orders;
+  v_received integer := (p->>'received')::integer;
+  v_vault bigint := (p->>'vault_balance')::bigint;
+begin
+  if (p->>'request_id') is null or (p->>'actor') is null or (p->>'expect_cost') is null
+     or v_vault is null or v_received is null or v_received < 0 then
+    raise exception 'data order manual tidak lengkap';
+  end if;
+  -- Satu order manual pada satu waktu: cek ulangan dan kembar di bawah selalu melihat order sebelumnya.
+  perform pg_advisory_xact_lock(hashtext('topup_order_manual'));
+  select * into o from public.topup_orders where manual_request = (p->>'request_id')::uuid;
+  if o.invoice is not null then
+    return jsonb_build_object('ok', true, 'repeat', true, 'invoice', o.invoice);
+  end if;
+  perform public.topup_vault_balance_set(v_vault);
+  select * into pr from public.topup_products where id = (p->>'product_id')::integer;
+  if pr.id is null or not pr.active or pr.dup_of is not null or pr.gone then
+    return jsonb_build_object('ok', false, 'error', 'Nominal ini tidak tersedia.');
+  end if;
+  select * into g from public.topup_games where slug = public.topup_root(pr.game_slug);
+  if g.slug is null or not g.active or g.merge_into is not null then
+    return jsonb_build_object('ok', false, 'error', 'Game ini tidak aktif di katalog.');
+  end if;
+  if not pr.in_stock then
+    return jsonb_build_object('ok', false, 'error', 'Stok nominal ini sedang habis.');
+  end if;
+  if pr.cost > (p->>'expect_cost')::integer then
+    return jsonb_build_object('ok', false, 'cost_changed', true, 'cost', pr.cost,
+      'error', 'Modal nominal ini baru saja naik. Order belum dibuat. Periksa angka terbaru lalu coba lagi.');
+  end if;
+  if pr.cost > v_vault then
+    return jsonb_build_object('ok', false, 'error', 'Saldo Vault tidak cukup untuk nominal ini. Order belum dibuat.');
+  end if;
+  if g.fields @> '[{"name":"zone","required":true}]'::jsonb and nullif(p->>'zone', '') is null then
+    return jsonb_build_object('ok', false, 'error', 'Server atau zone wajib diisi untuk game ini.');
+  end if;
+  if not coalesce((p->>'confirm_duplicate')::boolean, false) then
+    select * into o from public.topup_orders t
+     where t.product_id = pr.id and t.target = p->>'target'
+       and coalesce(t.zone, '') = coalesce(p->>'zone', '')
+       and t.status in ('paid', 'processing', 'success')
+       and t.created_at > now() - interval '30 minutes'
+     order by t.created_at desc limit 1;
+    if o.invoice is not null then
+      return jsonb_build_object('ok', false, 'duplicate', o.invoice,
+        'error', format('ID dan nominal yang sama baru saja diproses di pesanan %s.', o.invoice));
+    end if;
+  end if;
+  insert into public.topup_orders (
+    invoice, lookup_key, game_slug, game_name, product_id, product_name, target, zone, nickname,
+    contact_email, cost, price, total, pay_method, pay_name, status, paid_at,
+    manual, manual_by, manual_by_name, manual_note, manual_request)
+  values (
+    p->>'invoice', p->>'lookup_key', g.slug, g.name, pr.id, coalesce(pr.denom_label, pr.name),
+    p->>'target', nullif(p->>'zone', ''), nullif(p->>'nickname', ''),
+    nullif(lower(trim(p->>'email')), ''), pr.cost, v_received, v_received, 'MANUAL', 'Pembayaran langsung', 'paid', now(),
+    true, (p->>'actor')::uuid, left(p->>'actor_name', 120), nullif(left(trim(p->>'note'), 300), ''), (p->>'request_id')::uuid)
+  returning * into o;
+  perform public.topup_log(o.invoice, 'manual_created', jsonb_build_object(
+    'actor', p->>'actor', 'by', o.manual_by_name, 'received', v_received, 'cost', pr.cost));
+  return jsonb_build_object('ok', true, 'repeat', false, 'invoice', o.invoice,
+                            'game_name', o.game_name, 'product_name', o.product_name);
+end;
+$$;
+
+-- Batalkan order manual yang belum masuk ke Sancay. Pemanggil sudah memastikan ke
+-- Sancay bahwa pesanan tidak ada; p_last_dispatch menolak pembatalan bila ada
+-- pengiriman baru sejak pemeriksaan itu.
+create or replace function public.topup_order_cancel_manual(p_invoice text, p_last_dispatch timestamptz, p_actor uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.topup_orders
+     set status = 'failed', error_code = 'CANCELLED', message = 'Dibatalkan owner sebelum masuk ke Sancay',
+         public_message = 'Pesanan dibatalkan. Hubungi admin tempat kamu memesan untuk pengembalian dana.',
+         done_at = now(), updated_at = now()
+   where invoice = p_invoice and manual and status = 'paid'
+     and last_dispatch_at is not distinct from p_last_dispatch
+     and (last_dispatch_at is null or last_dispatch_at < now() - interval '60 seconds');
+  if not found then return false; end if;
+  perform public.topup_log(p_invoice, 'manual_cancelled', jsonb_build_object('actor', p_actor));
+  return true;
+end;
+$$;
+
 -- Tandai lunas. Hanya sekali (unpaid/expired → paid) dan hanya bila nominal cukup.
 create or replace function public.topup_order_mark_paid(p_invoice text, p_amount integer, p_ref text)
 returns jsonb
@@ -955,7 +1066,9 @@ begin
          sn = coalesce(nullif(p_sn, ''), sn),
          error_code = p_error_code,
          message = left(p_message, 500),
-         public_message = left(p_public, 300),
+         public_message = case when manual and p_status = 'failed'
+           then 'Pesanan gagal diproses. Hubungi admin tempat kamu memesan untuk pengembalian dana.'
+           else left(p_public, 300) end,
          cost_actual = coalesce(p_cost_actual, cost_actual),
          done_at = case when final then now() else done_at end,
          updated_at = now()
@@ -1030,6 +1143,10 @@ begin
   if o.paid_at is null then
     return jsonb_build_object('ok', false, 'error', 'Pesanan ini belum dibayar, jadi tidak ada dana yang dikembalikan.');
   end if;
+  -- Order manual dibayar langsung ke owner: hanya owner yang tahu dananya sudah dikembalikan atau belum.
+  if o.manual and p_actor is null then
+    return jsonb_build_object('ok', false, 'error', 'Pengembalian dana pesanan ini diurus admin tempat kamu memesan.');
+  end if;
   if o.contact_email is null then
     return jsonb_build_object('ok', false, 'error', 'Pesanan ini tidak punya email, jadi dana dikembalikan lewat transfer. Hubungi bantuan.');
   end if;
@@ -1064,7 +1181,7 @@ begin
   update public.topup_orders
      set refund_choice = 'transfer', updated_at = now(),
          public_message = 'Kamu memilih pengembalian lewat transfer. Hubungi bantuan dengan nomor invoice ini dan rekening atau e-wallet tujuan.'
-   where invoice = p_invoice and status = 'failed' and paid_at is not null and refund_choice is null and total > 0
+   where invoice = p_invoice and status = 'failed' and paid_at is not null and refund_choice is null and total > 0 and not manual
   returning * into o;
   if o.invoice is null then
     return jsonb_build_object('ok', false, 'error', 'Pilihan pengembalian dana untuk pesanan ini sudah dibuat atau tidak tersedia.');
@@ -1360,7 +1477,7 @@ begin
         'failed', count(*) filter (where status in ('failed', 'refunded')),
         'unpaid', count(*) filter (where status in ('unpaid', 'expired')),
         'pending', count(*) filter (where status in ('paid', 'processing')),
-        'need_refund', count(*) filter (where status = 'failed' and paid_at is not null),
+        'need_refund', count(*) filter (where status = 'failed' and paid_at is not null and total + credit_used > 0),
         -- Saldo semua pembeli saat ini (bukan per rentang tanggal): kewajiban toko.
         'credit_outstanding', (select coalesce(sum(amount), 0) from public.topup_credit_ledger)) from o),
     'money', (select jsonb_build_object(
@@ -2392,6 +2509,8 @@ begin
     'public.topup_order_claim_check(text)',
     'public.topup_order_apply(text, text, text, text, text, text, text, integer)',
     'public.topup_order_claim_notify(text)',
+    'public.topup_order_create_manual(jsonb)',
+    'public.topup_order_cancel_manual(text, timestamptz, uuid)',
     'public.topup_order_refund(text, text, uuid)',
     'public.topup_order_refund_credit(text, uuid, text)',
     'public.topup_order_choose_transfer(text)',

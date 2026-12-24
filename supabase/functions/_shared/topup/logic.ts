@@ -584,6 +584,37 @@ export function parseCheckout(body: Record<string, unknown>): { ok: true; input:
   };
 }
 
+export interface ManualInput {
+  product_id: number; target: string; zone: string | null; nickname: string | null; email: string | null;
+  /** Uang yang diterima owner. 0 = hadiah atau order sendiri. */
+  received: number;
+  /** Modal yang dilihat owner saat memeriksa ringkasan. Naik setelah itu = order ditolak. */
+  expect_cost: number;
+  note: string | null; request_id: string; confirm_duplicate: boolean;
+}
+
+/** Validasi order manual owner. Aturan ID, server, dan email sama dengan checkout pembeli. */
+export function parseManual(body: Record<string, unknown>): { ok: true; input: ManualInput } | { ok: false; error: string } {
+  const email = String(body.email ?? '').trim();
+  const base = parseCheckout({ product_id: body.product_id, target: body.target, zone: body.zone, nickname: body.nickname, email: email || 'kosong@vanillate.id', method: 'MANUAL' });
+  if (!base.ok) return base;
+  const amount = (v: unknown) => (v === null || v === undefined || String(v).trim() === '' ? NaN : Number(v));
+  const received = amount(body.received);
+  if (!Number.isInteger(received) || received < 0 || received > 100_000_000) return { ok: false, error: 'Isi uang yang diterima (Rp0 sampai Rp100.000.000).' };
+  const cost = amount(body.expect_cost);
+  const requestId = String(body.request_id ?? '');
+  if (!Number.isInteger(cost) || cost <= 0 || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestId)) return { ok: false, error: 'Muat ulang halaman lalu coba lagi.' };
+  const b = base.input;
+  return {
+    ok: true,
+    input: {
+      product_id: b.product_id, target: b.target, zone: b.zone, nickname: b.nickname, email: email ? b.email : null,
+      received, expect_cost: cost, note: String(body.note ?? '').trim().slice(0, 300) || null,
+      request_id: requestId, confirm_duplicate: body.confirm_duplicate === true,
+    },
+  };
+}
+
 // ─── Status order ────────────────────────────────────────────────────────────
 
 export type OrderStatus = 'unpaid' | 'paid' | 'processing' | 'success' | 'failed' | 'expired' | 'refunded';
@@ -630,7 +661,7 @@ export function publicOrder(o: Record<string, any>) {
     credit_used: Number(o.credit_used) || 0,
     refund_choice: o.refund_choice ?? null,
     // Pesanan gagal yang sudah dibayar dan belum dipilih cara pengembaliannya.
-    can_choose_refund: o.status === 'failed' && Boolean(o.paid_at) && !o.refund_choice && Number(o.total) > 0,
+    can_choose_refund: o.status === 'failed' && Boolean(o.paid_at) && !o.refund_choice && Number(o.total) > 0 && !o.manual,
     can_credit: Boolean(o.contact_email),
     pay_method: o.pay_method,
     pay_name: o.pay_name,

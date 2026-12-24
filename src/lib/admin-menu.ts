@@ -199,6 +199,7 @@ export const adminMenu: MenuNode[] = [
     icon: "<rect x=\"2\" y=\"6\" width=\"20\" height=\"12\" rx=\"2\"/><path d=\"M12 10v4\"/><path d=\"M10 12h4\"/><path d=\"M6 10v4\"/><path d=\"M18 10v4\"/>",
     items: [
       { key: "topup-pesanan", label: "Pesanan", href: "/admin/topup" },
+      { key: "topup-manual", label: "Order Manual", href: "/admin/topup/manual" },
       { key: "topup-katalog", label: "Katalog & Pengaturan", href: "/admin/topup/katalog" },
       { key: "topup-antrean", label: "Antrean & Cakupan Katalog", href: "/admin/topup/antrean" },
       { key: "topup-grup", label: "Grup Game", href: "/admin/topup/grup" },
