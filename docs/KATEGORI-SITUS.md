@@ -7,9 +7,9 @@ footer Vanillate Store, termasuk yang tidak berhubungan dengan top up.
 |---|---|---|---|---|
 | **Store** | `/` | `/topup/*`, `/support` | Vanillate Store | Vanillate Store |
 | **Discord** | `/discord` | `/discord/bantuan`, `/discord/fitur`, `/discord/panduan`, `/discord/dashboard`, `/discord/pembaruan`, `/discord/ketentuan`, `/discord/ketentuan-matchmaking` | Vanillate Studio | Vanillate.ID |
-| **Studio** | `/studio` | `/studio/bantuan`, semua yang lain: `/products`, `/team`, `/founder`, `/blog`, `/partnership`, `/privacy`, `/faq` | Vanillate Studio | Vanillate Studio |
+| **Studio** | `/studio` | `/studio/produk`, `/studio/pengurus`, `/studio/founder`, `/studio/kerja-sama`, `/studio/panduan`, `/studio/bantuan`, serta `/blog` dan `/privacy` | Vanillate Studio | Vanillate Studio |
 
-## Alamat yang pindah (tahap 1, Discord)
+## Alamat yang pindah
 
 Satu sumber: `src/data/moved.ts`. Pemilik memilih pengalihan dari website
 sendiri (tanpa Cloudflare dan tanpa Supabase).
@@ -22,6 +22,11 @@ sendiri (tanpa Cloudflare dan tanpa Supabase).
 | `/changelog` | `/discord/pembaruan` |
 | `/terms` | `/discord/ketentuan` |
 | `/terms-matchmaking` | `/discord/ketentuan-matchmaking` |
+| `/products` dan isinya | `/studio/produk` |
+| `/faq` dan isinya (selain bot) | `/studio/panduan` |
+| `/team` | `/studio/pengurus` |
+| `/founder/andi-kurniawan` | `/studio/founder` |
+| `/partnership` dan isinya (termasuk `masuk`, `dashboard`) | `/studio/kerja-sama` |
 
 - **Alamat lama jangan dihapus**: dipakai kode bot, footer pesan bot yang sudah
   terkirim, Discord Developer Portal, dan Google. `RedirectStub` meneruskan
@@ -31,8 +36,9 @@ sendiri (tanpa Cloudflare dan tanpa Supabase).
   `https://vanillate.id/discord/dashboard/` didaftarkan di sana.
 - Slug FAQ dan produk di CMS tidak berubah. `url()` menerjemahkan tautan lama,
   termasuk yang ditulis di CMS dan artikel blog, saat build.
-- Tahap 2 (halaman Studio) belum dikerjakan. `/topup`, `/support`, `/privacy`,
-  `/chat`, dan `/blog` tidak pindah.
+- `/topup`, `/support`, `/privacy`, `/chat`, dan `/blog` tidak pindah. Berkas
+  (misalnya `/founder/andi-kurniawan.png`) juga tidak.
+- Alamat baru yang lebih khusus ditulis di atas awalan umumnya di `MOVED`.
 
 Pilihan yang ditolak: subdomain (butuh hosting, login, dan pengalihan terpisah
 tanpa keuntungan SEO) dan mengganti `/topup` menjadi `/store` (empat link toko

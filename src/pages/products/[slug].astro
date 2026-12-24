@@ -1,9 +1,8 @@
 ---
-// /products/<slug>. Vanillate.ID pindah ke /discord/fitur, alamat lamanya
-// tinggal pengalihan (src/data/moved.ts).
-import ProductPage from '@components/pages/ProductPage.astro';
+// Alamat lama /products/<slug>: Vanillate.ID ke /discord/fitur, produk lain ke
+// /studio/produk/<slug> (src/data/moved.ts). Jangan dihapus.
 import RedirectStub from '@components/RedirectStub.astro';
-import { bots, VANILLATE_PRODUCT } from '@data/bots';
+import { bots } from '@data/bots';
 
 export function getStaticPaths() {
   return bots.map((bot) => ({ params: { slug: bot.slug }, props: { bot } }));
@@ -12,6 +11,4 @@ export function getStaticPaths() {
 const { bot } = Astro.props;
 ---
 
-{bot.slug === VANILLATE_PRODUCT
-  ? <RedirectStub to="/discord/fitur/" linkLabel={bot.name} />
-  : <ProductPage bot={bot} />}
+<RedirectStub to={`/products/${bot.slug}`} linkLabel={bot.name} />

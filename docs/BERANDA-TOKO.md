@@ -49,10 +49,12 @@ Halaman lama tidak dihapus karena dipakai dari luar website:
 | `/chat`, serta `/products/vanillateID/` dan `/faq/vanillate-id/` (pengalihan) | Tautan dari bot |
 | `/topup/invoice/?id=…&k=…` | Email invoice pembeli |
 | `/topup/beli/?g=…` | Kartu katalog |
-| `/blog/*`, `/partnership/*`, `/admin/*` | Mesin pencari, portal partner, CMS |
+| `/partnership/*` (pengalihan ke `/studio/kerja-sama`) | Tombol broadcast Discord dan email partner |
+| `/blog/*`, `/admin/*` | Mesin pencari, CMS |
 
 `/about` dialihkan ke `/studio` (2026-12-24). `/team`, `/changelog`, dan `/faq`
-tetap di alamatnya dan ditautkan dari menu Studio atau Discord.
+pindah ke `/studio` atau `/discord`, alamat lamanya tetap sebagai pengalihan
+(`docs/KATEGORI-SITUS.md`).
 
 **`/topup/faq`, `/topup/refund`, `/topup/ketentuan`, dan `/topup/kontak` dipakai
 untuk verifikasi payment gateway** (keputusan pemilik 2026-12-24): isinya boleh
@@ -63,7 +65,7 @@ Dijaga `tests/sections.test.ts`.
 
 - Seksi beranda: angka komunitas, penghitung game live, kartu bot besar,
   Tentang Kita dan prinsip, marquee Showcase Server, ajakan Gabung Discord.
-- Showcase Server sekarang hanya di `/products/vanillateID/`. Teks di dashboard
+- Showcase Server sekarang hanya di `/discord/fitur/`. Teks di dashboard
   › Share Server ikut diubah (`src/lib/dashboard/share-server.ts`) dan
   `docs/SHOWCASE-SERVER.md` disesuaikan.
 

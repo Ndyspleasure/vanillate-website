@@ -25,6 +25,13 @@ export const MOVED: Record<string, string> = {
   '/changelog': '/discord/pembaruan',
   '/terms': '/discord/ketentuan',
   '/terms-matchmaking': '/discord/ketentuan-matchmaking',
+  // Halaman Studio (2026-12-24). Yang khusus harus di atas awalan umumnya.
+  '/products/vanillatehandsigncamera': '/studio/produk/hand-sign-camera',
+  '/products': '/studio/produk',
+  '/faq': '/studio/panduan',
+  '/team': '/studio/pengurus',
+  '/founder/andi-kurniawan': '/studio/founder',
+  '/partnership': '/studio/kerja-sama',
 };
 
 /**
@@ -39,13 +46,14 @@ export function canonicalPath(path: string): string {
   let p = asli.replace(/\/+$/, '');
   if (!p) return `/${sisa}`;
   if (p === '/admin' || p.startsWith('/admin/')) return path;
+  if (/\.[a-z0-9]+$/i.test(p)) return p + sisa; // berkas (gambar, rss) tidak ikut pindah
   for (const [lama, baru] of Object.entries(MOVED)) {
     if (p === lama || p.startsWith(`${lama}/`)) {
       p = baru + p.slice(lama.length);
       break;
     }
   }
-  return (/\.[a-z0-9]+$/i.test(p) ? p : `${p}/`) + sisa;
+  return `${p}/${sisa}`;
 }
 
 const SITUS = /^https:\/\/vanillate\.id(?=[/?#]|$)/i;
@@ -57,10 +65,10 @@ export function canonicalSiteUrl(href: string): string {
 
 /** Halaman yang tidak masuk sitemap: area login, noindex, dan pengalihan. Dicocokkan per ruas alamat. */
 const TANPA_SITEMAP = [
-  '/admin', '/oauth', '/izin', '/discord/dashboard', '/partnership/masuk', '/partnership/dashboard',
+  '/admin', '/oauth', '/izin', '/discord/dashboard', '/studio/kerja-sama/masuk', '/studio/kerja-sama/dashboard',
   '/blog/masuk', '/blog/dashboard', '/blog/tag', '/chat',
   '/topup/beli', '/topup/invoice', '/topup/riwayat',
-  '/about', '/bots', '/docs', '/products/vanillatehandsigncamera',
+  '/about', '/bots', '/docs',
 ];
 
 export function inSitemap(pathname: string): boolean {

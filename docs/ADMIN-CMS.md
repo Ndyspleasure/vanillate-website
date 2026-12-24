@@ -591,7 +591,7 @@ struktur.
 
 - **Admin** — `/admin/partnership` dengan tab: Overview, Broadcast DM, Active Players,
   Campaign History, Produk & Harga, **Kategori**, Lobby Bot, Templates, Settings.
-- **Publik** — `/partnership`, halaman penjualan: hero, bukti jangkauan, kartu produk + harga,
+- **Publik** — `/studio/kerja-sama`, halaman penjualan: hero, bukti jangkauan, kartu produk + harga,
   info program, benefit, cara kerja, FAQ, CTA.
 
 ### Alur broadcast
@@ -607,7 +607,7 @@ Active Players → Copy User IDs → Broadcast DM → paste → validasi & dedup
    → completed  →  terlihat di Campaign History
 ```
 
-Penerima broadcast menekan tombol **Partnership** → mendarat di `/partnership`.
+Penerima broadcast menekan tombol **Partnership** → mendarat di `/studio/kerja-sama`.
 
 ### Tabel (bagian 10 schema)
 
@@ -675,7 +675,7 @@ Per produk, admin bisa mengganti tujuan tombol ke URL kustom (`cta_mode = url`, 
 
 ### SEO
 
-`/partnership` memasang structured data khusus lewat slot `head` di `BaseLayout`:
+`/studio/kerja-sama` memasang structured data khusus lewat slot `head` di `BaseLayout`:
 `Service` + **`Offer` per produk** (harga dari CMS → berpeluang rich result harga), `FAQPage`
 (berpeluang accordion di hasil pencarian), dan `BreadcrumbList`. SEO title/description/OG image
 juga diatur dari CMS. Halaman ini masuk `nav` dan sitemap.
@@ -684,7 +684,7 @@ juga diatur dari CMS. Halaman ini masuk `nav` dan sitemap.
 
 ## 13. Partnership di Lobby Bot
 
-Selain halaman publik `/partnership`, Partnership punya "panggung" di dalam permainan:
+Selain halaman publik `/studio/kerja-sama`, Partnership punya "panggung" di dalam permainan:
 bot menampilkan **Dashboard Partnership** sebagai pesan **terpisah** tepat di bawah
 Dashboard Lobby. Semua isinya dikelola dari `/admin/partnership/lobby` — tidak ada
 nama partner, harga, satuan, atau minimum order yang ditulis di kode bot.
@@ -734,7 +734,7 @@ tiga tempat sekaligus supaya tidak pernah berbeda:
 | Tempat | Yang mengikuti kategori |
 |---|---|
 | CMS | Section per kategori di tab **Produk & Harga** dan **Lobby Bot** (tidak lagi satu daftar panjang) |
-| Halaman publik `/partnership` | Pengelompokan kartu paket (setelah build) |
+| Halaman publik `/studio/kerja-sama` | Pengelompokan kartu paket (setelah build) |
 | Dashboard Partnership di bot | Header kelompok di embed + pengelompokan baris tombol |
 
 | Kolom | Peran |
@@ -752,7 +752,7 @@ section **Lainnya** sampai admin memindahkannya.
 
 ---
 
-## 14. Konten halaman publik `/partnership`
+## 14. Konten halaman publik `/studio/kerja-sama`
 
 Seluruh isi halaman penjualan dikelola dari **Partnership → Settings** (bagian
 *Konten publik*) dan disimpan sebagai satu JSON di `partnership_page.content`.
@@ -969,9 +969,9 @@ FAQ
 Satu FAQ = satu halaman publik dengan URL sendiri:
 
 ```
-/faq                                    pusat panduan + pencarian
-/faq/vanillate-id                       daftar FAQ satu kategori
-/faq/vanillate-id/cara-bermain          jawaban lengkap (target deep link)
+/studio/panduan                                    pusat panduan + pencarian
+/studio/panduan/<kategori>                         daftar FAQ satu kategori (bot: /discord/panduan)
+/studio/panduan/<kategori>/<slug>                  jawaban lengkap (target deep link)
 ```
 
 ### Alur data
@@ -987,7 +987,7 @@ Satu FAQ = satu halaman publik dengan URL sendiri:
    src/data/synced/faq.json  ─── di-commit bila berubah
               │
               ▼
-   Build: halaman /faq, /faq/<kategori>, /faq/<kategori>/<slug>
+   Build: halaman /studio/panduan, /studio/panduan/<kategori>, /studio/panduan/<kategori>/<slug>
 ```
 
 Sama seperti konten lain, perubahan **tidak langsung tampil** — lihat bagian 6
@@ -1056,7 +1056,7 @@ Tiga lapis penjagaan supaya tautan panduan tidak berujung 404:
    stub redirect ke FAQ, lengkap dengan pemetaan anchor section lama
    (mis. `/docs/sambung-kata#event-spesial`).
 3. **Tautan dari halaman lain** → dibangun lewat helper (`<FAQLink>`,
-   `faqUrl()`, `resolveFaqUrl()`), yang jatuh ke halaman kategori lalu ke `/faq`
+   `faqUrl()`, `resolveFaqUrl()`), yang jatuh ke halaman kategori lalu ke `/studio/panduan`
    bila FAQ yang dirujuk tidak ditemukan.
 
 ### Menautkan panduan dari halaman mana pun

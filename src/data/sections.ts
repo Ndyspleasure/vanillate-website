@@ -151,10 +151,10 @@ export const sections: Record<SectionId, Section> = {
     ogImageAlt: 'Vanillate Studio',
     nav: [
       { label: 'Tentang', href: '/studio' },
-      { label: 'Produk', href: '/products' },
-      { label: 'Pengurus', href: '/team' },
+      { label: 'Produk', href: '/studio/produk' },
+      { label: 'Pengurus', href: '/studio/pengurus' },
       { label: 'Blog', href: '/blog' },
-      { label: 'Kerja Sama', href: '/partnership' },
+      { label: 'Kerja Sama', href: '/studio/kerja-sama' },
     ],
     cta: { label: 'Hubungi Kami', href: '/studio/bantuan' },
     footer: [
@@ -162,23 +162,23 @@ export const sections: Record<SectionId, Section> = {
         title: 'Studio',
         links: [
           { label: 'Tentang Kami', href: '/studio' },
-          { label: 'Produk', href: '/products' },
-          { label: 'Pengurus', href: '/team' },
+          { label: 'Produk', href: '/studio/produk' },
+          { label: 'Pengurus', href: '/studio/pengurus' },
           { label: 'Blog', href: '/blog' },
         ],
       },
       {
         title: 'Kerja Sama',
         links: [
-          { label: 'Semua Kerja Sama', href: '/partnership' },
-          { label: 'Campaign Discord', href: '/partnership/campaign' },
-          { label: 'Hosting dan Bot', href: '/partnership/jasa' },
+          { label: 'Semua Kerja Sama', href: '/studio/kerja-sama' },
+          { label: 'Campaign Discord', href: '/studio/kerja-sama/campaign' },
+          { label: 'Hosting dan Bot', href: '/studio/kerja-sama/jasa' },
         ],
       },
       {
         title: 'Bantuan',
         links: [
-          { label: 'Panduan Produk', href: '/faq' },
+          { label: 'Panduan Produk', href: '/studio/panduan' },
           { label: 'Hubungi Kami', href: '/studio/bantuan' },
           { label: 'Kebijakan Privasi', href: '/privacy' },
         ],
@@ -212,8 +212,8 @@ export function sectionFor(pathname: string, base = ''): Section {
   return sections.studio;
 }
 
-/** Menu aktif: beranda dan /discord hanya cocok persis (menu lain ada di bawahnya), sisanya termasuk halaman di bawahnya. */
+/** Menu aktif: beranda, /discord, dan /studio hanya cocok persis (menu lain ada di bawahnya), sisanya termasuk halaman di bawahnya. */
 export function isActiveLink(pathname: string, href: string, base = ''): boolean {
   const path = normalizePath(pathname, base);
-  return href === '/' || href === '/discord' ? path === href : under(path, href);
+  return href === '/' || href === '/discord' || href === '/studio' ? path === href : under(path, href);
 }

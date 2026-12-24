@@ -1,0 +1,13 @@
+---
+// /studio/produk/<slug> (dulu /products/<slug>). Vanillate.ID ada di /discord/fitur.
+import ProductPage from '@components/pages/ProductPage.astro';
+import { bots, VANILLATE_PRODUCT } from '@data/bots';
+
+export function getStaticPaths() {
+  return bots.filter((bot) => bot.slug !== VANILLATE_PRODUCT).map((bot) => ({ params: { slug: bot.slug }, props: { bot } }));
+}
+
+const { bot } = Astro.props;
+---
+
+<ProductPage bot={bot} />

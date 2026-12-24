@@ -1,0 +1,14 @@
+---
+// /studio/panduan/<kategori>/<slug> (dulu /faq/...). Panduan bot ada di /discord/panduan.
+import FaqDetailPage from '@components/pages/FaqDetailPage.astro';
+import { faqCategories, faqDetailPages } from '@data/faq';
+import { BOT_FAQ_CATEGORY } from '@data/moved';
+
+export function getStaticPaths() {
+  return faqCategories.filter((c) => c.slug !== BOT_FAQ_CATEGORY).flatMap((c) =>
+    faqDetailPages(c.slug).map((h) => ({ params: { category: c.slug, slug: h.slug }, props: h.props })),
+  );
+}
+---
+
+<FaqDetailPage {...Astro.props} />

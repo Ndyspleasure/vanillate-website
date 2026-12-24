@@ -49,7 +49,7 @@ type RawMember = {
 
 const PROFILE_TYPES: readonly ProfileType[] = ['custom', 'discord', 'whatsapp', 'instagram'];
 
-export const teamUrl = '/team';
+export const teamUrl = '/studio/pengurus';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Default profile SVG (Discord / WhatsApp / Instagram).

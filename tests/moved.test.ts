@@ -1,4 +1,4 @@
-// Alamat yang pindah ke /discord (src/data/moved.ts, docs/KATEGORI-SITUS.md).
+// Alamat yang pindah ke /discord dan /studio (src/data/moved.ts, docs/KATEGORI-SITUS.md).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -13,6 +13,14 @@ test('alamat lama menjadi alamat baru, query dan anchor ikut', () => {
     '/changelog/': '/discord/pembaruan/',
     '/terms#wallet': '/discord/ketentuan/#wallet',
     '/terms-matchmaking': '/discord/ketentuan-matchmaking/',
+    '/products': '/studio/produk/',
+    '/products/science': '/studio/produk/science/',
+    '/products/vanillatehandsigncamera/': '/studio/produk/hand-sign-camera/',
+    '/faq?q=boost': '/studio/panduan/?q=boost',
+    '/faq/umum/apa-itu': '/studio/panduan/umum/apa-itu/',
+    '/team/': '/studio/pengurus/',
+    '/founder/andi-kurniawan': '/studio/founder/',
+    '/partnership/masuk/': '/studio/kerja-sama/masuk/',
   };
   for (const [dari, ke] of Object.entries(kasus)) {
     assert.equal(canonicalPath(dari), ke);
@@ -25,7 +33,7 @@ test('garis miring penutup hanya untuk halaman', () => {
   assert.equal(canonicalPath('/#katalog'), '/#katalog');
   assert.equal(canonicalPath('/blog'), '/blog/');
   assert.equal(canonicalPath('/support?invoice=A#lapor-pesanan'), '/support/?invoice=A#lapor-pesanan');
-  for (const p of ['/og-store.png', '/blog/rss.xml', '/admin', '/admin/faq/bot', '/termsx/']) assert.equal(canonicalPath(p), p);
+  for (const p of ['/og-store.png', '/founder/andi-kurniawan.png', '/logos/horizontal/light/header-48px@2x.png', '/blog/rss.xml', '/admin', '/admin/faq/bot', '/termsx/']) assert.equal(canonicalPath(p), p);
 });
 
 test('alamat yang tidak boleh pindah tetap', () => {
@@ -34,10 +42,10 @@ test('alamat yang tidak boleh pindah tetap', () => {
 
 test('setiap alamat lama masih punya halaman pengalihan', () => {
   for (const lama of Object.keys(MOVED)) {
-    if (/^\/(products|faq)\//.test(lama)) continue; // dibangun dari rute dinamis
+    if (/^\/(products|faq)\/(vanillate|sambung-kata)/i.test(lama)) continue; // dibangun dari rute dinamis atau data
     const f = [`src/pages${lama}.astro`, `src/pages${lama}/index.astro`].find((x) => existsSync(x));
     assert.ok(f, lama);
-    assert.match(readFileSync(f!, 'utf8'), /<RedirectStub to="\/discord\//, lama);
+    assert.match(readFileSync(f!, 'utf8'), /<RedirectStub to="\/(discord|studio)\//, lama);
   }
   assert.match(readFileSync('src/pages/dashboard/server.astro', 'utf8'), /\/discord\/dashboard\/server\//);
   const stub = readFileSync('src/components/RedirectStub.astro', 'utf8');
@@ -48,8 +56,8 @@ test('setiap alamat lama masih punya halaman pengalihan', () => {
 
 test('sitemap: hanya halaman publik yang bukan pengalihan', () => {
   // Artikel ini pernah hilang dari sitemap karena slug-nya diawali "dashboard".
-  for (const p of ['/', '/blog/', '/blog/dashboard-sambung-kata-cara-memanfaatkan-fitur/', '/blog/admin-discord/', '/discord/fitur/', '/discord/panduan/apa-itu/', '/topup/ketentuan/', '/partnership/']) assert.equal(inSitemap(p), true, p);
-  for (const p of ['/chat/', '/blog/masuk/', '/blog/dashboard/', '/blog/tag/ai/', '/dashboard/', '/discord/dashboard/server/', '/terms/', '/faq/vanillate-id/apa-itu/', '/topup/', '/topup/invoice/', '/admin/faq/']) assert.equal(inSitemap(p), false, p);
+  for (const p of ['/', '/blog/', '/blog/dashboard-sambung-kata-cara-memanfaatkan-fitur/', '/blog/admin-discord/', '/discord/fitur/', '/discord/panduan/apa-itu/', '/topup/ketentuan/', '/studio/kerja-sama/', '/studio/produk/science/', '/studio/panduan/']) assert.equal(inSitemap(p), true, p);
+  for (const p of ['/chat/', '/blog/masuk/', '/blog/dashboard/', '/blog/tag/ai/', '/dashboard/', '/discord/dashboard/server/', '/terms/', '/team/', '/products/', '/partnership/', '/studio/kerja-sama/masuk/', '/studio/kerja-sama/dashboard/', '/faq/vanillate-id/apa-itu/', '/topup/', '/topup/invoice/', '/admin/faq/']) assert.equal(inSitemap(p), false, p);
 });
 
 test('tautan lengkap ke situs sendiri dirapikan, situs lain tidak', () => {

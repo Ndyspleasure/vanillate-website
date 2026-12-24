@@ -1,9 +1,9 @@
-# Portal Partner (`/partnership/masuk`)
+# Portal Partner (`/studio/kerja-sama/masuk`)
 
 Status: **dibangun** (disetujui pemilik 2026-11-11). Sisi bot: handler `partner.order.report` di repo Vanillate.ID (`src/cms/handlers/partner.js`).
 
 ## Tujuan
-Partner yang sudah memesan lewat WhatsApp masuk ke `/partnership/masuk`, mencatat
+Partner yang sudah memesan lewat WhatsApp masuk ke `/studio/kerja-sama/masuk`, mencatat
 pesanan di form, dan melihat riwayat serta status pesanan **miliknya sendiri**.
 Setiap pesanan baru dilaporkan bot Vanillate.ID ke channel Discord
 `1570076513230131210`. Tidak ada pembayaran online. WhatsApp tetap jalur pesan utama.
@@ -19,7 +19,7 @@ Setiap pesanan baru dilaporkan bot Vanillate.ID ke channel Discord
 
 ## Alur
 1. Owner membuat akun di `/admin/partnership/partners` (username, nama tampilan, password awal).
-2. Partner login di `/partnership/masuk`. Login pertama **wajib ganti username dan password**.
+2. Partner login di `/studio/kerja-sama/masuk`. Login pertama **wajib ganti username dan password**.
 3. Dashboard: form catatan pesanan (dengan pratinjau) dan riwayat pesanan + status.
 4. Pesanan disimpan, trigger mengantre perintah bot, bot mengirim kartu ke channel laporan.
 5. Owner/admin mengubah status pesanan di CMS (`dicatat`, `diproses`, `berjalan`, `selesai`, `dibatalkan`). Partner melihat statusnya.
@@ -60,7 +60,7 @@ Tanpa polling dan tanpa snapshot dorong. Database hanya disentuh saat login, saa
 ## Tahap
 1. SQL + rollback + tes (`supabase/partner-portal*.sql`, `supabase/tests/`).
 2. Edge Function `partner-admin` + tes logika.
-3. Halaman `/partnership/masuk`, dashboard, dan pratinjau.
+3. Halaman `/studio/kerja-sama/masuk`, dashboard, dan pratinjau.
 4. Halaman CMS `/admin/partnership/partners` dan status pesanan.
 5. Handler bot di repo Vanillate.ID + tes.
 
