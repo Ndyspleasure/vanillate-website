@@ -1,10 +1,8 @@
 ---
-// /faq/<kategori>/<slug>. Panduan bot pindah ke /discord/panduan/<slug>
-// (src/data/moved.ts), alamat lamanya tinggal pengalihan.
-import FaqDetailPage from '@components/pages/FaqDetailPage.astro';
+// Alamat lama /faq/<kategori>/<slug>, pindah ke /studio/panduan/<kategori>/<slug>
+// atau /discord/panduan/<slug> untuk bot (src/data/moved.ts). Jangan dihapus.
 import RedirectStub from '@components/RedirectStub.astro';
 import { faqCategories, faqDetailPages, faqUrl } from '@data/faq';
-import { BOT_FAQ_CATEGORY } from '@data/moved';
 
 export function getStaticPaths() {
   return faqCategories.flatMap((c) =>
@@ -12,9 +10,7 @@ export function getStaticPaths() {
   );
 }
 
-const props = Astro.props;
+const { faq } = Astro.props;
 ---
 
-{props.kategori.slug === BOT_FAQ_CATEGORY
-  ? <RedirectStub to={faqUrl(props.faq.category, props.faq.slug)} linkLabel={props.faq.question} />
-  : <FaqDetailPage {...props} />}
+<RedirectStub to={faqUrl(faq.category, faq.slug)} linkLabel={faq.question} />

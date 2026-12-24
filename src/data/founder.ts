@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────────────────
 // FOUNDER — sumber kebenaran tunggal untuk profil pendiri Vanillate Studio.
-// Dipakai oleh section Founder di /studio, halaman /founder/andi-kurniawan,
+// Dipakai oleh section Founder di /studio, halaman /studio/founder,
 // serta structured data (Schema.org Person). Fakta konsisten dengan personal
 // website Founder (personal.andikurniawan.vanillate.id).
 // ─────────────────────────────────────────────────────────────────────────
@@ -75,4 +75,4 @@ export const founder = {
   email: 'andi@vanillate.id',
 } as const;
 
-export const founderUrl = `/founder/${founder.slug}`;
+export const founderUrl = '/studio/founder';

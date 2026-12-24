@@ -1,17 +1,14 @@
 ---
-// /faq/<kategori>. Panduan bot pindah ke /discord/panduan (src/data/moved.ts).
-import FaqCategoryPage from '@components/pages/FaqCategoryPage.astro';
+// Alamat lama /faq/<kategori>, pindah ke /studio/panduan/<kategori> atau
+// /discord/panduan untuk bot (src/data/moved.ts). Jangan dihapus.
 import RedirectStub from '@components/RedirectStub.astro';
-import { faqCategories, faqCategoryProps } from '@data/faq';
-import { BOT_FAQ_CATEGORY } from '@data/moved';
+import { faqCategories, faqCategoryUrl } from '@data/faq';
 
 export function getStaticPaths() {
-  return faqCategories.map((c) => ({ params: { category: c.slug }, props: faqCategoryProps(c) }));
+  return faqCategories.map((c) => ({ params: { category: c.slug }, props: { c } }));
 }
 
-const props = Astro.props;
+const { c } = Astro.props;
 ---
 
-{props.kategori.slug === BOT_FAQ_CATEGORY
-  ? <RedirectStub to="/discord/panduan/" linkLabel="Panduan Vanillate.ID" />
-  : <FaqCategoryPage {...props} />}
+<RedirectStub to={faqCategoryUrl(c.slug)} linkLabel="Panduan" />

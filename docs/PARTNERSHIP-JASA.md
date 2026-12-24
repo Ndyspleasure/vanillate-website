@@ -2,10 +2,10 @@
 
 | URL | Isi | Sumber isi |
 |---|---|---|
-| `/partnership` | Hub: filosofi kerja sama dan pengarah ke dua jalur, tanpa fitur dan harga | Teks di `src/pages/partnership.astro` (tanpa database) |
-| `/partnership/campaign` | Campaign: broadcast DM dan Lobby (dulu halaman `/partnership`) | CMS `/admin/partnership/products` dan `/settings`, tabel `partnership_*` |
-| `/partnership/jasa` | Jasa: hosting bot dan pembuatan bot | CMS `/admin/partnership/jasa`, tabel `partnership_jasa_page` |
-| `/partnership/masuk`, `/partnership/dashboard` | Portal Partner, tidak berubah (rencana: satu dashboard untuk Campaign dan Jasa) | `docs/PARTNER-PORTAL.md` |
+| `/studio/kerja-sama` | Hub: filosofi kerja sama dan pengarah ke dua jalur, tanpa fitur dan harga | Teks di `src/pages/studio/kerja-sama/index.astro` (tanpa database) |
+| `/studio/kerja-sama/campaign` | Campaign: broadcast DM dan Lobby (dulu halaman `/partnership`) | CMS `/admin/partnership/products` dan `/settings`, tabel `partnership_*` |
+| `/studio/kerja-sama/jasa` | Jasa: hosting bot dan pembuatan bot | CMS `/admin/partnership/jasa`, tabel `partnership_jasa_page` |
+| `/studio/kerja-sama/masuk`, `/studio/kerja-sama/dashboard` | Portal Partner, tidak berubah (rencana: satu dashboard untuk Campaign dan Jasa) | `docs/PARTNER-PORTAL.md` |
 
 ## Jasa
 
