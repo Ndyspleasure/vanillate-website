@@ -45,21 +45,19 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
 >
   <!-- HERO -->
   <section class="relative overflow-hidden pt-20 pb-12 md:pt-28">
-    <div class="aurora bg-amber-500/25 h-[420px] w-[420px] top-[-120px] left-[5%]" aria-hidden="true"></div>
 
     <div class="container-page relative">
       <div class="grid items-center gap-10 lg:grid-cols-[1fr_auto]">
         <div class="min-w-0">
-      <p class="eyebrow mb-6 animate-fade-up">FAQ</p>
-      <h1 class="font-display font-semibold tracking-tightest text-[clamp(2.25rem,6vw,4.5rem)] leading-[1.02] max-w-4xl animate-fade-up">
-        Semua panduan,<br />satu <span class="italic text-amber-600 dark:text-amber-500">tempat</span>.
+      <h1 class="font-display font-semibold tracking-tightest text-[clamp(2.25rem,6vw,4.5rem)] leading-[1.02] max-w-4xl">
+        Panduan dan FAQ
       </h1>
-      <p class="mt-6 max-w-2xl text-lg text-ink-600 dark:text-cream-200/80 leading-relaxed animate-fade-up" style="animation-delay: 0.1s">
+      <p class="mt-6 max-w-2xl text-lg text-ink-600 dark:text-cream-200/80 leading-relaxed">
         Cara pakai, mekanik permainan, akun dan data, sampai langkah pertama saat ada kendala. Cari pertanyaanmu, atau telusuri lewat kategori di bawah.
       </p>
 
       <!-- PENCARIAN -->
-      <div class="mt-8 max-w-xl animate-fade-up" style="animation-delay: 0.15s">
+      <div class="mt-8 max-w-xl">
         <label for="faq-cari" class="sr-only">Cari FAQ</label>
         <div class="relative">
           <svg class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-400 dark:text-cream-300/40" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
@@ -71,20 +69,10 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
             class="w-full rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/50 dark:bg-ink-900/50 pl-11 pr-4 py-3.5 text-sm outline-none focus:border-amber-500 transition-colors"
           />
         </div>
-        <p id="faq-hitung" class="mt-2 text-xs text-ink-500 dark:text-cream-300/60" role="status" aria-live="polite"></p>
+        <p id="faq-hitung" class="mt-2 text-xs text-ink-500 dark:text-cream-300/70" role="status" aria-live="polite"></p>
       </div>
 
-      <div class="mt-6 flex flex-wrap gap-3 animate-fade-up" style="animation-delay: 0.2s">
-        <span class="inline-flex items-center gap-2 rounded-full border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/50 dark:bg-ink-900/50 px-4 py-2 text-sm">
-          {kategori.length} kategori
-        </span>
-        <span class="inline-flex items-center gap-2 rounded-full border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/50 dark:bg-ink-900/50 px-4 py-2 text-sm">
-          {faqs.length} pertanyaan terjawab
-        </span>
-        <span class="inline-flex items-center gap-2 rounded-full border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/50 dark:bg-ink-900/50 px-4 py-2 text-sm">
-          Selalu diperbarui
-        </span>
-      </div>
+      <p class="mt-4 text-sm text-ink-600 dark:text-cream-200/80">{faqs.length} pertanyaan dalam {kategori.length} kategori.</p>
         </div>
         <div class="hidden lg:flex justify-self-end">
           <Vani expression="thinking" size="lg" animation="subtle" alt="" />
@@ -101,7 +89,7 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
       <Vani expression="thinking" size="md" animation="subtle" alt="" />
       <div>
         <p class="font-display text-lg font-semibold tracking-tightest">FAQ tidak ditemukan.</p>
-        <p class="mt-2 text-sm text-ink-500 dark:text-cream-300/60" data-noresult-hint>Coba gunakan kata kunci lainnya.</p>
+        <p class="mt-2 text-sm text-ink-500 dark:text-cream-300/70" data-noresult-hint>Coba gunakan kata kunci lainnya.</p>
       </div>
     </div>
   </section>
@@ -110,7 +98,7 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
   <div id="faq-jelajah">
     <section class="container-page pb-8">
       {kategori.length === 0 ? (
-        <p class="rounded-2xl border border-ink-900/10 dark:border-cream-100/10 px-6 py-16 text-center text-ink-500 dark:text-cream-300/60">
+        <p class="rounded-2xl border border-ink-900/10 dark:border-cream-100/10 px-6 py-16 text-center text-ink-500 dark:text-cream-300/70">
           Belum ada panduan tersedia.
         </p>
       ) : (
@@ -124,7 +112,7 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
                 <Icon name={c.icon as IconName} class="h-6 w-6" />
               </span>
               <div class="flex-1 min-w-0">
-                <p class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-500 dark:text-cream-300/60 mb-1">
+                <p class="text-xs text-ink-500 dark:text-cream-300/70 mb-1">
                   {faqsByCategory(c.slug).length} pertanyaan
                 </p>
                 <h2 class="font-display text-xl font-semibold tracking-tightest mb-1 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
@@ -144,12 +132,11 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
       <section class="container-page py-20 border-t border-ink-900/10 dark:border-cream-100/10">
         <div class="grid gap-12 md:grid-cols-3">
           <div class="md:col-span-1 reveal">
-            <p class="eyebrow mb-3">Langsung Loncat</p>
             <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">
-              Topik yang paling sering dibuka.
+              Mulai dari sini
             </h2>
             <p class="mt-4 text-ink-600 dark:text-cream-200/80 leading-relaxed">
-              Sudah tahu yang kamu cari? Buka langsung jawabannya.
+              Pertanyaan pembuka dari tiap kategori.
             </p>
           </div>
           <div class="md:col-span-2 grid gap-3 sm:grid-cols-2">
@@ -159,12 +146,9 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
                 class="reveal group flex items-center gap-3 rounded-xl border border-ink-900/10 dark:border-cream-100/10 px-4 py-3.5 hover:border-amber-500/50 transition-colors"
                 style={`--reveal-delay: ${i * 60}ms`}
               >
-                <span class="flex h-8 w-8 flex-none items-center justify-center rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400" aria-hidden="true">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10M7 17 17 7"/></svg>
-                </span>
                 <span class="flex-1 min-w-0">
                   <span class="block text-sm font-medium text-ink-800 dark:text-cream-100 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">{t.faq.question}</span>
-                  <span class="block font-mono text-[10px] uppercase tracking-wider text-ink-500 dark:text-cream-300/60">{t.kategori.name}</span>
+                  <span class="block text-xs text-ink-500 dark:text-cream-300/70">{t.kategori.name}</span>
                 </span>
               </a>
             ))}
@@ -175,16 +159,16 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
 
     <!-- CTA -->
     <section class="container-page py-20 border-t border-ink-900/10 dark:border-cream-100/10 pb-24">
-      <div class="rounded-3xl border border-ink-900/10 dark:border-cream-100/10 p-10 md:p-12 reveal">
+      <div class="rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-10 md:p-12 reveal">
         <div class="max-w-2xl">
           <h2 class="font-display text-2xl md:text-4xl font-semibold tracking-tightest mb-4">
-            Masih ada yang mengganjal?
+            Belum terjawab?
           </h2>
           <p class="text-lg text-ink-600 dark:text-cream-200/80 leading-relaxed mb-8">
-            Kalau FAQ belum menjawab pertanyaanmu, tim kami siap membantu langsung. Ceritakan kendalamu lewat halaman bantuan, atau sapa kami di server Discord.
+            Ceritakan kendalamu lewat halaman bantuan, atau tanya di server Discord kami.
           </p>
           <div class="flex flex-wrap gap-3">
-            <a href={url(help)} class="inline-flex items-center gap-2 rounded-full bg-ink-900 dark:bg-amber-500 text-cream-50 dark:text-ink-950 px-6 py-3 text-sm font-medium hover:-translate-y-0.5 transition-transform">
+            <a href={url(help)} class="inline-flex items-center gap-2 rounded-full bg-ink-900 dark:bg-amber-500 text-cream-50 dark:text-ink-950 px-6 py-3 text-sm font-medium hover:opacity-90 transition-opacity">
               Buka halaman bantuan
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
             </a>
@@ -230,7 +214,7 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
 
   function kartu(r: Row): string {
     return `<a href="${esc(r.u)}" class="group rounded-2xl border border-ink-900/10 dark:border-cream-100/10 px-5 py-4 hover:border-amber-500/50 transition-colors block">
-      <p class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-500 dark:text-cream-300/60 mb-1">${esc(r.c)}</p>
+      <p class="text-xs text-ink-500 dark:text-cream-300/70 mb-1">${esc(r.c)}</p>
       <p class="font-display font-semibold tracking-tightest group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">${esc(r.q)}</p>
       <p class="mt-1 text-sm text-ink-600 dark:text-cream-200/70 leading-relaxed">${esc(r.s)}</p>
     </a>`;

@@ -48,9 +48,9 @@ export const founder = {
 
   // Pengalaman / kapasitas.
   experience: [
-    { label: 'Owner', org: 'Vanillate Studio', period: '2026 — Kini' },
-    { label: 'Operations & Product', org: 'Vanillate Studio', period: '2026 — Kini' },
-    { label: 'Developer', org: 'Vanillate Studio', period: '2026 — Kini' },
+    { label: 'Owner', org: 'Vanillate Studio', period: 'sejak 2026' },
+    { label: 'Operations & Product', org: 'Vanillate Studio', period: 'sejak 2026' },
+    { label: 'Developer', org: 'Vanillate Studio', period: 'sejak 2026' },
   ],
 
   // Kontribusi utama terhadap Vanillate.

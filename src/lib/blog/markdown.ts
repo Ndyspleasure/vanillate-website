@@ -69,7 +69,7 @@ const C = {
   figure: 'my-8',
   img: 'w-full h-auto rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-100 dark:bg-ink-900',
   imgInline: 'inline-block max-w-full h-auto rounded-lg',
-  caption: 'mt-3 text-center text-sm text-ink-500 dark:text-cream-300/60',
+  caption: 'mt-3 text-center text-sm text-ink-500 dark:text-cream-300/70',
   strong: 'font-semibold text-ink-900 dark:text-cream-50',
   hr: 'my-10 border-ink-900/10 dark:border-cream-100/10',
 };

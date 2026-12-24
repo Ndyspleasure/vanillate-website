@@ -102,7 +102,7 @@ import ActivityMonitor from '@components/ActivityMonitor.astro';
   function renderDaftar() {
     const rooms: any[] = snap?.rooms ?? [];
     const baris = (r: any) => [
-      `<button type="button" data-game="${esc(r.gameId)}" class="font-mono text-xs underline decoration-dotted hover:text-amber-600">${esc(r.gameId)}</button>`,
+      `<button type="button" data-game="${esc(r.gameId)}" class="font-mono text-xs underline decoration-dotted hover:text-amber-600 dark:hover:text-amber-400">${esc(r.gameId)}</button>`,
       pill(modeLabel(r.mode), modeGroup(r.mode) === 'sambung' ? 'info' : 'muted'),
       `<span class="text-sm">${esc(r.guildName ?? '—')}</span><br><span class="text-xs ${KELAS.muted}">#${esc(r.channelName ?? r.channelId ?? '—')}</span>`,
       esc(jumlahPemain(r)),

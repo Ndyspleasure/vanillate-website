@@ -20,7 +20,7 @@ import {
 const INPUT =
   'w-full rounded-xl border border-ink-900/15 bg-cream-100/40 px-4 py-2.5 text-sm outline-none transition-colors focus:border-amber-500 dark:border-cream-100/15 dark:bg-ink-900/40';
 const LABEL = 'mb-1.5 block text-sm font-medium';
-const HINT = 'mt-1 text-xs text-ink-500 dark:text-cream-300/60';
+const HINT = 'mt-1 text-xs text-ink-500 dark:text-cream-300/70';
 const ERR = 'mt-1 text-xs text-red-600 dark:text-red-400';
 
 export interface PageOpts {
@@ -76,7 +76,7 @@ export async function mountLogin(o: PageOpts): Promise<void> {
           <button id="pl-submit" class="${BTN_PRIMARY} w-full" type="submit">Masuk</button>
         </form>
         ${forgotBox(o.whatsappUrl)}
-        <p class="mt-6 text-center text-sm text-ink-500 dark:text-cream-300/60">
+        <p class="mt-6 text-center text-sm text-ink-500 dark:text-cream-300/70">
           Belum jadi partner? <a class="underline" href="${esc(o.partnershipUrl)}">Lihat paket Partnership</a>.
         </p>
       </div>
@@ -194,18 +194,18 @@ function wireCredentials(root: HTMLElement, onDone: () => void): void {
 
 function campaignBlock(o: PartnerOrderRow, list: CampaignReport[]): string {
   if (isRiwayatSaja(o.product_key)) {
-    return `<p class="mt-3 text-xs text-ink-500 dark:text-cream-300/60">Paket Lobby dicatat sebagai riwayat pemesanan. Statusnya diperbarui oleh tim kami.</p>`;
+    return `<p class="mt-3 text-xs text-ink-500 dark:text-cream-300/70">Paket Lobby dicatat sebagai riwayat pemesanan. Statusnya diperbarui oleh tim kami.</p>`;
   }
   if (list.length === 0) return '';
   return `<div class="mt-3 rounded-xl bg-ink-900/5 p-3 dark:bg-cream-100/5">
-    <p class="text-xs font-semibold uppercase tracking-wider text-ink-500 dark:text-cream-300/60">Laporan campaign</p>
+    <p class="text-xs font-semibold uppercase tracking-wider text-ink-500 dark:text-cream-300/70">Laporan campaign</p>
     <ul class="mt-2 space-y-2 text-sm">
       ${list.map((c) => {
         const m = campaignStatusMeta(c.status);
         const waktu = c.completed_at ?? c.started_at ?? c.created_at;
         return `<li class="flex flex-wrap items-center justify-between gap-2">
           <span><span class="font-mono text-xs">${esc(c.broadcast_id)}</span> · ${esc(campaignSummary(c))}</span>
-          <span class="flex items-center gap-2">${pill(m.label, m.tone)}<span class="text-xs text-ink-500 dark:text-cream-300/60">${esc(new Date(waktu).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }))}</span></span>
+          <span class="flex items-center gap-2">${pill(m.label, m.tone)}<span class="text-xs text-ink-500 dark:text-cream-300/70">${esc(new Date(waktu).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }))}</span></span>
         </li>`;
       }).join('')}
     </ul>
@@ -219,9 +219,9 @@ function orderCard(o: PartnerOrderRow, kampanye: CampaignReport[] = []): string 
   return `<article class="${CARD} p-5">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <p class="text-xs text-ink-500 dark:text-cream-300/60">Pesanan #${o.id} · ${esc(dibuat)}</p>
+        <p class="text-xs text-ink-500 dark:text-cream-300/70">Pesanan #${o.id} · ${esc(dibuat)}</p>
         <h3 class="mt-0.5 font-semibold">${esc(o.brand_name)}</h3>
-        ${o.edit_count > 0 && o.edited_at ? `<p class="text-xs text-ink-500 dark:text-cream-300/60">Diubah ${o.edit_count}x, terakhir ${esc(new Date(o.edited_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }))}</p>` : ''}
+        ${o.edit_count > 0 && o.edited_at ? `<p class="text-xs text-ink-500 dark:text-cream-300/70">Diubah ${o.edit_count}x, terakhir ${esc(new Date(o.edited_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }))}</p>` : ''}
       </div>
       <div class="flex items-center gap-2">
         ${pill(m.label, m.tone)}
@@ -229,11 +229,11 @@ function orderCard(o: PartnerOrderRow, kampanye: CampaignReport[] = []): string 
       </div>
     </div>
     <dl class="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
-      <div><dt class="inline text-ink-500 dark:text-cream-300/60">Paket: </dt><dd class="inline">${esc(o.product_name)}</dd></div>
-      <div><dt class="inline text-ink-500 dark:text-cream-300/60">Jumlah: </dt><dd class="inline">${o.quantity.toLocaleString('id-ID')}${o.unit ? ' ' + esc(o.unit.toLowerCase()) : ''}</dd></div>
-      <div><dt class="inline text-ink-500 dark:text-cream-300/60">Harga satuan: </dt><dd class="inline">${esc(o.price_text)}</dd></div>
-      <div><dt class="inline text-ink-500 dark:text-cream-300/60">Total: </dt><dd class="inline font-semibold">${esc(o.total_text)}</dd></div>
-      <div class="sm:col-span-2"><dt class="inline text-ink-500 dark:text-cream-300/60">Jadwal: </dt><dd class="inline">${esc(jadwal)}</dd></div>
+      <div><dt class="inline text-ink-500 dark:text-cream-300/70">Paket: </dt><dd class="inline">${esc(o.product_name)}</dd></div>
+      <div><dt class="inline text-ink-500 dark:text-cream-300/70">Jumlah: </dt><dd class="inline">${o.quantity.toLocaleString('id-ID')}${o.unit ? ' ' + esc(o.unit.toLowerCase()) : ''}</dd></div>
+      <div><dt class="inline text-ink-500 dark:text-cream-300/70">Harga satuan: </dt><dd class="inline">${esc(o.price_text)}</dd></div>
+      <div><dt class="inline text-ink-500 dark:text-cream-300/70">Total: </dt><dd class="inline font-semibold">${esc(o.total_text)}</dd></div>
+      <div class="sm:col-span-2"><dt class="inline text-ink-500 dark:text-cream-300/70">Jadwal: </dt><dd class="inline">${esc(jadwal)}</dd></div>
     </dl>
     <p class="mt-3 text-sm text-ink-600 dark:text-cream-300/80">${esc(m.hint)}${o.status_note ? ' Catatan tim: ' + esc(o.status_note) : ''}</p>
     ${campaignBlock(o, kampanye)}
@@ -272,9 +272,9 @@ export async function mountDashboard(o: PageOpts): Promise<void> {
   root.innerHTML = `
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <p class="text-xs uppercase tracking-wider text-ink-500 dark:text-cream-300/60">Dashboard Partner</p>
+        <p class="text-xs uppercase tracking-wider text-ink-500 dark:text-cream-300/70">Dashboard Partner</p>
         <h1 class="font-display text-2xl font-semibold tracking-tightest">${esc(profile.display_name)}</h1>
-        <p class="text-xs text-ink-500 dark:text-cream-300/60">Masuk sebagai ${esc(profile.username)}</p>
+        <p class="text-xs text-ink-500 dark:text-cream-300/70">Masuk sebagai ${esc(profile.username)}</p>
       </div>
       <div class="flex gap-2">
         <button id="p-akun" type="button" class="${BTN_SECONDARY}">Ganti username/password</button>
@@ -432,7 +432,7 @@ export async function mountDashboard(o: PageOpts): Promise<void> {
     const box = root.querySelector<HTMLElement>('#p-layanan-list');
     if (!box) return;
     if (rows.length === 0) {
-      box.innerHTML = `<p class="text-sm text-ink-500 dark:text-cream-300/60 sm:col-span-2">Belum ada layanan berjalan. Layanan Lobby muncul di sini saat pesananmu mulai berjalan, dan Hosting Bot dicatat oleh tim kami.</p>`;
+      box.innerHTML = `<p class="text-sm text-ink-500 dark:text-cream-300/70 sm:col-span-2">Belum ada layanan berjalan. Layanan Lobby muncul di sini saat pesananmu mulai berjalan, dan Hosting Bot dicatat oleh tim kami.</p>`;
       return;
     }
     box.innerHTML = rows.map((r) => {
@@ -441,12 +441,12 @@ export async function mountDashboard(o: PageOpts): Promise<void> {
       return `<article class="${CARD} p-4">
         <div class="flex items-start justify-between gap-2">
           <div>
-            <p class="text-xs uppercase tracking-wider text-ink-500 dark:text-cream-300/60">${esc(serviceKindName(r.kind))}</p>
+            <p class="text-xs uppercase tracking-wider text-ink-500 dark:text-cream-300/70">${esc(serviceKindName(r.kind))}</p>
             <h3 class="font-medium">${esc(r.label)}</h3>
           </div>
           ${pill(m.label, tone)}
         </div>
-        <p class="mt-2 text-xs text-ink-500 dark:text-cream-300/60">${esc(formatDateId(r.starts_on))} sampai ${esc(formatDateId(r.ends_on))}</p>
+        <p class="mt-2 text-xs text-ink-500 dark:text-cream-300/70">${esc(formatDateId(r.starts_on))} sampai ${esc(formatDateId(r.ends_on))}</p>
       </article>`;
     }).join('');
   });

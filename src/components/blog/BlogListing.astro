@@ -47,11 +47,9 @@ const chip = (aktif: boolean) =>
 ---
 
 <section class="relative overflow-hidden pt-16 pb-10 md:pt-24">
-  <div class="aurora bg-amber-500/20 h-[380px] w-[380px] top-[-140px] left-[8%]" aria-hidden="true"></div>
-  <div class="aurora bg-teal-500/15 h-[320px] w-[320px] top-[20px] right-[2%]" style="animation-delay: -7s" aria-hidden="true"></div>
   <div class="container-page relative">
     {breadcrumb.length > 0 && (
-      <nav aria-label="Breadcrumb" class="mb-6 flex flex-wrap items-center gap-2 text-sm text-ink-500 dark:text-cream-300/60">
+      <nav aria-label="Breadcrumb" class="mb-6 flex flex-wrap items-center gap-2 text-sm text-ink-500 dark:text-cream-300/70">
         {breadcrumb.map((b, i) => (
           <>
             {i > 0 && <span aria-hidden="true">/</span>}
@@ -60,7 +58,7 @@ const chip = (aktif: boolean) =>
         ))}
       </nav>
     )}
-    <p class="eyebrow mb-5">{eyebrow}</p>
+    {breadcrumb.length > 0 && <p class="mb-2 text-sm font-medium text-ink-600 dark:text-cream-200/80">{eyebrow}</p>}
     <h1 class="font-display font-semibold tracking-tightest text-[clamp(2rem,5vw,3.75rem)] leading-[1.05] max-w-3xl">{title}</h1>
     {lead && <p class="mt-5 max-w-2xl text-lg text-ink-600 dark:text-cream-200/80 leading-relaxed">{lead}</p>}
 
@@ -83,7 +81,7 @@ const chip = (aktif: boolean) =>
   {posts.length === 0 ? (
     <div class="flex flex-col items-center gap-4 rounded-2xl border border-dashed border-ink-900/15 dark:border-cream-100/15 px-6 py-16 text-center">
       <Vani expression="sleeping" size="md" animation="subtle" alt="" />
-      <p class="text-ink-500 dark:text-cream-300/60">Belum ada artikel di sini. Segera hadir!</p>
+      <p class="text-ink-500 dark:text-cream-300/70">Belum ada artikel di sini.</p>
     </div>
   ) : (
     <>

@@ -109,7 +109,7 @@ export function kelompokkan<T extends { category?: string | null }>(
 /** Header section kategori: ikon + label + jumlah item + deskripsi. */
 export function headerKategori(cat: Kategori, jumlah: number): string {
   const desc = cat.description
-    ? `<p class="mt-0.5 text-sm text-ink-500 dark:text-cream-300/60">${esc(cat.description)}</p>`
+    ? `<p class="mt-0.5 text-sm text-ink-500 dark:text-cream-300/70">${esc(cat.description)}</p>`
     : '';
   return `
     <div class="flex items-start gap-3">
@@ -117,7 +117,7 @@ export function headerKategori(cat: Kategori, jumlah: number): string {
       <div class="min-w-0">
         <h3 class="font-display text-lg font-semibold tracking-tightest flex items-center">
           ${esc(cat.label)}
-          <span class="ml-2 rounded-full bg-ink-900/5 dark:bg-cream-100/10 px-2 py-0.5 text-xs font-medium text-ink-500 dark:text-cream-300/60">${jumlah}</span>
+          <span class="ml-2 rounded-full bg-ink-900/5 dark:bg-cream-100/10 px-2 py-0.5 text-xs font-medium text-ink-500 dark:text-cream-300/70">${jumlah}</span>
         </h3>
         ${desc}
       </div>

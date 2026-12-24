@@ -55,7 +55,7 @@ export function panelHtml(c: PageCtx): string {
       : `${rows.length} tujuan channel, tidak ada masalah yang terdeteksi.`;
   return `
     <p class="max-w-3xl text-sm text-ink-600 dark:text-cream-300">Peta lengkap channel yang dipakai setiap fitur bot di server ini, dicek dengan data Discord terakhir yang dikirim bot. Channel yang hilang atau izin bot yang kurang langsung kelihatan di sini. Ubah lewat Game Hub, Social Hub, atau submenu fiturnya di Server Hub.</p>
-    ${summary ? `<p class="mt-2 text-xs text-ink-500 dark:text-cream-300/60">${esc(summary)}</p>` : ''}
+    ${summary ? `<p class="mt-2 text-xs text-ink-500 dark:text-cream-300/70">${esc(summary)}</p>` : ''}
     ${
       reinvite || channelDenied || stale
         ? `<div class="mt-3 rounded-2xl border border-amber-500/30 bg-amber-500/[0.07] p-4 text-sm sm:p-5">
@@ -76,7 +76,7 @@ export function panelHtml(c: PageCtx): string {
     ${
       rows.length
         ? `<div class="${CARD} mt-4 overflow-hidden">
-            <div class="hidden gap-x-4 border-b border-ink-900/10 px-5 py-2.5 text-xs font-medium uppercase tracking-wide text-ink-500 md:grid md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.1fr)_auto] dark:border-cream-100/10 dark:text-cream-300/60" aria-hidden="true">
+            <div class="hidden gap-x-4 border-b border-ink-900/10 px-5 py-2.5 text-xs font-medium uppercase tracking-wide text-ink-500 md:grid md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.1fr)_auto] dark:border-cream-100/10 dark:text-cream-300/70" aria-hidden="true">
               <span>Fitur</span><span>Tujuan</span><span>Channel</span><span>Status</span><span class="w-9"></span>
             </div>
             <ul class="divide-y divide-ink-900/5 dark:divide-cream-100/5">${rows.join('')}</ul>

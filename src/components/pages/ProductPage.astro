@@ -60,7 +60,7 @@ const screenshots = bot.media.filter((m) => m.kind === 'screenshot' || m.kind ==
 const defaultCtaText = bot.platform === 'discord'
   ? 'Tambahkan ke server Discord kamu. Gratis, tanpa syarat berlangganan.'
   : 'Buka aplikasinya langsung dari peramban. Gratis, tanpa syarat berlangganan.';
-const ctaHeading = bot.ctaHeading || `Coba ${bot.shortName} sekarang.`;
+const ctaHeading = bot.ctaHeading || `Coba ${bot.shortName}`;
 const ctaText = bot.ctaText || defaultCtaText;
 
 const statusLabel = { live: 'Live', beta: 'Beta', preorder: 'Preorder', 'coming-soon': 'Segera' } as const;
@@ -70,7 +70,6 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
 
 <BaseLayout title={bot.seoTitle ?? bot.name} description={bot.seoDescription ?? bot.description}>
   <section class="relative overflow-hidden pt-20 pb-16 md:pt-28">
-    <div class="aurora h-[400px] w-[400px] top-[-80px] left-[10%] opacity-30" style={`background: ${bot.color}`} aria-hidden="true"></div>
 
     <div class="container-page relative">
       <a href={url(bot.slug === VANILLATE_PRODUCT ? '/discord' : '/products')} class="inline-flex items-center gap-1.5 text-sm text-ink-600 dark:text-cream-300 hover:text-amber-600 dark:hover:text-amber-400 mb-8">
@@ -83,22 +82,22 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
              gagal dimuat membuang dirinya sendiri sehingga ikon kembali tampil. -->
         <BotAvatar bot={bot} class="h-16 w-16 rounded-2xl" iconClass="h-8 w-8" eager />
         <div>
-          <p class="font-mono text-xs uppercase tracking-[0.2em] text-ink-500 dark:text-cream-300/60 mb-1">
+          <p class="text-sm font-medium text-ink-500 dark:text-cream-300/70 mb-1">
             {bot.category}
             {comingSoon && (
-              <span class="ml-2 inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-mono uppercase tracking-wider text-amber-600 dark:text-amber-500 align-middle">
+              <span class="ml-2 inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-600 dark:text-amber-500 align-middle">
                 <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
-                Dalam Pengembangan
+                Dalam pengembangan
               </span>
             )}
             {isPreorder && (
-              <span class="ml-2 inline-flex items-center gap-1.5 rounded-full bg-teal-500/10 px-2.5 py-0.5 text-[10px] font-mono uppercase tracking-wider text-teal-600 dark:text-teal-400 align-middle">
-                <span class="h-1.5 w-1.5 rounded-full bg-teal-500 animate-pulse"></span>
-                Preorder Beta
+              <span class="ml-2 inline-flex items-center gap-1.5 rounded-full bg-teal-500/10 px-2.5 py-0.5 text-xs font-medium text-teal-600 dark:text-teal-400 align-middle">
+                <span class="h-1.5 w-1.5 rounded-full bg-teal-500"></span>
+                Pesan awal, versi beta
               </span>
             )}
             {bot.badge && (
-              <span class:list={['ml-2 inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-mono uppercase tracking-wider align-middle', badgeClass(bot.badgeTone)]}>
+              <span class:list={['ml-2 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium align-middle', badgeClass(bot.badgeTone)]}>
                 {bot.badge}
               </span>
             )}
@@ -110,9 +109,10 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
         </div>
       </div>
 
-      <p class="max-w-2xl text-lg md:text-xl text-ink-600 dark:text-cream-200/80 leading-relaxed">
-        {bot.description}
-      </p>
+      {bot.tagline && (
+        <p class="max-w-2xl text-xl md:text-2xl font-medium leading-snug">{bot.tagline}</p>
+      )}
+      <p class="mt-4 max-w-prose text-ink-600 dark:text-cream-200/80 leading-relaxed">{bot.description}</p>
 
       <div class="mt-8 flex flex-wrap gap-3">
         {inviteUrl && (
@@ -154,12 +154,12 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
         {hasChangelog && (
           <Button href="/changelog" variant="ghost" size="lg">
             <Icon name="history" class="h-4 w-4" />
-            Changelog
+            Pembaruan
           </Button>
         )}
       </div>
       {bot.ctaNote && (
-        <p class="mt-3 text-sm text-ink-500 dark:text-cream-300/60 font-mono">{bot.ctaNote}</p>
+        <p class="mt-3 text-sm text-ink-500 dark:text-cream-300/70">{bot.ctaNote}</p>
       )}
     </div>
   </section>
@@ -168,10 +168,9 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
     <section class="container-page py-16 border-t border-ink-900/10 dark:border-cream-100/10">
       <div class="grid gap-12 md:grid-cols-3">
         <div class="md:col-span-1">
-          <p class="eyebrow mb-3">Akses</p>
-          <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">Buka di peramban.</h2>
+          <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">Buka di peramban</h2>
           <p class="mt-4 text-ink-600 dark:text-cream-200/80 leading-relaxed">
-            Aplikasi web — tidak perlu memasang apa pun. Buka langsung lewat tautan, jalan di ponsel maupun desktop.
+            Tidak perlu memasang apa pun. Buka lewat tautan, di ponsel atau komputer.
           </p>
         </div>
         <div class="md:col-span-2">
@@ -180,7 +179,7 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
               <div class="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <p class="font-display text-xl font-semibold tracking-tightest">{bot.shortName}</p>
-                  <p class="font-mono text-xs text-ink-500 dark:text-cream-300/60 mt-1 break-all">{webHref}</p>
+                  <p class="text-sm text-ink-500 dark:text-cream-300/70 mt-1 break-all">{webHref}</p>
                 </div>
                 <Button href={webHref} variant="primary" size="lg" external>{webLabel}</Button>
               </div>
@@ -189,8 +188,8 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
               )}
             </div>
           ) : (
-            <div class="rounded-2xl border border-dashed border-ink-900/15 dark:border-cream-100/15 p-8 text-center text-ink-500 dark:text-cream-300/60">
-              Aplikasi belum tersedia. Ikuti kabarnya di Discord — kami umumkan begitu siap.
+            <div class="rounded-2xl border border-dashed border-ink-900/15 dark:border-cream-100/15 p-8 text-center text-ink-500 dark:text-cream-300/70">
+              Aplikasi belum tersedia. Kabarnya kami umumkan di Discord begitu siap.
             </div>
           )}
         </div>
@@ -203,8 +202,7 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
   {screenshots.length > 0 && (
     <section class="container-page py-16 border-t border-ink-900/10 dark:border-cream-100/10">
       <div class="mb-8">
-        <p class="eyebrow mb-3">Tampilan</p>
-        <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">Sekilas {bot.shortName}.</h2>
+        <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">Tampilan {bot.shortName}</h2>
       </div>
       <div class="flex gap-4 overflow-x-auto pb-4 snap-x">
         {screenshots.map((m) => (
@@ -225,8 +223,7 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
     <section class="container-page py-16 border-t border-ink-900/10 dark:border-cream-100/10">
       <div class="grid gap-12 md:grid-cols-3">
         <div class="md:col-span-1">
-          <p class="eyebrow mb-3">Dunia {bot.shortName}</p>
-          <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">Seperti apa rasanya.</h2>
+          <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">Cara kerjanya</h2>
         </div>
         <div class="md:col-span-2 max-w-prose space-y-5 text-lg text-ink-700 dark:text-cream-200 leading-relaxed">
           {bot.longIntro.map((p) => <p>{p}</p>)}
@@ -239,15 +236,14 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
   <section class="container-page py-16 border-t border-ink-900/10 dark:border-cream-100/10">
     <div class="grid gap-12 md:grid-cols-3">
       <div class="md:col-span-1">
-        <p class="eyebrow mb-3">Fitur</p>
-        <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">Apa yang bisa dilakukan.</h2>
+        <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">Fitur</h2>
       </div>
       <div class="md:col-span-2">
-        <ul class="grid gap-4 sm:grid-cols-2">
-          {bot.features.map((feature, i) => (
-            <li class="flex items-start gap-3 p-4 rounded-xl border border-ink-900/10 dark:border-cream-100/10">
-              <span class="mt-0.5 font-mono text-xs text-amber-600 dark:text-amber-500 flex-none">{String(i + 1).padStart(2, '0')}</span>
-              <span class="text-ink-700 dark:text-cream-200 leading-relaxed">{feature}</span>
+        <ul class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+          {bot.features.map((feature) => (
+            <li class="flex items-start gap-2.5 text-ink-700 dark:text-cream-200 leading-relaxed">
+              <Icon name="check" class="mt-1 h-4 w-4 flex-none text-amber-600 dark:text-amber-400" />
+              <span>{feature}</span>
             </li>
           ))}
         </ul>
@@ -260,9 +256,8 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
     <section class="container-page py-16 border-t border-ink-900/10 dark:border-cream-100/10">
       <div class="grid gap-12 md:grid-cols-3">
         <div class="md:col-span-1">
-          <p class="eyebrow mb-3">Perintah Utama</p>
-          <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">Sekilas command.</h2>
-          <p class="mt-4 text-ink-600 dark:text-cream-200/80">Daftar lengkap perintah dan opsinya ada di FAQ produk ini.</p>
+          <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">Perintah utama</h2>
+          <p class="mt-4 text-ink-600 dark:text-cream-200/80">Daftar lengkap perintah dan opsinya ada di panduan.</p>
           {bot.faqCategory && (
             <FAQLink
               faq={`${bot.faqCategory}/daftar-command`}
@@ -286,12 +281,12 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
 
   {bot.founding && (
     <section class="container-page py-16 border-t border-ink-900/10 dark:border-cream-100/10">
-      <div class="rounded-3xl border border-teal-500/20 bg-teal-500/5 p-8 md:p-12">
+      <div class="rounded-2xl border border-teal-500/20 bg-teal-500/5 p-8 md:p-12">
         <div class="grid gap-10 md:grid-cols-3">
           <div class="md:col-span-1">
-            <span class="inline-flex items-center gap-1.5 rounded-full bg-teal-500/10 px-3 py-1 text-[10px] font-mono uppercase tracking-wider text-teal-600 dark:text-teal-400 mb-4">
-              <span class="h-1.5 w-1.5 rounded-full bg-teal-500 animate-pulse"></span>
-              Beta Exclusive
+            <span class="inline-flex items-center gap-1.5 rounded-full bg-teal-500/10 px-3 py-1 text-xs font-medium text-teal-600 dark:text-teal-400 mb-4">
+              <span class="h-1.5 w-1.5 rounded-full bg-teal-500"></span>
+              Khusus masa beta
             </span>
             <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">{bot.founding.title}</h2>
             <p class="mt-4 text-ink-600 dark:text-cream-200/80 leading-relaxed">{bot.founding.intro}</p>
@@ -322,7 +317,7 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
               </div>
             )}
             {bot.founding.footnote && (
-              <p class="text-sm text-ink-500 dark:text-cream-300/70 leading-relaxed italic">{bot.founding.footnote}</p>
+              <p class="text-sm text-ink-500 dark:text-cream-300/70 leading-relaxed">{bot.founding.footnote}</p>
             )}
           </div>
         </div>
@@ -335,9 +330,8 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
       variant="wall"
       servers={showcaseSample}
       total={showcase.servers.length}
-      eyebrow="Server pengguna"
-      heading="Ribuan server menggunakan dan merasakan manfaat komunitas Vanillate"
-      intro="Komunitas yang menampilkan dirinya di sini. Klik Gabung untuk melihat dan ikut bergabung."
+      heading="{count} server memakai Vanillate.ID"
+      intro="Sebagian server yang memasang bot kami. Tekan Gabung untuk masuk ke servernya."
       note="Admin server bisa mematikan tampilan ini kapan saja di Vanillate Dashboard, menu Share Server."
     />
   )}
@@ -347,13 +341,12 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
     <section id="faq" class="container-page py-16 border-t border-ink-900/10 dark:border-cream-100/10 scroll-mt-24">
       <div class="grid gap-12 md:grid-cols-3">
         <div class="md:col-span-1">
-          <p class="eyebrow mb-3">FAQ</p>
-          <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">Pertanyaan yang sering muncul.</h2>
+          <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">Pertanyaan umum</h2>
           <p class="mt-4 text-ink-600 dark:text-cream-200/80 leading-relaxed">
             Belum ketemu jawabannya? Tim kami siap membantu di server Discord.
           </p>
           {faqKategori && (
-            <a href={faqCategoryUrl(faqKategori.slug)} class="mt-6 inline-flex items-center gap-1.5 text-sm text-amber-600 dark:text-amber-400 hover:text-amber-500 transition-colors">
+            <a href={faqCategoryUrl(faqKategori.slug)} class="mt-6 inline-flex items-center gap-1.5 text-sm text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 transition-colors">
               {totalFaqKategori > botFaqs.length ? `Lihat semua ${totalFaqKategori} FAQ` : 'Buka halaman FAQ'}
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
             </a>
@@ -371,10 +364,9 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
     <section class="container-page py-16 border-t border-ink-900/10 dark:border-cream-100/10">
       <div class="mb-8 flex items-end justify-between gap-6 flex-wrap">
         <div>
-          <p class="eyebrow mb-3">Dari blog</p>
-          <h2 class="font-display text-2xl md:text-3xl font-semibold tracking-tightest">Tips & panduan {bot.shortName}</h2>
+          <h2 class="font-display text-2xl md:text-3xl font-semibold tracking-tightest">Artikel tentang {bot.shortName}</h2>
         </div>
-        <a href={url('/blog')} class="text-sm text-amber-600 dark:text-amber-400 hover:text-amber-500 transition-colors">Semua artikel →</a>
+        <a href={url('/blog')} class="text-sm text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 transition-colors">Semua artikel →</a>
       </div>
       <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {artikelProduk.map((p) => <PostCard post={p} as="h3" />)}
@@ -387,8 +379,7 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
     <section class="container-page py-16 border-t border-ink-900/10 dark:border-cream-100/10">
       <div class="mb-8 flex items-end justify-between gap-6 flex-wrap">
         <div>
-          <p class="eyebrow mb-3">Jelajahi Lebih</p>
-          <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">Produk lainnya dari Vanillate.</h2>
+          <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">Produk lainnya</h2>
         </div>
         <a href={url('/products')} class="text-sm text-ink-700 dark:text-cream-200 hover:text-amber-600 dark:hover:text-amber-400 inline-flex items-center gap-1.5">
           Lihat semua produk
@@ -400,7 +391,6 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
           const thumbLain = productImage(other.thumbnail, true);
           return (
           <a href={url(`/products/${other.slug}`)} class="group relative overflow-hidden rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/40 dark:bg-ink-900/40 p-6 transition-colors hover:border-amber-500/40">
-            <div class="absolute inset-x-0 top-0 h-0.5 opacity-70" style={`background: linear-gradient(90deg, ${other.color}00, ${other.color}, ${other.color}00);`} aria-hidden="true"></div>
             <div class="flex items-center gap-3 mb-3">
               <span class="relative flex h-10 w-10 flex-none items-center justify-center overflow-hidden rounded-lg" style={`background: ${other.color}20; color: ${other.color};`} aria-hidden="true">
                 <Icon name={other.icon} class="h-5 w-5" />
@@ -409,7 +399,7 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
                 )}
               </span>
               <div>
-                <p class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-500 dark:text-cream-300/60">{other.category}</p>
+                <p class="text-xs text-ink-500 dark:text-cream-300/70">{other.category}</p>
                 <h3 class="font-display text-lg font-semibold tracking-tightest group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors inline-flex flex-wrap items-center gap-1.5">
                   <span>{other.shortName}</span>
                   {other.verified && <BotTag verified />}
@@ -417,7 +407,7 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
               </div>
             </div>
             <p class="text-sm text-ink-600 dark:text-cream-200/80 leading-relaxed">{other.tagline}</p>
-            <span class="mt-4 inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-ink-500 dark:text-cream-300/60">
+            <span class="mt-4 inline-flex items-center gap-1.5 text-xs text-ink-500 dark:text-cream-300/70">
               <span class="h-1.5 w-1.5 rounded-full" style={`background: ${other.color};`}></span>
               {statusLabel[other.status]}
             </span>
@@ -430,11 +420,11 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
 
   <!-- CTA -->
   <section class="container-page py-20">
-    <div class="rounded-3xl p-10 md:p-14 relative overflow-hidden" style={`background: linear-gradient(135deg, ${bot.color}15, transparent);`}>
+    <div class="rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-100/50 dark:bg-ink-900/40 p-6 sm:p-10 md:p-14">
       <div class="max-w-xl">
         {comingSoon ? (
           <>
-            <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest mb-4">{bot.shortName} sedang dimasak.</h2>
+            <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest mb-4">{bot.shortName} sedang dikerjakan</h2>
             <p class="text-ink-600 dark:text-cream-200/80 text-lg mb-8">Gabung server Discord kami untuk mengikuti progres pengembangan, memberi masukan, dan jadi yang pertama tahu saat rilis.</p>
             <div class="flex flex-wrap gap-3">
               <Button href={site.links.discordSupport} variant="primary" size="lg" external>{CTA.discord}</Button>
@@ -443,7 +433,7 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
           </>
         ) : isPreorder ? (
           <>
-            <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest mb-4">Amankan tempatmu sekarang.</h2>
+            <h2 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest mb-4">Pesan lebih awal</h2>
             <p class="text-ink-600 dark:text-cream-200/80 text-lg mb-8">Preorder {bot.shortName} ke server Discord kamu selama masa beta dan nikmati semua keuntungan Founding Members saat rilis resmi.</p>
             <div class="flex flex-wrap gap-3">
               <Button href={inviteUrl} variant="primary" size="lg" external>{CTA.preorder}</Button>
@@ -463,7 +453,7 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
               <Button href={help} variant="ghost" size="lg">Butuh bantuan?</Button>
             </div>
             {bot.ctaNote && (
-              <p class="mt-4 text-sm text-ink-500 dark:text-cream-300/60">{bot.ctaNote}</p>
+              <p class="mt-4 text-sm text-ink-500 dark:text-cream-300/70">{bot.ctaNote}</p>
             )}
           </>
         )}

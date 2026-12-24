@@ -332,7 +332,7 @@ import AdminPageHeader from '@components/AdminPageHeader.astro';
     const isi = list.slice((halaman - 1) * PAGE, halaman * PAGE);
 
     const rows = isi.map((g) => [
-      `<button type="button" data-guild="${esc(g.guildId)}" class="text-left underline decoration-dotted hover:text-amber-600">${esc(namaServer(g))}</button><br><code class="text-xs ${KELAS.muted}">${esc(g.guildId)}</code>`,
+      `<button type="button" data-guild="${esc(g.guildId)}" class="text-left underline decoration-dotted hover:text-amber-600 dark:hover:text-amber-400">${esc(namaServer(g))}</button><br><code class="text-xs ${KELAS.muted}">${esc(g.guildId)}</code>`,
       pill(`${g.status?.emoji ?? ''} ${g.status?.label ?? '—'}`, GTONE[g.status?.key] ?? 'muted'),
       esc(`${g.activeCount}/${g.total}`),
       (g.features ?? []).map((f: any) => `<span class="text-xs">${esc(f.emoji)} ${f.channelId ? namaCh(f.channelId, f.channelName) : esc(f.status?.label ?? '—')}</span>`).join('<br>'),
@@ -494,7 +494,7 @@ import AdminPageHeader from '@components/AdminPageHeader.astro';
       <p class="text-sm ${KELAS.muted}">Database "kata-kata hari ini" Streak Harian — juga antrean 💌 Tukar Kata-Kata (${snap.switches?.tukarKata ? 'aktif: tulisan dikirim ke member lain, diarsipkan ke channel Discord, lalu dihapus dari database' : 'nonaktif: tulisan ⏳ menunggu sampai fitur diaktifkan'}). Tulisan kasar, spam, atau berisi link ditolak otomatis oleh bot; buka satu server untuk 🗑️ menghapus tulisan yang belum terkirim.</p>
       ${ringkasKata(k.stats, true)}
       ${table(['Server', 'Belum selesai', 'Menunggu', 'Menunggu arsip', 'Terakhir'], (k.guilds ?? []).map((g: any) => [
-        `<button type="button" data-kata="${esc(g.guildId)}" class="text-left underline decoration-dotted hover:text-amber-600">${esc(g.name ?? `Server ${g.guildId}`)}</button>`,
+        `<button type="button" data-kata="${esc(g.guildId)}" class="text-left underline decoration-dotted hover:text-amber-600 dark:hover:text-amber-400">${esc(g.name ?? `Server ${g.guildId}`)}</button>`,
         esc(fmtAngka(g.total)), esc(fmtAngka(g.queued)), esc(fmtAngka(g.delivered)), `<span class="text-xs">${esc(fmtJam(g.lastAt))}</span>`,
       ]), 'Belum ada tulisan.')}`);
     el.querySelectorAll<HTMLElement>('[data-kata]').forEach((b) => b.addEventListener('click', () => void bukaKata(b.dataset.kata!, 1, 'semua')));

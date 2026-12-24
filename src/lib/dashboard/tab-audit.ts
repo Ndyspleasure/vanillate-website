@@ -77,11 +77,11 @@ export function createAuditController(guildId: string, root: HTMLElement): Audit
                 ? `<ul class="mt-2 space-y-1 text-sm text-ink-700 dark:text-cream-200">${items
                     .slice(0, 20)
                     .map((ch) => `<li class="flex gap-2"><span class="text-ink-400" aria-hidden="true">•</span><span class="min-w-0 break-words">${esc(formatAuditChange(ch, c.text))}</span></li>`)
-                    .join('')}</ul>${items.length > 20 ? `<p class="mt-1 text-xs text-ink-500 dark:text-cream-300/60">dan ${items.length - 20} perubahan lain.</p>` : ''}`
+                    .join('')}</ul>${items.length > 20 ? `<p class="mt-1 text-xs text-ink-500 dark:text-cream-300/70">dan ${items.length - 20} perubahan lain.</p>` : ''}`
                 : ''
             }
             <div class="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-              <p class="text-xs text-ink-500 dark:text-cream-300/60">${esc(formatWib(a.created_at))}</p>
+              <p class="text-xs text-ink-500 dark:text-cream-300/70">${esc(formatWib(a.created_at))}</p>
               <div class="flex flex-wrap items-center gap-x-4">
               ${
                 c.editable && a.has_state
@@ -133,7 +133,7 @@ export function createAuditController(guildId: string, root: HTMLElement): Audit
           </select></label>
         <button type="button" data-audit-action="export" class="${BTN_SECONDARY} min-h-[44px]" title="Unduh catatan yang tampil sebagai berkas CSV">Ekspor CSV</button>
       </div>
-      <p class="mt-2 text-xs text-ink-500 dark:text-cream-300/60">Pencarian dan ekspor memakai ${rows.length} catatan yang sudah dimuat${done ? ' (semua catatan)' : ''}.${auditV2Supported() ? ' Isi revisi disimpan untuk 20 perubahan pengaturan terakhir.' : ''}</p>
+      <p class="mt-2 text-xs text-ink-500 dark:text-cream-300/70">Pencarian dan ekspor memakai ${rows.length} catatan yang sudah dimuat${done ? ' (semua catatan)' : ''}.${auditV2Supported() ? ' Isi revisi disimpan untuk 20 perubahan pengaturan terakhir.' : ''}</p>
       <div data-audit-list>${listHtml(c)}</div>
       ${done ? '' : `<div class="mt-4 text-center"><button type="button" data-audit-action="more" data-focus="audit-more" class="${BTN_SECONDARY} min-h-[44px]" ${loading ? 'disabled' : ''}>Muat lebih banyak</button></div>`}`;
   }

@@ -36,6 +36,13 @@ export default {
           700: '#316E66',
         },
       },
+      // Khusus warna TEKS (bukan latar atau garis): emas dan teal merek terlalu
+      // terang untuk tulisan di latar krem (2,4:1 dan 3,9:1). Dua nada ini lolos
+      // 4,5:1. Di mode gelap teks tetap memakai varian dark:text-amber-400/500.
+      textColor: {
+        amber: { 600: '#7F5C10', 700: '#7A5810' },
+        teal: { 500: '#316E66', 600: '#316E66' },
+      },
       fontFamily: {
         display: ['"Bricolage Grotesque"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
@@ -48,7 +55,6 @@ export default {
         prose: '68ch',
       },
       animation: {
-        'aurora-slow': 'aurora 18s ease-in-out infinite',
         // Entrance halus (easeOutExpo) — sama dengan bahasa gerak komponen lain
         // supaya kemunculan tidak terasa kaku/patah.
         'fade-up': 'fadeUp 0.85s cubic-bezier(0.16, 1, 0.3, 1) both',
@@ -60,10 +66,6 @@ export default {
         shimmer: 'shimmer 2.8s ease-in-out infinite',
       },
       keyframes: {
-        aurora: {
-          '0%, 100%': { transform: 'translate(0, 0) scale(1)' },
-          '50%': { transform: 'translate(2%, -2%) scale(1.05)' },
-        },
         fadeUp: {
           from: { opacity: '0', transform: 'translateY(16px)' },
           to: { opacity: '1', transform: 'translateY(0)' },

@@ -91,7 +91,7 @@ export function createCopyController(guildId: string): CopyController {
             </select>
             <button type="button" data-copy-action="copy" data-focus="copy-run" class="${BTN_PRIMARY}" ${dis || !selected ? 'disabled' : ''}>${busy ? spinner() : ''} Muat ke draft</button>
           </div>
-          <p class="text-xs text-ink-500 dark:text-cream-300/60">Belum ada yang tersimpan saat tombol ditekan. Perubahan masuk ke draft server ini, bisa ditinjau, dibatalkan, atau disimpan seperti perubahan biasa.${c.editable ? '' : ' Bot belum terpasang di server ini, jadi pengaturan belum bisa diubah.'}</p>
+          <p class="text-xs text-ink-500 dark:text-cream-300/70">Belum ada yang tersimpan saat tombol ditekan. Perubahan masuk ke draft server ini, bisa ditinjau, dibatalkan, atau disimpan seperti perubahan biasa.${c.editable ? '' : ' Bot belum terpasang di server ini, jadi pengaturan belum bisa diubah.'}</p>
         </div>`;
     },
     onClick(c, target) {

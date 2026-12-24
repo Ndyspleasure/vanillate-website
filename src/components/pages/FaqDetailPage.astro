@@ -60,7 +60,7 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
       <div class="grid gap-10 lg:grid-cols-[1fr_260px]">
         <article class="max-w-3xl min-w-0">
           <!-- Breadcrumb -->
-          <nav aria-label="Breadcrumb" class="mb-8 flex flex-wrap items-center gap-2 text-sm text-ink-500 dark:text-cream-300/60">
+          <nav aria-label="Breadcrumb" class="mb-8 flex flex-wrap items-center gap-2 text-sm text-ink-500 dark:text-cream-300/70">
             <a href={faqIndexUrl()} class="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">FAQ</a>
             <span aria-hidden="true">/</span>
             <a href={faqCategoryUrl(kategori.slug)} class="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">{kategori.name}</a>
@@ -70,7 +70,7 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
             <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400" aria-hidden="true">
               <Icon name={kategori.icon as IconName} class="h-5 w-5" />
             </span>
-            <p class="font-mono text-xs uppercase tracking-[0.2em] text-ink-500 dark:text-cream-300/60">{kategori.name}</p>
+            <p class="text-sm font-medium text-ink-500 dark:text-cream-300/70">{kategori.name}</p>
           </div>
 
           <h1 class="font-display font-semibold tracking-tightest text-3xl md:text-4xl leading-tight mb-8">
@@ -80,7 +80,7 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
           <div class="faq-isi" set:html={isi} />
 
           {diperbarui && (
-            <p class="mt-10 pt-6 border-t border-ink-900/10 dark:border-cream-100/10 font-mono text-xs text-ink-500 dark:text-cream-300/60">
+            <p class="mt-10 pt-6 border-t border-ink-900/10 dark:border-cream-100/10 font-mono text-xs text-ink-500 dark:text-cream-300/70">
               Diperbarui {diperbarui}
             </p>
           )}
@@ -93,7 +93,7 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
                 Ceritakan kendalamu lewat halaman bantuan, atau tanya langsung ke orang yang menulis kodenya di server Discord kami.
               </p>
               <div class="flex flex-wrap gap-3">
-                <a href={url(help)} class="inline-flex items-center gap-2 rounded-full bg-ink-900 dark:bg-amber-500 text-cream-50 dark:text-ink-950 px-5 py-2.5 text-sm font-medium hover:-translate-y-0.5 transition-transform">
+                <a href={url(help)} class="inline-flex items-center gap-2 rounded-full bg-ink-900 dark:bg-amber-500 text-cream-50 dark:text-ink-950 px-5 py-2.5 text-sm font-medium hover:opacity-90 transition-opacity">
                   Buka halaman bantuan
                 </a>
                 <a href={site.links.discordSupport} target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-sm text-ink-700 dark:text-cream-200 hover:bg-ink-900/5 dark:hover:bg-cream-100/5 transition-colors">
@@ -156,7 +156,7 @@ const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
             </div>
           )}
 
-          <a href={faqIndexUrl()} class="mt-8 inline-flex items-center gap-1.5 text-sm text-amber-600 dark:text-amber-400 hover:text-amber-500 transition-colors">
+          <a href={faqIndexUrl()} class="mt-8 inline-flex items-center gap-1.5 text-sm text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 transition-colors">
             Cari FAQ lain
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
           </a>

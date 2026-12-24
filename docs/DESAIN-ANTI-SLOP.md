@@ -84,12 +84,17 @@ alasan di deskripsi PR. Setelah itu ambil tangkapan layar ponsel dan desktop
   - Invoice: label "Nomor invoice" ditulis biasa. Font mono tetap untuk nomor invoice, nomor bayar, dan SN karena itu kode.
   - Beli: kolom isian punya cincin fokus, lencana "Flash sale" dan "Populer" tidak lagi huruf kapital, ruang atas halaman dikurangi di ponsel.
   - Bilah bayar di layar kecil (`#bar`): total dan tombol Bayar selalu terlihat setelah nominal dipilih. Bila ada yang kurang, pesannya tampil di bilah dan bagian yang kurang digulir ke tengah layar.
-  - Kelas global `.eyebrow` masih dipakai halaman lama (bot, blog, kerja sama). Dibereskan saat halaman itu dirombak.
 - **Bantuan `/support` (dirombak):**
   - Judul satu warna tanpa label di atasnya, aurora dan animasi masuk dihapus.
   - Urutan mengikuti tugas: lapor pesanan top up dulu, FAQ toko, lalu bot Discord dan lainnya.
   - Kotak klaim yang tidak bisa dibuktikan ("< 24 jam", "Manusia", "Gratis", "Aktif") dan kartu kanal komunitas dihapus.
   - Formulir bantuan: label opsional dan langkah tanpa huruf kapital mono, tombol tidak bergeser saat disentuh, sudut turun satu tingkat. Font mono tetap untuk nomor WhatsApp, email, Support ID, dan isi pesan.
+- **Halaman Discord dan Studio lama (2026-12-24):** fitur bot, produk, pembaruan, panduan, pengurus, founder, kerja sama, blog, dokumen hukum, 404.
+  - Warna teks emas dan teal di mode terang digelapkan lewat `textColor` di `tailwind.config.mjs` (minimal 4,5:1). Latar dan garis tetap emas merek. Pakai selalu pasangan `text-amber-600 dark:text-amber-400`.
+  - Aurora, gradasi hiasan, kartu miring 3D, judul beraksen, dan animasi masuk dihapus dari kode. `.eyebrow` kini judul kecil biasa untuk daftar samping, bukan label di atas judul.
+  - `/discord/pembaruan`: 8 rilis terbaru tampil penuh, sisanya dilipat per bulan (isi tetap ada di HTML).
+  - Angka jangkauan dihitung dari daftar server pemakai bot saat build. Klaim "150.000+ anggota aktif", "+300%", dan "Ribuan server" dihapus karena tidak punya sumber.
+  - Ponsel: Vani (tombol Bantuan) pindah ke kanan bawah dan mengecil supaya tidak menutupi tombol isi halaman.
 - **Belum diubah, dengan alasan:**
   - Palet krem, hitam, dan kuning adalah warna merek Vanillate.
   - Font isi Inter dipakai di seluruh situs, jadi menggantinya perlu keputusan terpisah.
