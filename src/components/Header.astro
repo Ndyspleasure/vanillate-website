@@ -2,6 +2,7 @@
 // Header mengikuti kategori halaman (Store, Discord, Studio): logo, menu, dan
 // tombol utama dari src/data/sections.ts. Acuan docs/KATEGORI-SITUS.md.
 import { isActiveLink, sectionFor, sectionList } from '@data/sections';
+import { bots, buildInviteUrl, VANILLATE_PRODUCT } from '@data/bots';
 import ThemeToggle from './ThemeToggle.astro';
 import SectionLogo from './SectionLogo.astro';
 import { url } from '@utils/url';
@@ -10,6 +11,10 @@ const base = import.meta.env.BASE_URL;
 const path = Astro.url.pathname;
 const section = sectionFor(path, base);
 const { nav, cta } = section;
+// Tombol Discord langsung ke undangan bot; tanpa data bot, ke /discord.
+const bot = section.id === 'discord' ? bots.find((b) => b.slug === VANILLATE_PRODUCT) : undefined;
+const invite = bot ? buildInviteUrl(bot) : null;
+const ctaAttrs = invite ? { href: invite, target: '_blank', rel: 'noopener noreferrer' } : { href: url(cta.href) };
 const others = sectionList.filter((s) => s.id !== section.id);
 ---
 
@@ -41,7 +46,7 @@ const others = sectionList.filter((s) => s.id !== section.id);
 
     <div class="flex items-center gap-1">
       <a
-        href={url(cta.href)}
+        {...ctaAttrs}
         class:list={[section.id === 'store' ? 'md:inline-flex' : 'lg:inline-flex', 'hidden whitespace-nowrap items-center gap-2 mr-1 rounded-full bg-amber-500 text-ink-950 px-4 py-2 text-sm font-medium hover:bg-amber-400 transition-colors']}
       >
         {cta.label}
@@ -85,7 +90,7 @@ const others = sectionList.filter((s) => s.id !== section.id);
         );
       })}
       <a
-        href={url(cta.href)}
+        {...ctaAttrs}
         class="mt-2 inline-flex items-center justify-center gap-2 rounded-full bg-amber-500 text-ink-950 px-4 py-3 text-sm font-medium hover:bg-amber-400 transition-colors"
       >
         {cta.label}

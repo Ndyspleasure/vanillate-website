@@ -14,6 +14,8 @@
 
 export type SectionId = 'store' | 'discord' | 'studio';
 export type SectionLink = { label: string; href: string };
+/** Satu kolom footer: judul dan tautan yang sejenis. */
+export type LinkGroup = { title: string; links: SectionLink[] };
 
 export type Section = {
   id: SectionId;
@@ -21,16 +23,19 @@ export type Section = {
   name: string;
   /** Halaman depan kategori (tujuan logo). */
   home: string;
-  /** Kalimat pendek untuk daftar kategori di footer. */
+  /** Kalimat pendek untuk daftar kategori di menu ponsel. */
   summary: string;
+  /** Nama pendek untuk baris pindah kategori di footer. */
+  short: string;
   description: string;
   tagline: string;
   ogImage: string;
   ogImageAlt: string;
   nav: SectionLink[];
-  /** Tombol utama di header. `external` = dibuka di tab baru. */
-  cta: SectionLink & { external?: boolean };
-  footerLinks: SectionLink[];
+  /** Tombol utama di header. Tombol Discord diganti tautan undangan bot (Header.astro). */
+  cta: SectionLink;
+  /** Kolom footer, tepat tiga: isi kategori, bantuan, lalu ketentuan atau kerja sama. */
+  footer: LinkGroup[];
 };
 
 const BOT_PAGE = '/products/vanillateID';
@@ -42,6 +47,7 @@ export const sections: Record<SectionId, Section> = {
     name: 'Vanillate Store',
     home: '/',
     summary: 'Top up game',
+    short: 'Store',
     // Deskripsi dan tagline toko dikelola dari CMS (/admin/halaman tab Global);
     // nilai di sini hanya cadangan bila tab itu kosong.
     description:
@@ -56,14 +62,30 @@ export const sections: Record<SectionId, Section> = {
       { label: 'Bantuan', href: '/support' },
     ],
     cta: { label: 'Top Up Sekarang', href: '/#katalog' },
-    footerLinks: [
-      { label: 'Top Up Game', href: '/' },
-      { label: 'Cek Pesanan', href: '/topup/riwayat' },
-      { label: 'FAQ', href: '/topup/faq' },
-      { label: 'Kebijakan Refund', href: '/topup/refund' },
-      { label: 'Syarat dan Ketentuan', href: '/topup/ketentuan' },
-      { label: 'Kontak', href: '/topup/kontak' },
-      { label: 'Bantuan', href: '/support' },
+    footer: [
+      {
+        title: 'Top Up',
+        links: [
+          { label: 'Top Up Game', href: '/' },
+          { label: 'Cek Pesanan', href: '/topup/riwayat' },
+        ],
+      },
+      {
+        title: 'Bantuan',
+        links: [
+          { label: 'FAQ', href: '/topup/faq' },
+          { label: 'Lapor Pesanan', href: '/support#lapor-pesanan' },
+          { label: 'Kontak', href: '/topup/kontak' },
+        ],
+      },
+      {
+        title: 'Ketentuan',
+        links: [
+          { label: 'Syarat dan Ketentuan', href: '/topup/ketentuan' },
+          { label: 'Kebijakan Refund', href: '/topup/refund' },
+          { label: 'Kebijakan Privasi', href: '/privacy' },
+        ],
+      },
     ],
   },
   discord: {
@@ -71,6 +93,7 @@ export const sections: Record<SectionId, Section> = {
     name: 'Vanillate.ID',
     home: '/discord',
     summary: 'Bot dan komunitas Discord',
+    short: 'Discord',
     description:
       'Vanillate.ID adalah bot Discord berbahasa Indonesia untuk game, kegiatan sosial, dan pengelolaan server. Gratis dan diatur dari Dashboard di website.',
     tagline: 'Bot Discord dari Vanillate Studio.',
@@ -81,17 +104,33 @@ export const sections: Record<SectionId, Section> = {
       { label: 'Fitur Bot', href: BOT_PAGE },
       { label: 'Panduan', href: BOT_FAQ },
       { label: 'Pembaruan', href: '/changelog' },
-      { label: 'Top Up', href: '/' },
+      { label: 'Dashboard', href: '/dashboard' },
     ],
-    cta: { label: 'Buka Dashboard', href: '/dashboard' },
-    footerLinks: [
-      { label: 'Fitur Bot', href: BOT_PAGE },
-      { label: 'Dashboard Server', href: '/dashboard' },
-      { label: 'Panduan', href: BOT_FAQ },
-      { label: 'Catatan Pembaruan', href: '/changelog' },
-      { label: 'Ketentuan Bot', href: '/terms' },
-      { label: 'Ketentuan Main Lintas Server', href: '/terms-matchmaking' },
-      { label: 'Bantuan', href: '/support#lainnya' },
+    cta: { label: 'Undang Bot', href: '/discord' },
+    footer: [
+      {
+        title: 'Bot Discord',
+        links: [
+          { label: 'Fitur Bot', href: BOT_PAGE },
+          { label: 'Dashboard Server', href: '/dashboard' },
+          { label: 'Catatan Pembaruan', href: '/changelog' },
+        ],
+      },
+      {
+        title: 'Bantuan',
+        links: [
+          { label: 'Panduan', href: BOT_FAQ },
+          { label: 'Hubungi Kami', href: '/support#lainnya' },
+        ],
+      },
+      {
+        title: 'Ketentuan',
+        links: [
+          { label: 'Ketentuan Bot', href: '/terms' },
+          { label: 'Main Lintas Server', href: '/terms-matchmaking' },
+          { label: 'Kebijakan Privasi', href: '/privacy' },
+        ],
+      },
     ],
   },
   studio: {
@@ -99,6 +138,7 @@ export const sections: Record<SectionId, Section> = {
     name: 'Vanillate Studio',
     home: '/studio',
     summary: 'Tentang kami',
+    short: 'Studio',
     description:
       'Vanillate Studio adalah tim dari Bekasi di balik Vanillate Store, bot Discord Vanillate.ID, dan aplikasi web Vanillate.',
     tagline: 'Dibuat di Bekasi, Indonesia.',
@@ -111,14 +151,33 @@ export const sections: Record<SectionId, Section> = {
       { label: 'Blog', href: '/blog' },
       { label: 'Kerja Sama', href: '/partnership' },
     ],
-    cta: { label: 'Top Up Game', href: '/' },
-    footerLinks: [
-      { label: 'Tentang Kami', href: '/studio' },
-      { label: 'Produk', href: '/products' },
-      { label: 'Pengurus', href: '/team' },
-      { label: 'Blog', href: '/blog' },
-      { label: 'Kerja Sama', href: '/partnership' },
-      { label: 'Panduan Produk', href: '/faq' },
+    cta: { label: 'Hubungi Kami', href: '/support#lainnya' },
+    footer: [
+      {
+        title: 'Studio',
+        links: [
+          { label: 'Tentang Kami', href: '/studio' },
+          { label: 'Produk', href: '/products' },
+          { label: 'Pengurus', href: '/team' },
+          { label: 'Blog', href: '/blog' },
+        ],
+      },
+      {
+        title: 'Kerja Sama',
+        links: [
+          { label: 'Semua Kerja Sama', href: '/partnership' },
+          { label: 'Campaign Discord', href: '/partnership/campaign' },
+          { label: 'Hosting dan Bot', href: '/partnership/jasa' },
+        ],
+      },
+      {
+        title: 'Bantuan',
+        links: [
+          { label: 'Panduan Produk', href: '/faq' },
+          { label: 'Hubungi Kami', href: '/support#lainnya' },
+          { label: 'Kebijakan Privasi', href: '/privacy' },
+        ],
+      },
     ],
   },
 };
