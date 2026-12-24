@@ -25,7 +25,7 @@ Cara kerja toko (Duitku, Sancay, relay, Edge Function) tetap di `docs/TOPUP.md`.
 | `/topup/refund` | Kebijakan Refund lengkap (§4a) |
 | `/topup/ketentuan` | Syarat dan Ketentuan toko; refund dan saldo diringkas dan menautkan ke `/topup/refund` |
 | `/topup/kontak` | Kontak toko: WhatsApp, email, cara lapor pesanan (§4a) |
-| Bantuan `/support` | Pilihan produk baru "Vanillate Store (Top Up)" di formulir |
+| Bantuan `/support` | Khusus top up sejak 2026-12-24. Bot dan aplikasi: `docs/KATEGORI-SITUS.md` › Halaman bantuan |
 
 Teks beranda bisa diubah dari `/admin/halaman` tab Beranda (skema dan teks
 bawaan di `src/data/pages.ts`). Nama situs, tagline, dan deskripsi SEO ada di

@@ -1,4 +1,5 @@
 ---
+import { sectionFor } from '@data/sections';
 import BaseLayout from '@layouts/BaseLayout.astro';
 import Button from '@components/Button.astro';
 import FAQAccordion from '@components/FAQAccordion.astro';
@@ -61,6 +62,8 @@ const ctaHeading = bot.ctaHeading || `Coba ${bot.shortName} sekarang.`;
 const ctaText = bot.ctaText || defaultCtaText;
 
 const statusLabel = { live: 'Live', beta: 'Beta', preorder: 'Preorder', 'coming-soon': 'Segera' } as const;
+// Halaman bantuan mengikuti kategori (bot atau studio).
+const help = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL).help;
 ---
 
 <BaseLayout title={bot.seoTitle ?? bot.name} description={bot.seoDescription ?? bot.description}>
@@ -455,7 +458,7 @@ const statusLabel = { live: 'Live', beta: 'Beta', preorder: 'Preorder', 'coming-
               ) : inviteUrl ? (
                 <Button href={inviteUrl} variant="primary" size="lg" external>{CTA.invite}</Button>
               ) : null}
-              <Button href="/support" variant="ghost" size="lg">Butuh bantuan?</Button>
+              <Button href={help} variant="ghost" size="lg">Butuh bantuan?</Button>
             </div>
             {bot.ctaNote && (
               <p class="mt-4 text-sm text-ink-500 dark:text-cream-300/60">{bot.ctaNote}</p>

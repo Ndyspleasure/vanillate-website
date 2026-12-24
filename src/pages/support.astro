@@ -1,19 +1,15 @@
 ---
 // Bantuan. Urutan mengikuti siapa yang paling sering datang sejak beranda
 // menjadi Vanillate Store: pembeli dengan masalah pesanan dulu (lapor lewat
-// WhatsApp, pilih pesanannya), lalu FAQ toko, lalu bot Discord dan lainnya.
+// WhatsApp, pilih pesanannya), lalu FAQ toko. Bantuan bot dan aplikasi ada di
+// /discord/bantuan dan /studio/bantuan.
 // Rancangan dan biaya: docs/TOPUP.md (Bantuan), daftar periksa desain:
 // docs/DESAIN-ANTI-SLOP.md.
 import BaseLayout from '@layouts/BaseLayout.astro';
 import Icon from '@components/Icon.astro';
-import SupportWizard from '@components/SupportWizard.astro';
 import StoreOrderReport from '@components/topup/StoreOrderReport.astro';
-import { site } from '@data/site';
 import { pageContent, type Pair } from '@data/pages';
-import { faqCategoryUrl, faqIndexUrl, faqsByCategory, populatedFaqCategories } from '@data/faq';
 import { url } from '@utils/url';
-import { inlineMarkdown } from '@utils/inline';
-import type { IconName } from '@data/icons';
 
 // Pengantar halaman ini dikelola dari /admin/halaman → tab "Bantuan".
 const supportContent = pageContent('support');
@@ -28,25 +24,18 @@ const statusInfo = [
   { label: 'Gagal', desc: 'Dana dikembalikan. Pilih jadi saldo atau transfer di halaman invoice.' },
 ];
 
-const tipsBot = [
-  'Sebutkan bot dan fiturnya, misalnya `/game` › Sambung Kata.',
-  'Ceritakan langkah yang kamu lakukan dan hasil yang muncul.',
-  'Lampirkan tangkapan layar atau salin pesan error apa adanya.',
-  'Untuk progres atau akun, sertakan Player ID dari 📊 Dashboard › Stats.',
-];
-
 const h2 = 'font-display text-xl md:text-2xl font-semibold tracking-tight';
 const sub = 'mt-1 text-sm text-ink-600 dark:text-cream-200/80';
 ---
 
-<BaseLayout title="Bantuan" description="Lapor pesanan top up Vanillate Store lewat WhatsApp, baca jawaban pertanyaan umum, atau hubungi kami soal bot Discord Vanillate.ID.">
+<BaseLayout title="Bantuan" description="Lapor pesanan top up Vanillate Store lewat WhatsApp atau baca jawaban pertanyaan umum soal pembayaran dan pengiriman.">
   <section class="container-page max-w-5xl pt-8 pb-8 md:pt-14">
     <h1 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">Bantuan</h1>
     <p class="mt-3 max-w-2xl text-ink-600 dark:text-cream-200/80 leading-relaxed">{supportContent.heroLead}</p>
     <nav aria-label="Bagian halaman" class="mt-5 flex flex-wrap gap-2 text-sm">
       <a href="#lapor-pesanan" class="rounded-full border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 hover:border-amber-500">Lapor pesanan</a>
       <a href="#faq" class="rounded-full border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 hover:border-amber-500">Pertanyaan umum</a>
-      <a href="#lainnya" class="rounded-full border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 hover:border-amber-500">Bot Discord dan lainnya</a>
+      <a href="#lainnya" class="rounded-full border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 hover:border-amber-500">Bukan soal top up</a>
     </nav>
   </section>
 
@@ -89,45 +78,13 @@ const sub = 'mt-1 text-sm text-ink-600 dark:text-cream-200/80';
   </section>
   )}
 
-  <!-- BOT DISCORD, WEBSITE, LAINNYA -->
+  <!-- BUKAN SOAL TOP UP. id lama dipertahankan untuk tautan yang sudah beredar. -->
   <section id="lainnya" class="container-page max-w-5xl scroll-mt-20 py-14 border-t border-ink-900/10 dark:border-cream-100/10">
-    <h2 class={h2}>Bot Discord Vanillate.ID, website, dan lainnya</h2>
-    <p class={sub}>
-      Isi formulir di bawah lalu kirim lewat WhatsApp atau email. Bisa juga bertanya di
-      <a href={site.links.discordSupport} target="_blank" rel="noopener noreferrer" class="font-medium underline">server Discord Vanillate</a>
-      atau memakai command <code class="font-mono text-[0.9em]">/masukan</code> di dalam bot.
-    </p>
-    <div id="hubungi-support" class="mt-5 scroll-mt-20">
-      <SupportWizard />
-    </div>
-
-    <div class="mt-10 grid gap-8 md:grid-cols-2">
-      <div>
-        <h3 class="font-semibold">Supaya laporan bot cepat ditangani</h3>
-        <ul class="mt-3 space-y-2 text-sm text-ink-600 dark:text-cream-200/80">
-          {tipsBot.map((t) => (
-            <li class="flex gap-2"><Icon name="check" class="mt-0.5 h-4 w-4 flex-none text-teal-600" /><span set:html={inlineMarkdown(t)} /></li>
-          ))}
-        </ul>
-      </div>
-      {populatedFaqCategories.length > 0 && (
-      <div>
-        <h3 class="font-semibold">Panduan bot di FAQ</h3>
-        <ul class="mt-3 grid gap-1 sm:grid-cols-2">
-          {populatedFaqCategories.map((k) => (
-            <li>
-              <a href={faqCategoryUrl(k.slug)} class="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-ink-900/5 dark:hover:bg-cream-100/5">
-                <Icon name={k.icon as IconName} class="h-4 w-4 flex-none text-amber-600 dark:text-amber-400" />
-                <span class="truncate">{k.name}</span>
-                <span class="ml-auto text-xs text-ink-500 dark:text-cream-300/60">{faqsByCategory(k.slug).length}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-        <a href={faqIndexUrl()} class="mt-2 inline-block px-2 text-sm font-medium text-amber-700 dark:text-amber-400 underline">Cari di seluruh FAQ</a>
-      </div>
-      )}
-    </div>
+    <h2 id="hubungi-support" class={h2}>Bukan soal top up?</h2>
+    <ul class="mt-4 space-y-2">
+      <li><a href={url('/discord/bantuan')} class="font-medium underline">Bantuan bot Discord Vanillate.ID</a></li>
+      <li><a href={url('/studio/bantuan')} class="font-medium underline">Aplikasi web, website, dan lainnya</a></li>
+    </ul>
   </section>
 
   <!-- KETENTUAN -->
@@ -138,7 +95,6 @@ const sub = 'mt-1 text-sm text-ink-600 dark:text-cream-200/80';
       <li><a href={url('/topup/refund')} class="underline">Kebijakan Refund Vanillate Store</a></li>
       <li><a href={url('/topup/faq')} class="underline">FAQ lengkap Vanillate Store</a></li>
       <li><a href={url('/topup/kontak')} class="underline">Kontak Vanillate Store</a></li>
-      <li><a href={url('/terms')} class="underline">Syarat layanan bot Vanillate.ID</a></li>
       <li><a href={url('/privacy')} class="underline">Kebijakan privasi</a></li>
     </ul>
   </section>

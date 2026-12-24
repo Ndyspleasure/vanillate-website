@@ -1,0 +1,69 @@
+---
+// /discord/bantuan: bantuan bot Vanillate.ID (docs/KATEGORI-SITUS.md).
+//
+// Subjek: masalah bot dan Dashboard. Pengunjung: pemain atau admin server yang
+// terganggu. Tugas halaman: mengirim laporan yang bisa langsung ditangani.
+// Masalah top up punya halaman sendiri di /support. Statis, nol query.
+import BaseLayout from '@layouts/BaseLayout.astro';
+import Icon from '@components/Icon.astro';
+import SupportWizard from '@components/SupportWizard.astro';
+import { site } from '@data/site';
+import { faqCategoryUrl, faqUrl, faqsByCategory } from '@data/faq';
+import { url } from '@utils/url';
+import { inlineMarkdown } from '@utils/inline';
+
+const KATEGORI = 'vanillate-id';
+// Pertanyaan yang paling dekat dengan masalah harian; yang dihapus di CMS dilewati.
+const pilihan = ['cara-mulai-bermain', 'pengaturan-server-dan-dashboard', 'daftar-command', 'main-di-banyak-server', 'game-sampingan', 'streak-harian'];
+const faqBot = faqsByCategory(KATEGORI);
+const panduan = pilihan.flatMap((s) => faqBot.filter((f) => f.slug === s));
+
+const tips = [
+  'Sebutkan game atau fiturnya, misalnya `/game` lalu Sambung Kata.',
+  'Ceritakan langkah yang kamu lakukan dan hasil yang muncul.',
+  'Lampirkan tangkapan layar atau salin pesan error apa adanya.',
+  'Untuk progres atau akun, sertakan Player ID dari `/game`, Sambung Kata, 📊 Dashboard, Stats.',
+];
+
+const H2 = 'font-display text-xl md:text-2xl font-semibold tracking-tight';
+const LINK = 'font-medium text-amber-700 dark:text-amber-400 underline';
+---
+
+<BaseLayout title="Bantuan Bot Discord" description="Laporkan masalah bot Discord Vanillate.ID atau Vanillate Dashboard lewat WhatsApp dan email, tanya di server Discord, atau baca panduannya.">
+  <section class="container-page max-w-5xl pt-8 pb-8 md:pt-14">
+    <h1 class="font-display text-3xl md:text-4xl font-semibold tracking-tightest">Bantuan bot Discord</h1>
+    <p class="mt-3 max-w-2xl text-ink-600 dark:text-cream-200/80 leading-relaxed">
+      Ada masalah dengan bot Vanillate.ID atau Dashboard? Isi formulir ini, atau tanya langsung di
+      <a href={site.links.discordSupport} target="_blank" rel="noopener noreferrer" class={LINK}>server Discord Vanillate</a>.
+      Di dalam bot, kamu juga bisa memakai <code class="font-mono text-[0.9em]">/masukan</code>.
+    </p>
+  </section>
+
+  <section id="formulir" class="container-page max-w-5xl scroll-mt-20 pb-14">
+    <div class="grid gap-6 lg:grid-cols-[1fr_18rem] lg:items-start">
+      <SupportWizard scope="discord" />
+      <aside class="rounded-2xl bg-ink-900/5 dark:bg-cream-100/5 p-5">
+        <h2 class="font-semibold">Supaya cepat ditangani</h2>
+        <ul class="mt-3 space-y-3 text-sm text-ink-600 dark:text-cream-200/80">
+          {tips.map((t) => (
+            <li class="flex gap-2"><Icon name="check" class="mt-0.5 h-4 w-4 flex-none text-teal-600" /><span set:html={inlineMarkdown(t)} /></li>
+          ))}
+        </ul>
+      </aside>
+    </div>
+  </section>
+
+  {panduan.length > 0 && (
+  <section id="panduan" class="container-page max-w-5xl scroll-mt-20 py-14 border-t border-ink-900/10 dark:border-cream-100/10">
+    <h2 class={H2}>Mungkin sudah terjawab</h2>
+    <ul class="mt-5 grid gap-x-10 gap-y-3 md:grid-cols-2">
+      {panduan.map((f) => <li><a href={faqUrl(KATEGORI, f.slug)} class={LINK}>{f.question}</a></li>)}
+    </ul>
+    <p class="mt-6"><a href={faqCategoryUrl(KATEGORI)} class={LINK}>Lihat semua panduan bot</a></p>
+  </section>
+  )}
+
+  <section class="container-page max-w-5xl py-10 border-t border-ink-900/10 dark:border-cream-100/10">
+    <p class="text-ink-600 dark:text-cream-200/80">Masalah dengan pesanan top up? <a href={url('/support')} class={LINK}>Buka bantuan Vanillate Store</a>.</p>
+  </section>
+</BaseLayout>

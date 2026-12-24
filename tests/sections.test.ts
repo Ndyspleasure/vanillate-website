@@ -7,8 +7,8 @@ import { isActiveLink, normalizePath, sectionFor, sectionList } from '../src/dat
 test('setiap alamat masuk kategori yang benar', () => {
   const kasus: Record<string, string[]> = {
     store: ['/', '/topup/ketentuan/', '/topup/refund', '/topup/faq/', '/topup/kontak/', '/topup/beli/', '/topup/invoice/', '/support/'],
-    discord: ['/discord/', '/products/vanillateID/', '/faq/vanillate-id/', '/faq/vanillate-id/apa-itu/', '/dashboard/', '/dashboard/server/', '/changelog/', '/terms', '/terms-matchmaking/'],
-    studio: ['/studio/', '/products/', '/products/science/', '/faq/', '/faq/umum/', '/team/', '/founder/andi-kurniawan/', '/blog/', '/blog/apa-saja/', '/partnership/campaign/', '/privacy/', '/404.html', '/discordan', '/topupan'],
+    discord: ['/discord/', '/discord/bantuan/', '/products/vanillateID/', '/faq/vanillate-id/', '/faq/vanillate-id/apa-itu/', '/dashboard/', '/dashboard/server/', '/changelog/', '/terms', '/terms-matchmaking/'],
+    studio: ['/studio/', '/studio/bantuan/', '/products/', '/products/science/', '/faq/', '/faq/umum/', '/team/', '/founder/andi-kurniawan/', '/blog/', '/blog/apa-saja/', '/partnership/campaign/', '/privacy/', '/404.html', '/discordan', '/topupan'],
   };
   for (const [id, daftar] of Object.entries(kasus)) for (const p of daftar) assert.equal(sectionFor(p).id, id, p);
 });
@@ -47,7 +47,8 @@ test('footer terkelompok, tidak ada menu kategori lain yang tercampur', () => {
     const tautan = s.footer.flatMap((g) => g.links.map((l) => l.href));
     assert.equal(new Set(tautan).size, tautan.length, `${s.id}: tautan ganda`);
     assert.ok(tautan.includes('/privacy'), s.id);
-    if (s.id !== 'store') for (const h of [...tautan, ...s.nav.map((l) => l.href), s.cta.href]) assert.doesNotMatch(h, /^\/($|#|topup)/, `${s.id}: ${h}`);
+    assert.equal(sectionFor(s.help).id, s.id, `${s.id}: halaman bantuan`);
+    if (s.id !== 'store') for (const h of [...tautan, ...s.nav.map((l) => l.href), s.cta.href]) assert.doesNotMatch(h, /^\/($|#|topup|support)/, `${s.id}: ${h}`);
   }
   const toko = sectionList[0]!.footer.flatMap((g) => g.links.map((l) => l.href));
   for (const h of ['/topup/ketentuan', '/topup/refund', '/topup/faq', '/topup/kontak']) assert.ok(toko.includes(h), h);

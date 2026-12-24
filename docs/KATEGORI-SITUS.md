@@ -6,8 +6,8 @@ footer Vanillate Store, termasuk yang tidak berhubungan dengan top up.
 | Kategori | Halaman depan | Halaman lain | Logo | Akhiran judul |
 |---|---|---|---|---|
 | **Store** | `/` | `/topup/*`, `/support` | Vanillate Store | Vanillate Store |
-| **Discord** | `/discord` | `/products/vanillateID`, `/faq/vanillate-id`, `/dashboard`, `/changelog`, `/terms`, `/terms-matchmaking` | Vanillate Studio | Vanillate.ID |
-| **Studio** | `/studio` | semua yang lain: `/products`, `/team`, `/founder`, `/blog`, `/partnership`, `/privacy`, `/faq` | Vanillate Studio | Vanillate Studio |
+| **Discord** | `/discord` | `/discord/bantuan`, `/products/vanillateID`, `/faq/vanillate-id`, `/dashboard`, `/changelog`, `/terms`, `/terms-matchmaking` | Vanillate Studio | Vanillate.ID |
+| **Studio** | `/studio` | `/studio/bantuan`, semua yang lain: `/products`, `/team`, `/founder`, `/blog`, `/partnership`, `/privacy`, `/faq` | Vanillate Studio | Vanillate Studio |
 
 Pilihan yang ditolak: subdomain (butuh hosting, login, dan pengalihan terpisah
 tanpa keuntungan SEO) dan mengganti `/topup` menjadi `/store` (empat link toko
@@ -27,6 +27,17 @@ dipakai verifikasi payment gateway, `/topup/invoice` ada di email pembeli).
 - Teks footer dan deskripsi **toko** tetap dari CMS (tab Global). Teks Discord
   dan Studio ada di kode. Judul dan pembuka `/studio` dari tab "Studio (Tentang)".
 - Statis, nol query tambahan. Tes: `tests/sections.test.ts`.
+
+## Halaman bantuan
+
+| Alamat | Isi |
+|---|---|
+| `/support` | Toko: lapor pesanan, FAQ toko. `#lainnya` tinggal mengarahkan ke dua halaman di bawah (tautan lama) |
+| `/discord/bantuan` | `SupportWizard scope="discord"`: bot, Dashboard, komunitas |
+| `/studio/bantuan` | `SupportWizard scope="studio"`: aplikasi web, website, lainnya. Tanpa kolom akun Discord |
+
+Pilihan formulir di `src/data/support.ts` (`supportProducts`). Kolom `help` di
+`sections.ts` menentukan tautan bantuan dari halaman FAQ dan produk.
 
 ## SEO
 

@@ -91,7 +91,7 @@ export const pageSchemas: PageSchema[] = [
   {
     key: 'support',
     label: 'Bantuan',
-    description: 'Pengantar halaman bantuan.',
+    description: 'Pengantar halaman bantuan toko (/support).',
     fields: [
       { key: 'heroLead', label: 'Paragraf pengantar', type: 'textarea' },
     ],
@@ -162,7 +162,7 @@ export const pageDefaults: Record<string, Record<string, any>> = {
   },
   support: {
     heroLead:
-      'Masalah dengan pesanan top up? Pilih pesananmu lalu kirim laporannya lewat WhatsApp. Untuk bot Discord Vanillate.ID dan hal lain, pakai formulir di bagian bawah.',
+      'Masalah dengan pesanan top up? Pilih pesananmu lalu kirim laporannya lewat WhatsApp.',
   },
   global: {
     tagline: 'Top up game cepat, aman, dan otomatis.',
