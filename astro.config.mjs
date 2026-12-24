@@ -32,6 +32,8 @@ export default defineConfig({
         !page.includes('/izin/mcpagent') &&
         !page.includes('/dashboard') &&
         !page.includes('/partnership/masuk') &&
+        // /about dialihkan ke /studio.
+        pathOf(page) !== '/about' &&
         !page.includes('/bots') &&
         !page.includes('/docs') &&
         !page.includes('/products/vanillatehandsigncamera') &&

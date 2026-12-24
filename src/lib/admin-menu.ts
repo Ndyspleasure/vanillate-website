@@ -133,7 +133,7 @@ export const adminMenu: MenuNode[] = [
         items: [
           { key: "halaman-home", label: "Beranda", href: "/admin/halaman/home" },
           { key: "halaman-products", label: "Game & Bot", href: "/admin/halaman/products" },
-          { key: "halaman-about", label: "Tentang", href: "/admin/halaman/about" },
+          { key: "halaman-about", label: "Studio (Tentang)", href: "/admin/halaman/about" },
           { key: "halaman-support", label: "Bantuan", href: "/admin/halaman/support" },
           { key: "halaman-global", label: "Global", href: "/admin/halaman/global" }
         ],

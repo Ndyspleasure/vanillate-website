@@ -1,0 +1,138 @@
+---
+// /discord: pintu masuk bagian Discord (docs/KATEGORI-SITUS.md).
+//
+// Subjek: bot Vanillate.ID dan komunitasnya. Pengunjung: admin server yang
+// ingin memasang atau mengatur bot, dan pemain yang mencari komunitas. Tugas
+// halaman: memasang bot atau membuka Dashboard. Rincian fitur, daftar server,
+// dan command lengkap tetap di /products/vanillateID supaya isinya tidak dobel.
+// Fitur dan versi dari data sinkron saat build, nol query.
+import BaseLayout from '@layouts/BaseLayout.astro';
+import Icon from '@components/Icon.astro';
+import BotAvatar from '@components/BotAvatar.astro';
+import { bots, buildInviteUrl, VANILLATE_PRODUCT } from '@data/bots';
+import { sections } from '@data/sections';
+import version from '@data/synced/version.json';
+import { site } from '@data/site';
+import { url } from '@utils/url';
+
+const bot = bots.find((b) => b.slug === VANILLATE_PRODUCT);
+const invite = bot ? buildInviteUrl(bot) : null;
+const commands = bot?.commands ?? [];
+
+const H2 = 'font-display text-2xl md:text-3xl font-semibold tracking-tight';
+const P = 'text-ink-700 dark:text-cream-200/90 leading-relaxed';
+const LINK = 'font-medium text-amber-700 dark:text-amber-400 underline';
+const ROW = 'container-page grid gap-6 border-t border-ink-900/10 dark:border-cream-100/10 py-12 md:grid-cols-[14rem_1fr] md:gap-12';
+
+const isi = [
+  { icon: 'gamepad-2' as const, title: 'Game', desc: 'Main bareng lewat /game, dari Sambung Kata sampai game sosial lain di satu tempat.' },
+  { icon: 'users' as const, title: 'Sosial', desc: 'Kegiatan harian lewat /sosial, misalnya Counting dan Streak Harian, supaya member saling menyapa.' },
+  { icon: 'shield' as const, title: 'Server', desc: 'Verifikasi, role otomatis, sambutan member baru, dan leveling untuk admin.' },
+];
+
+const langkah = [
+  { title: 'Undang bot', desc: 'Pilih server yang kamu kelola, lalu setujui izin yang diminta.' },
+  { title: 'Buka Dashboard', desc: 'Masuk dengan Discord dan pilih server itu.' },
+  { title: 'Nyalakan yang kamu perlu', desc: 'Pilih fitur dan channelnya, lalu simpan. Member bisa langsung memakai /game.' },
+];
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: 'Vanillate.ID',
+  applicationCategory: 'GameApplication',
+  operatingSystem: 'Discord',
+  url: new URL('/discord/', site.url).toString(),
+  description: sections.discord.description,
+  softwareVersion: version.version,
+  inLanguage: 'id-ID',
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'IDR' },
+  publisher: { '@id': `${site.url}/#organization` },
+};
+---
+
+<BaseLayout title="Bot Discord Vanillate.ID untuk Game, Sosial, dan Server">
+  <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} slot="head" />
+
+  <section class="container-page pt-12 pb-14 md:pt-20 md:pb-20">
+    {bot && (
+      <div class="flex items-center gap-4">
+        <BotAvatar bot={bot} class="h-16 w-16 rounded-2xl" iconClass="h-8 w-8" eager />
+        <div>
+          <p class="text-lg font-semibold">{bot.name}</p>
+          <p class="text-sm text-ink-600 dark:text-cream-200/80">Bot Discord, versi {version.version}</p>
+        </div>
+      </div>
+    )}
+    <h1 class="mt-6 max-w-3xl font-display text-[clamp(2rem,5vw,3.5rem)] font-semibold leading-[1.05] tracking-tightest">Satu bot untuk main bareng dan merapikan server Discord.</h1>
+    <p class="mt-5 max-w-xl text-lg text-ink-600 dark:text-cream-200/80 leading-relaxed">Vanillate.ID berbahasa Indonesia dan gratis. Admin mengatur semuanya dari website, tanpa menghafal command.</p>
+    <div class="mt-8 flex flex-wrap gap-3">
+      {invite && (
+        <a href={invite} target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 rounded-xl bg-[#5865F2] px-5 py-3 font-semibold text-white hover:bg-[#4752C4] transition-colors">
+          <Icon name="discord" class="h-5 w-5" />Undang ke server
+        </a>
+      )}
+      <a href={url('/dashboard')} class="inline-flex items-center gap-2 rounded-xl border border-ink-900/20 dark:border-cream-100/20 px-5 py-3 font-semibold hover:bg-ink-900/5 dark:hover:bg-cream-100/5 transition-colors">
+        <Icon name="layout-dashboard" class="h-5 w-5" />Buka Dashboard
+      </a>
+    </div>
+  </section>
+
+  <section id="fitur" class={`${ROW} scroll-mt-20`}>
+    <h2 class={H2}>Isi botnya</h2>
+    <div>
+      <ul class="space-y-6">
+        {isi.map((f) => (
+          <li class="flex gap-4">
+            <Icon name={f.icon} class="mt-1 h-6 w-6 flex-none text-[#5865F2] dark:text-[#949CF7]" />
+            <div><h3 class="text-lg font-semibold">{f.title}</h3><p class={`mt-1 max-w-prose ${P}`}>{f.desc}</p></div>
+          </li>
+        ))}
+      </ul>
+      <a href={url(`/products/${VANILLATE_PRODUCT}`)} class={`mt-6 inline-block ${LINK}`}>Lihat semua fitur dan server yang memakainya</a>
+    </div>
+  </section>
+
+  <section id="mulai" class={`${ROW} scroll-mt-20`}>
+    <h2 class={H2}>Cara memasang</h2>
+    <ol class="space-y-5">
+      {langkah.map((l, i) => (
+        <li class="flex gap-4">
+          <span class="inline-flex h-8 w-8 flex-none items-center justify-center rounded-lg bg-ink-900 text-sm font-semibold text-cream-50 dark:bg-cream-100 dark:text-ink-900" aria-hidden="true">{i + 1}</span>
+          <div><h3 class="font-semibold">{l.title}</h3><p class={`mt-0.5 ${P}`}>{l.desc}</p></div>
+        </li>
+      ))}
+    </ol>
+  </section>
+
+  {commands.length > 0 && (
+    <section id="command" class={`${ROW} scroll-mt-20`}>
+      <h2 class={H2}>Command utama</h2>
+      <dl class="divide-y divide-ink-900/10 dark:divide-cream-100/10">
+        {commands.map((k) => (
+          <div class="grid gap-1 py-3 first:pt-0 sm:grid-cols-[9rem_1fr]">
+            <dt class="font-mono text-sm font-medium">{k.name}</dt><dd class={P}>{k.description}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )}
+
+  <section id="komunitas" class={`${ROW} scroll-mt-20`}>
+    <h2 class={H2}>Komunitas</h2>
+    <div>
+      <p class={`max-w-prose ${P}`}>Server Discord Vanillate adalah tempat mencari teman main, melaporkan bug, dan mengusulkan fitur.</p>
+      <a href={site.links.discordSupport} target="_blank" rel="noopener noreferrer" class={`mt-3 inline-block ${LINK}`}>Gabung server Vanillate</a>
+    </div>
+  </section>
+
+  <section id="bantuan" class={`${ROW} scroll-mt-20`}>
+    <h2 class={H2}>Panduan dan aturan</h2>
+    <ul class={`grid gap-3 sm:grid-cols-2 ${P}`}>
+      <li><a href={url('/faq/vanillate-id')} class={LINK}>Panduan Vanillate.ID</a></li>
+      <li><a href={url('/changelog')} class={LINK}>Catatan pembaruan</a></li>
+      <li><a href={url('/terms')} class={LINK}>Ketentuan Bot</a></li>
+      <li><a href={url('/privacy')} class={LINK}>Kebijakan Privasi</a></li>
+    </ul>
+  </section>
+</BaseLayout>

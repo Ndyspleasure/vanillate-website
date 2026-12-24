@@ -1,7 +1,11 @@
 // Konfigurasi global situs. Ubah nilai di sini untuk update satu tempat.
 
 export const site = {
+  // Nama toko. Dipakai halaman toko, invoice, dan ketentuan pembelian.
   name: 'Vanillate Store',
+  // Nama perusahaan/tim. Dipakai Studio, blog, dan data Organization.
+  studioName: 'Vanillate Studio',
+  // Nama situs untuk Google (satu nama per domain) dan og:site_name.
   shortName: 'Vanillate',
   tagline: 'Top up game cepat, aman, dan otomatis.',
   description:
@@ -26,15 +30,7 @@ export const site = {
   },
 } as const;
 
-// Nav Vanillate Store (docs/BERANDA-TOKO.md). Halaman lama (bot, blog, panduan,
-// dashboard, kerja sama) tidak dihapus dan alamatnya tetap, hanya pindah ke
-// footer bagian "Lainnya" karena dipakai tautan dari bot dan mesin pencari.
-export const nav = [
-  { label: 'Top Up', href: '/' },
-  { label: 'Cek Pesanan', href: '/topup/riwayat' },
-  { label: 'Ketentuan', href: '/topup/ketentuan' },
-  { label: 'Bantuan', href: '/support' },
-];
+// Menu header dan footer per kategori ada di src/data/sections.ts.
 
 // Angka komunitas untuk social proof di beranda.
 // Ini data nyata dari studio, update manual di sini saat berubah.

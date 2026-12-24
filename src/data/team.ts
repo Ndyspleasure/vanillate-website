@@ -3,7 +3,7 @@
 //
 // SUMBER DATA: src/data/synced/team.json — ditarik dari Supabase saat build
 // (scripts/sync-content.mjs). Jadi daftar anggota dikelola dari /admin/team,
-// BUKAN ditulis di sini. Halaman /team dan section Team di /about hanya membaca
+// BUKAN ditulis di sini. Halaman /team dan section Team di /studio hanya membaca
 // modul ini.
 //
 //   Supabase team_members  →  scripts/sync-content.mjs  →  synced/team.json

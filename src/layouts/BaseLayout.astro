@@ -72,7 +72,7 @@ const { title, description, image, imageAlt, noindex, article, rawTitle } = Astr
     />
 
     <SEO title={title} description={description} image={image} imageAlt={imageAlt} noindex={noindex} article={article} rawTitle={rawTitle} />
-    <link rel="alternate" type="application/rss+xml" href={url('/blog/rss.xml')} title={`Blog ${site.name}`} />
+    <link rel="alternate" type="application/rss+xml" href={url('/blog/rss.xml')} title={`Blog ${site.studioName}`} />
 
     <!--
       Titik sisip <head> per-halaman. SEO.astro sudah memasang meta & JSON-LD

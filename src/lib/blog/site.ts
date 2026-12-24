@@ -11,7 +11,7 @@ import type { SiteInfo } from './model.ts';
 
 export const siteInfo: SiteInfo = {
   url: site.url,
-  name: site.name,
+  name: site.studioName,
   logo: new URL('/apple-touch-icon.png', site.url).toString(),
 };
 

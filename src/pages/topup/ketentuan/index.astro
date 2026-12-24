@@ -13,15 +13,16 @@ import { buildDirectMailtoUrl, buildDirectWhatsappUrl, formatWhatsappNumber, sup
 import { url } from '@utils/url';
 import StoreInfoNav from '@components/topup/StoreInfoNav.astro';
 
-const lastUpdated = '19 Desember 2026';
+const lastUpdated = '24 Desember 2026';
 const H2 = 'font-display text-2xl font-semibold tracking-tightest mt-12 mb-4 scroll-mt-24';
 const P = 'text-ink-700 dark:text-cream-200/90 leading-relaxed';
+const OL = 'mt-3 space-y-2 list-decimal pl-5 text-ink-700 dark:text-cream-200/90 leading-relaxed';
 const UL = 'mt-3 space-y-2 list-disc pl-5 text-ink-700 dark:text-cream-200/90 leading-relaxed';
 ---
 
 <BaseLayout
   title="Syarat dan Ketentuan Top Up"
-  description={`Ketentuan pembelian top up game di ${site.name}: proses pesanan, pembayaran, pesanan gagal, pengembalian dana, dan data pembeli.`}
+  description={`Ketentuan pembelian top up game di ${site.name}: proses pesanan, pembayaran, pesanan gagal, pengembalian dana, keluhan, dan data pembeli.`}
 >
   <section class="container-page max-w-3xl pt-16 md:pt-24 pb-24">
     <h1 class="font-display font-semibold tracking-tightest text-4xl md:text-5xl leading-tight">Syarat dan Ketentuan</h1>
@@ -34,7 +35,7 @@ const UL = 'mt-3 space-y-2 list-disc pl-5 text-ink-700 dark:text-cream-200/90 le
 
     <h2 id="layanan" class={H2}>1. Layanan</h2>
     <p class={P}>
-      {site.name} menjual top up diamond, koin, dan voucher game. Pesanan dikirim lewat mitra distributor resmi kami ke akun game sesuai ID yang kamu isi.
+      {site.name} dikelola oleh {site.studioName} dan menjual top up diamond, koin, dan voucher game. Pesanan dikirim lewat mitra distributor resmi kami ke akun game sesuai ID yang kamu isi.
       Kami bukan pengembang atau penerbit game yang dijual, dan tidak berafiliasi dengan penerbit tersebut kecuali disebutkan.
     </p>
 
@@ -42,13 +43,14 @@ const UL = 'mt-3 space-y-2 list-disc pl-5 text-ink-700 dark:text-cream-200/90 le
     <ul class={UL}>
       <li>Kamu wajib mengisi ID akun (dan server atau zona bila diminta) dengan benar. Untuk sebagian game, nama akun ditampilkan sebelum bayar supaya bisa kamu periksa.</li>
       <li>Harga yang berlaku adalah harga yang tampil saat checkout. Harga dapat berubah sewaktu-waktu mengikuti harga distributor.</li>
-      <li>Email atau nomor WhatsApp dipakai untuk mengirim tautan invoice dan menghubungimu bila ada kendala.</li>
+      <li>Email wajib diisi dan dipakai untuk mengirim tautan invoice, mengecek pesanan, serta menyimpan saldo bila ada pengembalian dana. Nomor WhatsApp opsional, dipakai untuk menghubungimu bila ada kendala.</li>
+      <li>Bila kamu berusia di bawah 18 tahun atau belum cakap hukum, pembelian harus dengan izin orang tua atau wali.</li>
     </ul>
 
     <h2 id="pembayaran" class={H2}>3. Pembayaran</h2>
     <ul class={UL}>
       <li>Pembayaran diproses oleh penyedia layanan pembayaran berizin (QRIS, virtual account, e-wallet, dan metode lain yang tampil saat checkout). Biaya metode bayar, bila ada, ditampilkan sebelum kamu membayar.</li>
-      <li>Setiap pesanan punya batas waktu bayar yang tertera di invoice. Pesanan yang belum dibayar sampai batas itu otomatis kedaluwarsa dan tidak diproses.</li>
+      <li>Setiap pesanan punya batas waktu bayar yang tertera di invoice. Pesanan yang belum dibayar sampai batas itu otomatis kedaluwarsa. Bila pembayaran tetap kami terima setelah itu, berlaku aturan pembayaran terlambat di <a href={url('/topup/refund#terlambat')} class="text-amber-600 dark:text-amber-400 underline">Kebijakan Refund</a>.</li>
       <li>Kami tidak pernah meminta data kartu, PIN, atau kata sandi akun game.</li>
     </ul>
 
@@ -73,23 +75,33 @@ const UL = 'mt-3 space-y-2 list-disc pl-5 text-ink-700 dark:text-cream-200/90 le
 
     <h2 id="data" class={H2}>7. Data pembeli</h2>
     <p class={P}>
-      Untuk memproses pesanan kami menyimpan ID akun game, produk yang dibeli, email atau nomor WhatsApp, dan status pembayaran. Data ini dipakai hanya untuk menjalankan pesanan,
+      Untuk memproses pesanan kami menyimpan ID akun game, produk yang dibeli, email, nomor WhatsApp bila diisi, dan status pembayaran. Data ini dipakai hanya untuk menjalankan pesanan,
       mengirim invoice, dan membantu bila ada kendala. Data dibagikan sebatas yang diperlukan kepada penyedia layanan pembayaran dan distributor (pengiriman top up), serta tidak dijual kepada pihak lain.
-      Bila kamu masuk dengan Google, pesananmu terhubung ke akun itu supaya muncul di riwayat pembelian. Kebijakan privasi umum ada di halaman <a href={url('/privacy')} class="text-amber-600 dark:text-amber-400 underline">Privacy Policy</a>.
+      Bila kamu masuk dengan Google, pesananmu terhubung ke akun itu supaya muncul di riwayat pembelian. Rincian data, pihak penerima, dan hakmu ada di <a href={url('/privacy#data-pembeli')} class="text-amber-600 dark:text-amber-400 underline">Kebijakan Privasi bagian Data pembeli</a>.
     </p>
 
     <h2 id="larangan" class={H2}>8. Larangan</h2>
     <p class={P}>
-      Dilarang memakai {site.name} untuk penipuan, pencucian uang, atau pembayaran dengan dana yang bukan milikmu. Pesanan yang terindikasi melanggar dapat kami tahan atau batalkan.
+      Dilarang memakai {site.name} untuk penipuan, pencucian uang, atau pembayaran dengan dana yang bukan milikmu. Pesanan yang terindikasi melanggar dapat kami tahan untuk diperiksa atau batalkan.
+      Bila pesanan dibatalkan dan item belum terkirim, dana dikembalikan sesuai hukum yang berlaku.
     </p>
 
-    <h2 id="kontak" class={H2}>9. Kontak</h2>
+    <h2 id="keluhan" class={H2}>9. Keluhan dan penyelesaian masalah</h2>
+    <ol class={OL}>
+      <li>Kirim keluhan lewat <a href={url('/support#lapor-pesanan')} class="text-amber-600 dark:text-amber-400 underline">Lapor pesanan</a>, WhatsApp, atau email di bagian Kontak. Sertakan nomor invoice dan bukti yang kamu punya.</li>
+      <li>Kami memeriksa catatan pesanan dan pembayaran, lalu menyampaikan hasilnya lewat kanal yang sama.</li>
+      <li>Bila kamu tidak setuju dengan hasilnya, beri tahu alasannya supaya kami periksa ulang. Kita usahakan penyelesaian lewat musyawarah lebih dulu.</li>
+      <li>Bila musyawarah tidak berhasil, masalah diselesaikan menurut hukum Republik Indonesia lewat lembaga penyelesaian sengketa konsumen atau pengadilan yang berwenang.</li>
+    </ol>
+    <p class={`mt-4 ${P}`}>Ketentuan ini tidak mengurangi hak yang diberikan hukum perlindungan konsumen kepadamu.</p>
+
+    <h2 id="kontak" class={H2}>10. Kontak</h2>
     <ul class={UL}>
       <li>WhatsApp: <a href={buildDirectWhatsappUrl()} target="_blank" rel="noopener noreferrer" class="text-amber-600 dark:text-amber-400 underline">{formatWhatsappNumber()}</a></li>
       <li>Email: <a href={buildDirectMailtoUrl()} class="text-amber-600 dark:text-amber-400 underline">{supportEmail}</a></li>
       <li>Halaman kontak: <a href={url('/topup/kontak')} class="text-amber-600 dark:text-amber-400 underline">vanillate.id/topup/kontak</a></li>
       <li>Pertanyaan umum: <a href={url('/topup/faq')} class="text-amber-600 dark:text-amber-400 underline">vanillate.id/topup/faq</a></li>
     </ul>
-    <p class={`mt-6 ${P}`}>Ketentuan ini dapat diperbarui. Perubahan berlaku untuk pesanan yang dibuat setelah tanggal pembaruan di atas.</p>
+    <p class={`mt-6 ${P}`}>Ketentuan ini dapat diperbarui. Perubahan berlaku untuk pesanan yang dibuat setelah tanggal pembaruan di atas, bukan untuk pesanan sebelumnya. Halaman ini bisa kamu simpan atau cetak dari browser.</p>
   </section>
 </BaseLayout>

@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────────────────
 // FOUNDER — sumber kebenaran tunggal untuk profil pendiri Vanillate Studio.
-// Dipakai oleh section Founder di /about, halaman /founder/andi-kurniawan,
+// Dipakai oleh section Founder di /studio, halaman /founder/andi-kurniawan,
 // serta structured data (Schema.org Person). Fakta konsisten dengan personal
 // website Founder (personal.andikurniawan.vanillate.id).
 // ─────────────────────────────────────────────────────────────────────────
@@ -20,7 +20,7 @@ export const founder = {
   image: '/founder/andi-kurniawan.png',
   imageAlt: 'Andi Kurniawan, Owner Vanillate Studio',
 
-  // Ringkasan singkat untuk kartu di /about.
+  // Ringkasan singkat untuk kartu di /studio.
   short:
     'Pendiri sekaligus penggerak harian Vanillate Studio. Dari satu game di Discord, ia ikut menumbuhkan komunitas online Indonesia yang saling menjaga dan terus berkembang.',
 

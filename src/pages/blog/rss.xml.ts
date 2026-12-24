@@ -32,9 +32,9 @@ export const GET: APIRoute = async () => {
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
   <channel>
-    <title>Blog ${escapeHtml(site.name)}</title>
+    <title>Blog ${escapeHtml(site.studioName)}</title>
     <link>${abs('/blog')}</link>
-    <description>Tips, panduan, dan cerita di balik produk ${escapeHtml(site.name)}.</description>
+    <description>Tips, panduan, dan cerita di balik produk ${escapeHtml(site.studioName)}.</description>
     <language>id-ID</language>
     <atom:link href="${abs('/blog/rss.xml')}" rel="self" type="application/rss+xml" />${blog.posts[0] ? `\n    <lastBuildDate>${new Date(blog.posts[0].updatedAt).toUTCString()}</lastBuildDate>` : ''}${items}
   </channel>

@@ -98,11 +98,20 @@ const siapkan = [
     </p>
   </section>
 
+  <section class="container-page max-w-3xl pb-10">
+    <h2 class={H2}>Bila kamu punya keluhan</h2>
+    <p class="mt-2 text-ink-700 dark:text-cream-200/90 leading-relaxed">
+      Kirim keluhan lewat WhatsApp atau email di atas dengan nomor invoice. Kami memeriksa catatan pesanan dan pembayaran, lalu menyampaikan hasilnya lewat kanal yang sama.
+      Langkah lengkap, termasuk bila kamu tidak setuju dengan hasilnya, ada di <a href={url('/topup/ketentuan#keluhan')} class={A}>Syarat dan Ketentuan bagian Keluhan</a>.
+    </p>
+  </section>
+
   <section class="container-page max-w-3xl pb-24">
     <div class="rounded-2xl bg-ink-900/5 dark:bg-cream-100/5 p-5">
       <h2 class="font-semibold">Tentang {site.name}</h2>
       <dl class="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[10rem_1fr]">
         <dt class="text-ink-500 dark:text-cream-300/70">Nama toko</dt><dd>{site.name}</dd>
+        <dt class="text-ink-500 dark:text-cream-300/70">Dikelola oleh</dt><dd><a href={url('/studio')} class={A}>{site.studioName}</a></dd>
         <dt class="text-ink-500 dark:text-cream-300/70">Situs</dt><dd><a href={url('/')} class={A}>vanillate.id</a></dd>
         <dt class="text-ink-500 dark:text-cream-300/70">Layanan</dt><dd>Top up diamond, koin, dan voucher game</dd>
         <dt class="text-ink-500 dark:text-cream-300/70">Aturan pembelian</dt><dd><a href={url('/topup/ketentuan')} class={A}>Syarat dan Ketentuan</a> · <a href={url('/topup/refund')} class={A}>Kebijakan Refund</a></dd>

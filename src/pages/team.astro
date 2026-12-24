@@ -16,8 +16,8 @@ const structuredData = {
     {
       '@type': 'BreadcrumbList',
       itemListElement: [
-        { '@type': 'ListItem', position: 1, name: 'Vanillate Studio', item: site.url },
-        { '@type': 'ListItem', position: 2, name: 'Tentang', item: `${site.url}/about` },
+        { '@type': 'ListItem', position: 1, name: 'Vanillate', item: site.url },
+        { '@type': 'ListItem', position: 2, name: 'Vanillate Studio', item: `${site.url}/studio` },
         { '@type': 'ListItem', position: 3, name: 'Pengurus', item: canonical },
       ],
     },
@@ -32,7 +32,7 @@ const structuredData = {
           ...(m.position ? { jobTitle: m.position } : {}),
           ...(hasCustomImage(m) && /^https?:\/\//i.test(m.profileImage) ? { image: m.profileImage } : {}),
           ...(m.profileLink ? { url: m.profileLink } : {}),
-          worksFor: { '@type': 'Organization', name: site.name, url: site.url },
+          worksFor: { '@type': 'Organization', name: site.studioName, url: site.url },
         },
       })),
     },
@@ -49,9 +49,9 @@ const structuredData = {
   <!-- HERO -->
   <section class="container-page pt-20 pb-12 md:pt-28">
     <nav aria-label="Breadcrumb" class="mb-8 flex flex-wrap items-center gap-2 font-mono text-xs text-ink-500 dark:text-cream-300/60">
-      <a href={url('/')} class="hover:text-amber-600 dark:hover:text-amber-400">Vanillate Studio</a>
+      <a href={url('/')} class="hover:text-amber-600 dark:hover:text-amber-400">Vanillate</a>
       <span aria-hidden="true">/</span>
-      <a href={url('/about')} class="hover:text-amber-600 dark:hover:text-amber-400">Tentang</a>
+      <a href={url('/studio')} class="hover:text-amber-600 dark:hover:text-amber-400">Vanillate Studio</a>
       <span aria-hidden="true">/</span>
       <span class="text-ink-800 dark:text-cream-100">Pengurus</span>
     </nav>
@@ -144,7 +144,7 @@ const structuredData = {
       </p>
       <div class="flex flex-wrap gap-3">
         <Button href={site.links.discordSupport} variant="primary" size="lg" external>Gabung Discord</Button>
-        <Button href="/about" variant="secondary" size="lg">Tentang Kita</Button>
+        <Button href="/studio" variant="secondary" size="lg">Tentang Kita</Button>
       </div>
     </div>
   </section>

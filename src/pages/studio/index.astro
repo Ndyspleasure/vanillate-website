@@ -1,0 +1,156 @@
+---
+// /studio: siapa di balik Vanillate (docs/KATEGORI-SITUS.md, dulu /about).
+//
+// Subjek: tim di balik toko, bot, dan aplikasi. Pengunjung: pembeli atau calon
+// partner yang ingin tahu siapa yang mereka hadapi. Tugas halaman: menjelaskan
+// itu lalu mengarahkan ke bagian yang mereka cari. Angka komunitas sengaja
+// tidak ditulis karena belum punya sumber yang bisa diperiksa
+// (docs/DESAIN-ANTI-SLOP.md §2). Statis, nol query.
+import BaseLayout from '@layouts/BaseLayout.astro';
+import LogoPNG from '@components/LogoPNG.astro';
+import FounderImage from '@components/FounderImage.astro';
+import TeamAvatar from '@components/TeamAvatar.astro';
+import Vani from '@components/mascot/Vani.astro';
+import { bots } from '@data/bots';
+import { pageContent } from '@data/pages';
+import { founder, founderUrl } from '@data/founder';
+import { team, teamUrl } from '@data/team';
+import { site } from '@data/site';
+import { url } from '@utils/url';
+
+// Judul dan paragraf pembuka dikelola dari /admin/halaman → tab "Studio".
+const c = pageContent('about');
+const webApps = bots.filter((b) => b.platform === 'web');
+const teamPreview = team.slice(0, 6);
+
+const H2 = 'font-display text-2xl md:text-3xl font-semibold tracking-tight';
+const P = 'text-ink-700 dark:text-cream-200/90 leading-relaxed';
+const LINK = 'font-medium text-amber-700 dark:text-amber-400 underline';
+const ROW = 'container-page grid gap-6 border-t border-ink-900/10 dark:border-cream-100/10 py-12 md:grid-cols-[14rem_1fr] md:gap-12';
+
+const nilai = [
+  { title: 'Dirawat setelah rilis', desc: 'Perbaikan dan pembaruan terus berjalan. Untuk bot, semuanya tercatat di halaman pembaruan.' },
+  { title: 'Aturan ditulis jelas', desc: 'Biaya tampil sebelum kamu membayar, dan kebijakan pengembalian dana bisa dibaca kapan saja.' },
+  { title: 'Masukan dibaca', desc: 'Laporan masalah dan usulan dari pembeli dan anggota menentukan apa yang kami kerjakan berikutnya.' },
+];
+
+const warna = [
+  { nama: 'Hitam', hex: '#17171E', arti: 'fondasi' },
+  { nama: 'Emas vanilla', hex: '#F0DCAE', arti: 'kehangatan' },
+  { nama: 'Ungu', hex: '#6C3BEB', arti: 'dunia digital' },
+];
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'AboutPage',
+  name: site.studioName,
+  url: new URL('/studio/', site.url).toString(),
+  inLanguage: 'id-ID',
+  mainEntity: { '@id': `${site.url}/#organization` },
+};
+---
+
+<BaseLayout title="Vanillate Studio, Tim di Balik Vanillate">
+  <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} slot="head" />
+
+  <section class="container-page grid items-center gap-10 pt-12 pb-14 md:grid-cols-[1fr_auto] md:pt-20 md:pb-20">
+    <div>
+      <h1 class="max-w-2xl font-display text-[clamp(2rem,5vw,3.5rem)] font-semibold leading-[1.05] tracking-tightest">{c.heroTitle}</h1>
+      <p class="mt-5 max-w-xl text-lg text-ink-600 dark:text-cream-200/80 leading-relaxed">{c.heroLead}</p>
+    </div>
+    <div class="hidden md:block"><LogoPNG variant="vertical" class="h-52" eager /></div>
+  </section>
+
+  <section id="buatan" class={`${ROW} scroll-mt-20`}>
+    <h2 class={H2}>Yang kami buat</h2>
+    <ul class="divide-y divide-ink-900/10 dark:divide-cream-100/10">
+      <li class="pb-5">
+        <a href={url('/')} class="text-lg font-semibold underline decoration-amber-500 underline-offset-4">Vanillate Store</a>
+        <p class={`mt-1 ${P}`}>Toko top up diamond, koin, dan voucher game. Pesanan diproses otomatis setelah pembayaran diterima.</p>
+      </li>
+      <li class="py-5">
+        <a href={url('/discord')} class="text-lg font-semibold underline decoration-amber-500 underline-offset-4">Vanillate.ID</a>
+        <p class={`mt-1 ${P}`}>Bot Discord berbahasa Indonesia untuk game, kegiatan sosial, dan pengelolaan server.</p>
+      </li>
+      {webApps.length > 0 && (
+        <li class="pt-5">
+          <p class="text-lg font-semibold">Aplikasi web</p>
+          <ul class="mt-2 grid gap-x-8 gap-y-3 sm:grid-cols-2">
+            {webApps.map((b) => (
+              <li>
+                <a href={url(`/products/${b.slug}`)} class={LINK}>{b.name}</a>
+                <span class="block text-sm text-ink-600 dark:text-cream-200/80">{b.tagline}</span>
+              </li>
+            ))}
+          </ul>
+        </li>
+      )}
+    </ul>
+  </section>
+
+  <section id="cerita" class={`${ROW} scroll-mt-20`}>
+    <h2 class={H2}>Cerita kami</h2>
+    <div class={`max-w-prose space-y-4 ${P}`}>
+      <p>Vanillate lahir pada 2026 dari satu bot Discord dengan satu permainan, Sambung Kata. Permainan yang kita kenal sejak kecil itu kami bawa ke Discord dengan kamus bahasa Indonesia.</p>
+      <p>Bot itu tumbuh menjadi Vanillate.ID, dengan lebih banyak game, fitur sosial, dan alat untuk admin server. Beberapa aplikasi web menyusul.</p>
+      <p>Pada Desember 2026 kami membuka Vanillate Store. Sejak itu Vanillate punya tiga bagian: toko, Discord, dan studio yang mengerjakan semuanya.</p>
+    </div>
+  </section>
+
+  <section id="orang" class={`${ROW} scroll-mt-20`}>
+    <h2 class={H2}>Orang di baliknya</h2>
+    <div>
+      <div class="grid items-center gap-6 sm:grid-cols-[12rem_1fr]">
+        <FounderImage variant="card" class="w-full" />
+        <div>
+          <p class="text-lg font-semibold">{founder.name}</p>
+          <p class="text-sm text-ink-600 dark:text-cream-200/80">{founder.roleFull}, {founder.location}</p>
+          <p class={`mt-3 max-w-prose ${P}`}>{founder.short}</p>
+          <a href={url(founderUrl)} class={`mt-3 inline-block ${LINK}`}>Profil {founder.name}</a>
+        </div>
+      </div>
+      {teamPreview.length > 0 && (
+        <div class="mt-8 flex flex-wrap items-center gap-4">
+          <div class="flex gap-2">{teamPreview.map((m) => <TeamAvatar member={m} class="h-11 w-11 !rounded-full" />)}</div>
+          <a href={url(teamUrl)} class={LINK}>Lihat semua pengurus</a>
+        </div>
+      )}
+    </div>
+  </section>
+
+  <section id="cara-kerja" class={`${ROW} scroll-mt-20`}>
+    <h2 class={H2}>Cara kami bekerja</h2>
+    <dl class="max-w-prose space-y-5">
+      {nilai.map((n) => (<div><dt class="font-semibold">{n.title}</dt><dd class={`mt-1 ${P}`}>{n.desc}</dd></div>))}
+    </dl>
+  </section>
+
+  <section id="nama" class={`${ROW} scroll-mt-20`}>
+    <h2 class={H2}>Nama, logo, dan Vani</h2>
+    <div>
+      <div class={`max-w-prose space-y-4 ${P}`}>
+        <p>Vanillate berangkat dari kata vanilla, yang di dunia perangkat lunak berarti versi paling murni. Kami memulai dari dasar yang bersih, lalu menyempurnakannya sedikit demi sedikit.</p>
+        <p>Logo kami adalah huruf V dari tiga pita yang saling mengunci: komunitas, teknologi, dan pengalaman bermain. Vani, maskot kami, memakai warna yang sama.</p>
+      </div>
+      <ul class="mt-6 flex flex-wrap gap-x-8 gap-y-3">
+        {warna.map((w) => (
+          <li class="flex items-center gap-3 text-sm">
+            <span class="h-7 w-7 rounded-lg border border-ink-900/10 dark:border-cream-100/20" style={`background:${w.hex}`} aria-hidden="true"></span>
+            <span><span class="font-semibold">{w.nama}</span>, {w.arti}</span>
+          </li>
+        ))}
+      </ul>
+      <div class="mt-8"><Vani expression="lineup" size="lg" alt="Tiga pose Vani: menyapa, tampak menyamping, dan tampak dari belakang" /></div>
+    </div>
+  </section>
+
+  <section id="hubungi" class={`${ROW} scroll-mt-20`}>
+    <h2 class={H2}>Hubungi kami</h2>
+    <ul class={`space-y-3 ${P}`}>
+      <li>Masalah pesanan top up: <a href={url('/support#lapor-pesanan')} class={LINK}>lapor pesanan</a></li>
+      <li>Bot Discord atau aplikasi: <a href={url('/support#lainnya')} class={LINK}>formulir bantuan</a></li>
+      <li>Campaign, hosting, atau pembuatan bot: <a href={url('/partnership')} class={LINK}>kerja sama</a></li>
+      <li>Alamat, telepon, dan email: <a href={url('/topup/kontak')} class={LINK}>halaman kontak</a></li>
+    </ul>
+  </section>
+</BaseLayout>

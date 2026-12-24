@@ -1,6 +1,7 @@
 ---
 import { site } from '@data/site';
 import { pageContent } from '@data/pages';
+import { sectionFor } from '@data/sections';
 
 export interface Props {
   title?: string;
@@ -17,24 +18,31 @@ export interface Props {
     tags?: string[];
     author?: string;
   };
-  /** Judul apa adanya, tanpa akhiran " · Vanillate Studio" (SEO title artikel). */
+  /** Judul apa adanya, tanpa akhiran nama kategori (SEO title artikel). */
   rawTitle?: boolean;
 }
 
 // Tagline & deskripsi default dapat diubah dari /admin/halaman → tab "Global".
 const global = pageContent('global');
 
+// Akhiran judul, deskripsi, dan gambar bawaan mengikuti kategori halaman
+// (docs/KATEGORI-SITUS.md). Nama situs tetap satu, "Vanillate", karena Google
+// hanya mendukung satu nama per domain.
+const section = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL);
+const isStore = section.id === 'store';
+
 const {
   title,
-  description = global.description,
-  image = '/og-image.png',
-  imageAlt,
+  description = isStore ? global.description : section.description,
+  image = section.ogImage,
+  imageAlt = Astro.props.image ? undefined : section.ogImageAlt,
   noindex = false,
   article,
   rawTitle = false,
 } = Astro.props;
 
-const fullTitle = title ? (rawTitle ? title : `${title} · ${site.name}`) : `${site.name} · ${global.tagline}`;
+// Judul yang sudah memuat nama kategori tidak diberi akhiran lagi.
+const fullTitle = title ? (rawTitle || title.includes(section.name) ? title : `${title} · ${section.name}`) : `${section.name} · ${isStore ? global.tagline : section.tagline}`;
 const canonical = new URL(Astro.url.pathname, Astro.site ?? site.url).toString();
 const ogImage = new URL(image, Astro.site ?? site.url).toString();
 
@@ -48,16 +56,21 @@ const structuredData = {
     {
       '@type': 'Organization',
       '@id': orgId,
-      name: site.name,
+      name: site.studioName,
+      alternateName: site.shortName,
       url: site.url,
-      description: global.tagline,
+      brand: [
+        { '@type': 'Brand', name: site.name, url: site.url },
+        { '@type': 'Brand', name: 'Vanillate.ID', url: new URL('/discord', site.url).toString() },
+      ],
       logo: new URL('/apple-touch-icon.png', site.url).toString(),
       sameAs: [site.links.discordSupport],
     },
     {
       '@type': 'WebSite',
       '@id': `${site.url}/#website`,
-      name: site.name,
+      name: site.shortName,
+      alternateName: [site.name, 'vanillate.id'],
       url: site.url,
       inLanguage: 'id-ID',
       publisher: { '@id': orgId },
@@ -73,7 +86,7 @@ const structuredData = {
 
 <!-- Open Graph -->
 <meta property="og:type" content={article ? 'article' : 'website'} />
-<meta property="og:site_name" content={site.name} />
+<meta property="og:site_name" content={site.shortName} />
 <meta property="og:title" content={fullTitle} />
 <meta property="og:description" content={description} />
 <meta property="og:url" content={canonical} />
