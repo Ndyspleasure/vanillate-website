@@ -47,3 +47,6 @@ jobs:
           # PR tidak boleh merah hanya karena Sanity sedang tak terjangkau.
           # Deploy sungguhan (deploy.yml) tetap ketat: gagal muat = build gagal.
           BLOG_ALLOW_EMPTY: '1'
+
+      - name: Periksa gambar hasil build
+        run: node scripts/check-dist-images.mjs
