@@ -86,10 +86,9 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
     const src = isi && gambarQr(isi);
     if (!src) return '';
     const sisa = sisaBayar(o.pay_expires_at);
-    const cadangan = `<a href="${esc(o.pay_url)}" target="_blank" rel="noopener" class="underline">Buka halaman pembayaran</a>`;
     if (sisa === null) {
       return `<p><b>Waktu bayar QR ini sudah habis.</b> Jangan bayar kode yang sudah disimpan. <a class="underline" href="/topup/beli/?g=${encodeURIComponent(o.game_slug)}">Buat pesanan baru</a>.</p>
-        <p class="text-xs text-ink-500 dark:text-cream-300/70">Sudah telanjur membayar? Tunggu sebentar, status di halaman ini akan berubah. Jam perangkatmu tidak tepat? ${cadangan}.</p>`;
+        <p class="text-xs text-ink-500 dark:text-cream-300/70">Sudah telanjur membayar? Tunggu sebentar, status di halaman ini akan berubah. Jam perangkatmu tidak tepat? <a href="${esc(o.pay_url)}" target="_blank" rel="noopener" class="underline">Buka halaman pembayaran</a>.</p>`;
     }
     return `
       <div class="flex flex-col items-center gap-3 text-center">
@@ -97,7 +96,6 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
         ${sisa ? `<p>Sisa waktu <b id="qr-sisa" class="font-mono">${sisa}</b></p>` : ''}
         <p>Pindai dengan aplikasi bank atau e-wallet apa pun. Bayar dari HP ini? Simpan gambarnya, lalu unggah dari galeri di menu QRIS aplikasimu.</p>
         <a href="${src}" download="QRIS-${esc(o.invoice)}.png" class="inline-block rounded-xl bg-amber-500 px-4 py-2.5 font-semibold text-ink-900 hover:bg-amber-400">Simpan gambar QR</a>
-        <p class="text-xs text-ink-500 dark:text-cream-300/70">QR bermasalah? ${cadangan}.</p>
       </div>`;
   }
   function hitungMundur(o: any) {

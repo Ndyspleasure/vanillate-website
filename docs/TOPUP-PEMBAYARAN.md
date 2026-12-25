@@ -313,7 +313,9 @@ Permintaan pemilik 2026-12-25: pembeli tidak perlu lagi membuka halaman iPaymu.
 - Tampil hanya bila `pay_url` milik `ipaymu.com`. QRIS lewat Duitku, Midtrans, dan
   DOKU tetap memakai tombol **Buka halaman pembayaran**.
 - Ada hitung mundur sampai `pay_expires_at` (5 menit). Setelah habis, QR hilang dan
-  pembeli diarahkan membuat pesanan baru. Halaman iPaymu tetap menjadi tautan cadangan.
+  pembeli diarahkan membuat pesanan baru. Tautan ke halaman iPaymu tidak tampil di
+  bawah QR (keputusan pemilik 2026-12-25), hanya di pesan waktu habis untuk
+  perangkat yang jamnya tidak tepat, dan sebagai tombol bila QR gagal digambar.
 - Biaya sumber daya: nol query dan nol panggilan API tambahan.
 
 ## 5. Setup (pemilik)
