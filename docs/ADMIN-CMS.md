@@ -82,14 +82,15 @@ Skema itu membuat tabel `admin_users`, `bot_logs`, `bot_stats`, `bot_guilds`,
 |---|---|---|
 | `PUBLIC_SUPABASE_URL` | Project URL | Build website |
 | `PUBLIC_SUPABASE_ANON_KEY` | anon public key | Build website |
-| `PUBLIC_GOOGLE_CLIENT_ID` | OAuth Client ID (Web) Google — opsional | Tombol "Sign in with Google" di `/chat` |
+| `PUBLIC_GOOGLE_CLIENT_ID` | OAuth Client ID (Web) Google — opsional | Tombol "Sign in with Google" di Live Chat, toko, dan Portal Penulis Blog |
 | `SUPABASE_URL` | Project URL (sama) | Workflow sync konten |
 | `SUPABASE_SERVICE_ROLE_KEY` | service_role key | Workflow sync konten |
 
 Tanpa dua secret pertama, website tetap ter-build dengan aman — halaman `/admin`
 otomatis menampilkan panduan setup, bukan error.
 
-`PUBLIC_GOOGLE_CLIENT_ID` membuat login Live Chat memakai tombol resmi Google,
+`PUBLIC_GOOGLE_CLIENT_ID` membuat login Live Chat, toko (riwayat dan lapor pesanan),
+dan Portal Penulis Blog memakai tombol resmi Google (`src/lib/google-button.ts`),
 sehingga layar "Pilih akun" menampilkan `vanillate.id` (atau "Vanillate Studio"
 setelah verifikasi brand), bukan `<project>.supabase.co`. Urutan setup:
 
@@ -102,7 +103,8 @@ setelah verifikasi brand), bukan `<project>.supabase.co`. Urutan setup:
 3. Opsional: **Branding** → nama "Vanillate Studio", logo, domain `vanillate.id`,
    lalu ajukan verifikasi agar nama brand yang tampil.
 
-Bila secret kosong, login tetap memakai redirect OAuth Supabase.
+Bila secret kosong atau skrip Google gagal dimuat, login tetap memakai redirect
+OAuth Supabase, jadi redirect URI Supabase di client Google jangan dihapus.
 
 ### Pengembangan lokal
 

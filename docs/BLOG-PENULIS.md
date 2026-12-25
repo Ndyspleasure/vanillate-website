@@ -43,7 +43,7 @@ tetap menjadi tempat tulisan **yang sudah terbit**.
 ```
 /blog/masuk, /blog/dashboard   (halaman statis, klien Supabase sendiri,
    │                            storageKey 'vanillate-blog-auth')
-   │  Google (signInWithOAuth) + tautkan Discord (linkIdentity)
+   │  Google (tombol resmi, cadangan signInWithOAuth) + tautkan Discord (linkIdentity)
    ▼
 Edge Function blog-writer   (verify_jwt aktif, service_role hanya di sini)
    │  • cek Discord tertaut dari identitas auth (jangan percaya klien)

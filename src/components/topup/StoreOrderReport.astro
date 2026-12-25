@@ -29,9 +29,12 @@ const LABEL = 'block text-sm font-semibold';
         <span class="mt-1 block text-xs text-ink-500 dark:text-cream-300/70">Ada di email pesanan dan di halaman invoice.</span>
       </span>
     </label>
-    <p id="lp-masuk" class="hidden mt-3 text-sm text-ink-600 dark:text-cream-200/80">
-      Pesanan dari perangkat lain belum terlihat? <button type="button" id="lp-login" class="font-semibold text-amber-700 dark:text-amber-400 underline">Masuk dengan Google</button> untuk melihat semua pesananmu.
-    </p>
+    <div id="lp-masuk" class="hidden mt-3 text-sm text-ink-600 dark:text-cream-200/80">
+      <p>Pesanan dari perangkat lain belum terlihat? Masuk untuk melihat semua pesananmu.</p>
+      <div id="lp-google" class="hidden mt-2 min-h-[44px]"></div>
+      <button type="button" id="lp-login" class="mt-2 font-semibold text-amber-700 dark:text-amber-400 underline">Masuk dengan Google</button>
+      <p id="lp-login-msg" class="text-rose-600 dark:text-rose-400" role="alert"></p>
+    </div>
     <div id="lp-detail" class="hidden mt-3 rounded-xl bg-ink-900/5 dark:bg-cream-100/5 px-4 py-3 text-sm" aria-live="polite"></div>
   </fieldset>
 
@@ -65,7 +68,7 @@ const LABEL = 'block text-sm font-semibold';
 
 <script>
   import { esc } from '@/lib/admin-ui';
-  import { getChatSupabase, signInWithGoogle } from '@/lib/customer-auth';
+  import { getChatSupabase, setupGoogleLogin, signInWithGoogle } from '@/lib/customer-auth';
   import { myOrders, rupiah, status, STATUS_LABEL, STATUS_STYLE } from '@/lib/topup/client';
   import { buildReportMessage, invoiceDate, localInvoices, normalizeInvoice, validateReport, type ReportOrder } from '@/lib/topup/report';
   import { buildWhatsappUrl } from '@data/support';
@@ -183,12 +186,25 @@ const LABEL = 'block text-sm font-semibold';
 
     const sb = getChatSupabase();
     const session = sb ? (await sb.auth.getSession()).data.session : null;
-    if (session) {
+    const muatAkun = async () => {
       const { data } = await myOrders();
       for (const o of (data ?? []).slice(0, 8)) orders.set(o.invoice, { ...o, loaded: true });
+    };
+    if (session) {
+      await muatAkun();
     } else if (sb) {
       $('lp-masuk').classList.remove('hidden');
       $('lp-login').addEventListener('click', () => signInWithGoogle(location.href));
+      // Tanpa muat ulang halaman, supaya isian laporan tidak hilang.
+      void setupGoogleLogin({
+        holder: $('lp-google'), fallback: $('lp-login'),
+        onSuccess: async () => {
+          $('lp-masuk').classList.add('hidden');
+          await muatAkun();
+          render();
+        },
+        onError: (m) => { $('lp-login-msg').textContent = m; },
+      });
     }
     render();
 

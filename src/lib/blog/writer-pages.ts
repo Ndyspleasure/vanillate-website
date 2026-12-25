@@ -6,6 +6,7 @@
 
 import { esc } from '../admin-ui';
 import { BTN_PRIMARY, BTN_SECONDARY, CARD, loadingBlock, pill, toast } from '../dashboard/ui';
+import { setupGoogleLoginFor } from '../google-button';
 import { renderBlogMarkdown, slugify, wordCount } from './markdown';
 import {
   currentSession, getWriterSupabase, isWriterConfigured, linkDiscord, signInGoogle, signOutWriter,
@@ -52,6 +53,7 @@ export async function mountLogin(o: PageOpts): Promise<void> {
           <li>Lengkapi profil penulis.</li>
           <li>Tautkan akun Discord untuk verifikasi, lalu ajukan tulisanmu.</li>
         </ol>
+        <div id="w-gsi" class="hidden min-h-[44px] [&>div]:mx-auto [&>div]:w-fit"></div>
         <button type="button" id="w-google" class="${BTN_PRIMARY} w-full justify-center">Masuk dengan Google</button>
         <p id="w-err" class="text-sm text-red-600 dark:text-red-400" role="alert"></p>
       </div>
@@ -61,11 +63,19 @@ export async function mountLogin(o: PageOpts): Promise<void> {
       </p>
     </div>`;
   const err = o.root.querySelector<HTMLElement>('#w-err')!;
-  o.root.querySelector('#w-google')!.addEventListener('click', async (e) => {
+  const fallback = o.root.querySelector<HTMLElement>('#w-google')!;
+  fallback.addEventListener('click', async (e) => {
     const b = e.currentTarget as HTMLButtonElement;
     b.disabled = true;
     const msg = await signInGoogle(o.dashboardUrl);
     if (msg) { err.textContent = msg; b.disabled = false; }
+  });
+  await setupGoogleLoginFor({
+    supabase: getWriterSupabase(),
+    holder: o.root.querySelector<HTMLElement>('#w-gsi')!,
+    fallback,
+    onSuccess: () => location.replace(o.dashboardUrl),
+    onError: (m) => { err.textContent = m; },
   });
 }
 

@@ -49,7 +49,9 @@ const FILTERS = [
         <Vani expression="wave" size="sm" animation="subtle" alt="" />
         <p class="font-semibold">Masuk untuk melihat semua transaksimu</p>
         <p class="max-w-sm text-sm text-ink-500 dark:text-cream-300/70">Pesanan yang dibuat setelah masuk dengan Google otomatis tersimpan di sini.</p>
+        <div id="g-login" class="hidden mt-1 min-h-[44px]"></div>
         <button type="button" id="b-login" class="mt-1 inline-flex items-center gap-2 rounded-full bg-ink-900 dark:bg-cream-50 px-5 py-2.5 text-sm font-semibold text-cream-50 dark:text-ink-900">Masuk dengan Google</button>
+        <p id="login-msg" class="text-sm text-rose-600 dark:text-rose-400" role="alert"></p>
       </div>
 
       <!-- Sudah login -->
@@ -101,7 +103,7 @@ const FILTERS = [
 <script>
   import { ikon } from '@/lib/topup/ikon';
   import { esc } from '@/lib/admin-ui';
-  import { getChatSupabase, signInWithGoogle } from '@/lib/customer-auth';
+  import { getChatSupabase, setupGoogleLogin, signInWithGoogle } from '@/lib/customer-auth';
   import { CREDIT_KIND, find, myAccount, rupiah, STATUS_LABEL, STATUS_STYLE } from '@/lib/topup/client';
 
   const $ = (id: string) => document.getElementById(id)!;
@@ -223,6 +225,11 @@ const FILTERS = [
       $('masuk').classList.remove('hidden');
       $('masuk').classList.add('flex');
       $('b-login').addEventListener('click', () => signInWithGoogle(location.href));
+      void setupGoogleLogin({
+        holder: $('g-login'), fallback: $('b-login'),
+        onSuccess: () => location.reload(),
+        onError: (m) => { $('login-msg').textContent = m; },
+      });
       return;
     }
     akun.innerHTML = `${esc(session.user.email ?? '')} · <button type="button" id="b-keluar" class="underline">Keluar</button>`;
