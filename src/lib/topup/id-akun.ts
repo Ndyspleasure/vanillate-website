@@ -1,4 +1,4 @@
-// "Gunakan ID sebelumnya" di halaman beli (keputusan pemilik 2026-12-25).
+// "Pilih ID tersimpan" di halaman beli (keputusan pemilik 2026-12-25).
 // ID akun game terakhir disimpan di perangkat pembeli (localStorage) per game dan
 // region, tidak pernah dikirim ke database. Murni, tanpa DOM. Acuan docs/TOPUP.md §3.
 
@@ -11,7 +11,7 @@ export interface IdAkun { t: string; z: string; n: string }
 type Simpanan = Record<string, IdAkun[]>;
 
 const teks = (v: unknown, maks: number) => (typeof v === 'string' ? v.trim().slice(0, maks) : '');
-export const samaId = (a: IdAkun, b: IdAkun) => a.t === b.t && a.z === b.z;
+const samaId = (a: IdAkun, b: IdAkun) => a.t === b.t && a.z === b.z;
 
 /** Isi localStorage bisa rusak atau diubah: yang tidak dikenali dibuang. */
 function baca(mentah: string | null): Simpanan {
