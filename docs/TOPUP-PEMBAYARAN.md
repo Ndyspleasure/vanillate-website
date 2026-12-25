@@ -232,7 +232,7 @@ Supabase hanya menyimpan sakelar `IPAYMU_ENABLED`. Kode relay:
 ```
 checkout ─▶ relay /v1/ipaymu/payment ─▶ iPaymu POST /payment/direct
              nomor VA atau kode gerai tampil di invoice (pay_code);
-             QRIS dan e-wallet memakai halaman iPaymu (pay_url)
+             QRIS digambar di invoice (§4e), e-wallet memakai halaman iPaymu (pay_url)
 lunas ─▶ iPaymu ─▶ https://topup-relay.vanillate.id/ipaymu/notify
              X-Signature diverifikasi, hanya nomor invoice yang diteruskan
           ─▶ topup-webhook (tanda tangan HMAC relay)
@@ -302,6 +302,19 @@ dipakai untuk invoice (`topup_order_set_expiry`) dan tagihan di gateway.
 - Biaya: satu kolom, dan satu RPC kecil per checkout hanya bila batasnya berbeda dari
   bawaan toko.
 - Urutan pasang: skema database dulu, baru fungsi `topup`.
+
+## 4e. QRIS langsung di invoice (khusus iPaymu)
+
+Permintaan pemilik 2026-12-25: pembeli tidak perlu lagi membuka halaman iPaymu.
+
+- `QrString` dari iPaymu sudah tersimpan di `topup_orders.qr_string`. Halaman
+  invoice menggambarnya di browser (`src/lib/topup/qris.ts`, pustaka `uqr`). Isi QR
+  tidak dikirim ke layanan pembuat QR.
+- Tampil hanya bila `pay_url` milik `ipaymu.com`. QRIS lewat Duitku, Midtrans, dan
+  DOKU tetap memakai tombol **Buka halaman pembayaran**.
+- Ada hitung mundur sampai `pay_expires_at` (5 menit). Setelah habis, QR hilang dan
+  pembeli diarahkan membuat pesanan baru. Halaman iPaymu tetap menjadi tautan cadangan.
+- Biaya sumber daya: nol query dan nol panggilan API tambahan.
 
 ## 5. Setup (pemilik)
 

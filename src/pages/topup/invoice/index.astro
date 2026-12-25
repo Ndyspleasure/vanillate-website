@@ -22,6 +22,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
 
   import { akunDanSn, bisaCetak, rincian } from '@/lib/topup/invoice';
   import { bukaInvoice, POPUP_DIBLOKIR } from '@/lib/topup/invoice-print';
+  import { kotakQr, qrisIpaymu, sisaBayar } from '@/lib/topup/qris';
 
   const box = document.getElementById('box')!;
   const p = new URLSearchParams(location.search);
@@ -56,14 +57,68 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
       </div>`;
   }
 
+  // QRIS iPaymu digambar di perangkat pembeli, isinya tidak dikirim ke layanan lain.
+  // PNG (bukan SVG) supaya bisa disimpan dan diunggah ke aplikasi bank.
+  const gambar = new Map<string, string | null>();
+  function gambarQr(isi: string): string | null {
+    if (gambar.has(isi)) return gambar.get(isi)!;
+    let url: string | null = null;
+    try {
+      const k = kotakQr(isi);
+      const s = 12;
+      const c = document.createElement('canvas');
+      c.width = c.height = k.length * s;
+      const x = c.getContext('2d')!;
+      x.fillStyle = '#fff';
+      x.fillRect(0, 0, c.width, c.height);
+      x.fillStyle = '#000';
+      k.forEach((b, i) => b.forEach((hitam, j) => { if (hitam) x.fillRect(j * s, i * s, s, s); }));
+      url = c.toDataURL('image/png');
+    } catch { /* gagal digambar: tombol halaman pembayaran tetap tampil */ }
+    gambar.set(isi, url);
+    return url;
+  }
+
+  let hitung: number | undefined;
+  /** Kotak QRIS, atau '' bila pesanan ini memakai halaman gateway seperti biasa. */
+  function kotakQris(o: any): string {
+    const isi = qrisIpaymu(o);
+    const src = isi && gambarQr(isi);
+    if (!src) return '';
+    const sisa = sisaBayar(o.pay_expires_at);
+    const cadangan = `<a href="${esc(o.pay_url)}" target="_blank" rel="noopener" class="underline">Buka halaman pembayaran</a>`;
+    if (sisa === null) {
+      return `<p><b>Waktu bayar QR ini sudah habis.</b> Jangan bayar kode yang sudah disimpan. <a class="underline" href="/topup/beli/?g=${encodeURIComponent(o.game_slug)}">Buat pesanan baru</a>.</p>
+        <p class="text-xs text-ink-500 dark:text-cream-300/70">Sudah telanjur membayar? Tunggu sebentar, status di halaman ini akan berubah. Jam perangkatmu tidak tepat? ${cadangan}.</p>`;
+    }
+    return `
+      <div class="flex flex-col items-center gap-3 text-center">
+        <img src="${src}" width="256" height="256" alt="Kode QRIS untuk membayar ${rupiah(o.total)}" class="h-64 w-64 max-w-full rounded-lg bg-white" style="image-rendering: pixelated" />
+        ${sisa ? `<p>Sisa waktu <b id="qr-sisa" class="font-mono">${sisa}</b></p>` : ''}
+        <p>Pindai dengan aplikasi bank atau e-wallet apa pun. Bayar dari HP ini? Simpan gambarnya, lalu unggah dari galeri di menu QRIS aplikasimu.</p>
+        <a href="${src}" download="QRIS-${esc(o.invoice)}.png" class="inline-block rounded-xl bg-amber-500 px-4 py-2.5 font-semibold text-ink-900 hover:bg-amber-400">Simpan gambar QR</a>
+        <p class="text-xs text-ink-500 dark:text-cream-300/70">QR bermasalah? ${cadangan}.</p>
+      </div>`;
+  }
+  function hitungMundur(o: any) {
+    window.clearInterval(hitung);
+    if (!document.getElementById('qr-sisa')) return;
+    hitung = window.setInterval(() => {
+      const sisa = sisaBayar(o.pay_expires_at);
+      if (sisa === null) render(o);
+      else document.getElementById('qr-sisa')!.textContent = sisa;
+    }, 1000);
+  }
+
   function render(o: any) {
     pesanan = o;
+    const qris = o.status === 'unpaid' ? kotakQris(o) : '';
     const akun = akunDanSn(o);
     const pembayaran = o.status === 'unpaid' ? `
       <div class="mt-6 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm space-y-3">
         <p>Bayar <b>${rupiah(o.total)}</b> lewat <b>${esc(o.pay_name ?? o.pay_method)}</b> sebelum <b>${esc(waktu(o.pay_expires_at))}</b>.</p>
         ${o.pay_code ? `<p>Nomor pembayaran: <b class="font-mono text-base">${esc(o.pay_code)}</b> <button type="button" data-copy="${esc(o.pay_code)}" class="ml-2 underline">Salin</button></p>` : ''}
-        ${o.pay_url ? `<a href="${esc(o.pay_url)}" target="_blank" rel="noopener" class="inline-block rounded-xl bg-amber-500 px-4 py-2.5 font-semibold text-ink-900 hover:bg-amber-400">Buka halaman pembayaran</a>` : ''}
+        ${qris || (o.pay_url ? `<a href="${esc(o.pay_url)}" target="_blank" rel="noopener" class="inline-block rounded-xl bg-amber-500 px-4 py-2.5 font-semibold text-ink-900 hover:bg-amber-400">Buka halaman pembayaran</a>` : '')}
         <p class="text-xs text-ink-500 dark:text-cream-300/70">Status di halaman ini berubah otomatis setelah pembayaran diterima.</p>
       </div>` : '';
     const hasil = o.status === 'success'
@@ -94,12 +149,14 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
       </dl>
       ${['unpaid', 'paid', 'processing'].includes(o.status) ? '<button type="button" id="b-cek" class="mt-5 mr-2 rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm">Cek status</button>' : ''}
       ${bisaCetak(o) ? '<button type="button" id="b-cetak" class="mt-5 rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm">Cetak atau simpan PDF</button><p id="c-msg" class="mt-2 text-xs text-rose-600" role="alert"></p>' : ''}`;
+    hitungMundur(o);
   }
 
   async function muat() {
     window.clearTimeout(timer);
     const { data, error } = await status(invoice, key);
     if (error || !data) {
+      window.clearInterval(hitung);
       box.innerHTML = `<p class="text-sm text-rose-600">${esc(error ?? 'Pesanan tidak ditemukan.')}</p><p class="mt-3 text-sm"><a class="underline" href="/topup/riwayat/">Cari pesanan dengan invoice dan email</a></p>`;
       return;
     }
