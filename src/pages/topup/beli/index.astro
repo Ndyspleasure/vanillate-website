@@ -34,6 +34,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
         <section class={CARD}>
           <h2 class="flex items-center gap-3 font-semibold"><span class={STEP}>1</span> Data akun</h2>
           <div id="fields" class="mt-4 grid gap-4 sm:grid-cols-2"></div>
+          <button type="button" id="b-id-lama" aria-haspopup="dialog" class="hidden mt-4 min-h-11 w-full rounded-xl border border-amber-500/60 bg-amber-500/10 px-5 py-2.5 text-sm font-semibold hover:bg-amber-500/20">Pilih ID tersimpan</button>
           <p id="id-panduan" class="hidden mt-3 text-sm text-ink-600 dark:text-cream-200/80"></p>
           <div id="nick-wrap" class="hidden mt-4 flex-col items-center gap-3">
             <button type="button" id="b-nick" class="rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-5 py-2.5 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60">Cek nama akun</button>
@@ -131,6 +132,17 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
       </div>
     </div>
   </dialog>
+
+  <!-- Daftar ID dari pesanan terakhir di perangkat ini: panel bawah di HP, kotak tengah di layar lebar. -->
+  <dialog id="id-lama" aria-labelledby="id-lama-judul" class="konfirmasi mx-auto mb-0 mt-auto sm:my-auto w-full max-w-none sm:max-w-md rounded-t-2xl sm:rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-50 dark:bg-ink-950 p-0 text-ink-900 dark:text-cream-100 shadow-xl">
+    <div class="p-5" style="padding-bottom: calc(1.25rem + env(safe-area-inset-bottom))">
+      <div class="flex items-center justify-between gap-3">
+        <h2 id="id-lama-judul" class="font-display text-lg font-semibold">ID yang pernah dipakai</h2>
+        <button type="button" id="id-lama-tutup" aria-label="Tutup" class="-mr-2 h-11 w-11 flex-none rounded-xl text-2xl text-ink-500 dark:text-cream-300/70 hover:bg-ink-900/5 dark:hover:bg-cream-100/5"><span aria-hidden="true">×</span></button>
+      </div>
+      <ul id="id-lama-isi" class="mt-3 space-y-3"></ul>
+    </div>
+  </dialog>
 </BaseLayout>
 
 <style is:global>
@@ -158,6 +170,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
   import { riotError } from '../../../../supabase/functions/_shared/topup/account-id';
   import { urutVarian } from '@/lib/topup/groups';
   import { hasilNama, ISI_ID, SEDANG_CEK, type HasilNama, type NadaNama } from '@/lib/topup/cek-nama-hasil';
+  import { daftarId, hapusId, KUNCI_ID, tambahId } from '@/lib/topup/id-akun';
   import { esc } from '@/lib/admin-ui';
   import { BATAS_ALAT, labelNominal, panduanId, PER_NOMINAL, rapikanNama, saringNominal, susunNominal, tabNominal, type Nominal } from '@/lib/topup/nominal';
   import { checkout, loadGame, methods, myCredit, nickname, rupiah, voucher, type VoucherInfo, type CreditInfo, type GameDetail, type PayMethod, type Product } from '@/lib/topup/client';
@@ -454,7 +467,54 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
     $('nick-wrap').classList.toggle('hidden', !g.nickname);
     $('nick-wrap').classList.toggle('flex', Boolean(g.nickname));
     nickOk = null; kartuNama(null);
+    gambarIdLama();
   }
+
+  // "Pilih ID tersimpan": ID dari pesanan terakhir di perangkat ini, per game
+  // dan region. Tidak diisi otomatis supaya pembeli tidak salah kirim.
+  const simpananId = () => { try { return localStorage.getItem(KUNCI_ID); } catch { return null; } };
+  const tulisId = (isi: string) => { try { localStorage.setItem(KUNCI_ID, isi); } catch { /* abaikan */ } };
+  const panelId = $('id-lama') as HTMLDialogElement;
+  function gambarIdLama() {
+    const list = daftarId(simpananId(), slug);
+    $('b-id-lama').classList.toggle('hidden', !list.length);
+    const label = (nama: string, cadangan: string) => game?.fields.find((f) => f.name === nama)?.label || cadangan;
+    const region = game?.variants?.find((v) => v.slug === slug)?.label;
+    const baris = (l: string, v: string) => `<span class="mt-1 flex justify-between gap-4"><span class="text-ink-500 dark:text-cream-300/70">${esc(l)}</span><span class="min-w-0 break-all text-right">${esc(v)}</span></span>`;
+    $('id-lama-isi').innerHTML = list.map((a, i) => `
+      <li class="rounded-xl border border-ink-900/15 dark:border-cream-100/15">
+        <button type="button" data-pakai="${i}" class="block w-full rounded-t-xl px-4 py-3 text-left text-sm hover:bg-ink-900/5 dark:hover:bg-cream-100/5">
+          ${a.n ? `<span class="block break-words font-semibold">${esc(a.n)}</span>` : ''}
+          ${baris(label('target', 'ID Akun'), a.t)}
+          ${a.z ? baris(label('zone', 'Server'), a.z) : ''}
+          ${region ? baris('Region', region) : ''}
+        </button>
+        <button type="button" data-hapus="${i}" aria-label="Hapus ID ${esc(a.t)} dari daftar" class="min-h-11 w-full rounded-b-xl border-t border-ink-900/10 dark:border-cream-100/10 px-4 text-sm text-ink-600 dark:text-cream-200/80 hover:bg-ink-900/5 dark:hover:bg-cream-100/5">Hapus dari daftar</button>
+      </li>`).join('');
+  }
+  $('b-id-lama').addEventListener('click', () => { gambarIdLama(); panelId.showModal(); });
+  $('id-lama-tutup').addEventListener('click', () => panelId.close());
+  panelId.addEventListener('click', (e) => { if (e.target === panelId) panelId.close(); });
+  $('id-lama-isi').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest('button');
+    if (!b) return;
+    const a = daftarId(simpananId(), slug)[Number(b.dataset.pakai ?? b.dataset.hapus)];
+    if (!a) return;
+    if (b.dataset.hapus !== undefined) {
+      tulisId(hapusId(simpananId(), slug, a));
+      gambarIdLama();
+      if (daftarId(simpananId(), slug).length) $('id-lama-tutup').focus();
+      else panelId.close();
+      return;
+    }
+    ($('f-target') as HTMLInputElement).value = a.t;
+    const zone = document.getElementById('f-zone') as HTMLInputElement | null;
+    if (zone) zone.value = a.z;
+    // Nama tersimpan bisa sudah berganti: konfirmasi hanya memakai nama yang dicek sekarang.
+    nickOk = null; kartuNama(null);
+    $('msg').textContent = ''; $('bar-msg').textContent = '';
+    panelId.close();
+  });
 
   // Pembeli yang login: email akun diisikan, saldo ditawarkan bila ada.
   async function muatAkun() {
@@ -686,6 +746,7 @@ const STEP = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-am
       return;
     }
     try { localStorage.setItem(`topup:${data.invoice}`, data.key); } catch { /* abaikan */ }
+    tulisId(tambahId(simpananId(), slug, { t: val('f-target'), z: val('f-zone'), n: nickOk }));
     location.href = `/topup/invoice/?id=${encodeURIComponent(data.invoice)}&k=${encodeURIComponent(data.key)}`;
   });
 

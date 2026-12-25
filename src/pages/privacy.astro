@@ -2,7 +2,7 @@
 import BaseLayout from '@layouts/BaseLayout.astro';
 import { buildDirectMailtoUrl, supportEmail } from '@data/support';
 
-const lastUpdated = '24 Desember 2026';
+const lastUpdated = '25 Desember 2026';
 
 // Satu kebijakan untuk ketiga kategori (docs/KATEGORI-SITUS.md). Bagian data
 // pembeli mengikuti cara kerja toko (docs/TOPUP.md): perubahan data yang
@@ -77,7 +77,7 @@ const toc = [
         <li>Pembayaran: metode, jumlah, nomor referensi, dan status. Kami tidak menerima atau menyimpan nomor kartu, PIN, atau kode OTP.</li>
         <li>Pengembalian dana: catatan saldo pada emailmu, atau nama bank atau e-wallet, nomor tujuan, dan nama pemilik rekening yang kamu kirim lewat WhatsApp atau email bila memilih transfer.</li>
         <li>Akun Google: alamat email dan identitas akun, hanya bila kamu masuk untuk melihat riwayat atau memakai saldo.</li>
-        <li>Data teknis: alamat IP dipakai sementara untuk membatasi permintaan berlebihan. Browser menyimpan kunci invoice supaya kamu bisa membuka pesanan lagi dari perangkat yang sama.</li>
+        <li>Data teknis: alamat IP dipakai sementara untuk membatasi permintaan berlebihan. Browser menyimpan kunci invoice supaya kamu bisa membuka pesanan lagi dari perangkat yang sama, serta paling banyak 3 ID akun game terakhir per game (dengan server dan nama akunnya) supaya kamu tidak perlu mengetik ulang. Daftar ID itu hanya ada di browsermu dan bisa kamu hapus di halaman pembelian.</li>
       </ul>
       <h3>Untuk apa</h3>
       <p>Memproses dan mengirim pesanan, mengirim invoice, mengembalikan dana, menjawab laporanmu, mencegah penipuan, dan menyimpan catatan transaksi. Dasarnya adalah pelaksanaan pembelian yang kamu minta, kewajiban hukum, dan kepentingan sah untuk menjaga keamanan transaksi. Data pembeli tidak dipakai untuk iklan.</p>
