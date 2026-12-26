@@ -4,7 +4,7 @@ import { parseManual, publicOrder } from '../supabase/functions/_shared/topup/lo
 import { cancelManual, manualOrder, type IO } from '../supabase/functions/_shared/topup/service.ts';
 import { finalMail } from '../supabase/functions/_shared/topup/mail.ts';
 import { cocokCari } from '../src/lib/topup/groups.ts';
-import { feePlatform, hargaToko, jualMinimal, peringatan, saranHarga, susunPilihan } from '../src/lib/topup/manual.ts';
+import { feePlatform, hargaToko, jualMinimal, peringatan, saranHarga, saringPesanan, susunPilihan } from '../src/lib/topup/manual.ts';
 
 const RID = '11111111-2222-4333-8444-555555555555';
 const BODY = { product_id: 3312, target: '123', zone: '22', received: 23000, expect_cost: 21500, request_id: RID };
@@ -54,6 +54,14 @@ test('saran harga: rugi atau laba di bawah laba toko', () => {
   assert.deepEqual(saranHarga({ cost: 20000, toko: 21000, jual: 21000, fee: 2000, platform }), { harga: 23000, laba: 1000 });
   assert.deepEqual(saranHarga({ cost: 20000, toko: 20950, jual: 19000, fee: 0 }), { harga: 21000, laba: 1000 });
   assert.equal(saranHarga({ cost: 20000, toko: 21000, jual: 0, fee: 0, platform }), null);
+});
+
+test('cari pesanan: invoice, ID akun, atau sebagian catatan', () => {
+  assert.equal(saringPesanan('  '), null);
+  assert.equal(saringPesanan(' od123 '), 'invoice.eq."OD123",target.eq."od123",manual_note.ilike."*od123*"');
+  // Koma, kurung, dan kutip tetap di dalam nilai, tidak menambah saringan baru.
+  assert.equal(saringPesanan('a",status.eq.paid'), 'invoice.eq."A\\",STATUS.EQ.PAID",target.eq."a\\",status.eq.paid",manual_note.ilike."*a\\",status.eq.paid*"');
+  assert.match(saringPesanan('5%_*')!, /ilike\."\*5\\\\%\\\\__\*"$/);
 });
 
 test('fee platform: hitungan, harga jual minimal, dan validasi', () => {
