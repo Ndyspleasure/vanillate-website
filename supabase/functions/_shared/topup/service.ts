@@ -731,7 +731,7 @@ export async function manualOrder(io: IO, a: { invoice: string; lookupKey: strin
   }
   // Ulangan formulir yang sama: pesanan pertama tetap satu-satunya, tidak dikirim lagi dari sini.
   if (r.repeat) return { ok: true, invoice: r.invoice, repeat: true };
-  await io.discord({ content: `🧾 Order manual **${r.invoice}** oleh ${a.actorName}: ${r.game_name} ${r.product_name}, diterima Rp${rupiah(a.input.received)}. Mengirim ke Sancay.`, allowed_mentions: { parse: [] } });
+  await io.discord({ content: `🧾 Order manual **${r.invoice}** oleh ${a.actorName}: ${r.game_name} ${r.product_name}, diterima Rp${rupiah(a.input.received)}${a.input.platform_id === null ? '' : `, fee platform Rp${rupiah(a.input.fee)}`}. Mengirim ke Sancay.`, allowed_mentions: { parse: [] } });
   await dispatch(io, r.invoice);
   return { ok: true, invoice: r.invoice, repeat: false };
 }

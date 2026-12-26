@@ -19,13 +19,41 @@ export interface ProdukManual { id: number; name: string; denom_label: string | 
 /** Harga normal toko, tanpa flash sale dan voucher. Tidak pernah di bawah modal. */
 export const hargaToko = (p: Pick<ProdukManual, 'cost' | 'price' | 'price_override'>) => Math.max(p.cost, p.price_override ?? p.price);
 
+export interface Platform { id: number; name: string; fee_pct: number | null; fee_flat: number; active: boolean }
+
+/** Fee yang dipotong platform dari harga jual. Tidak pernah melebihi harga jual. */
+export const feePlatform = (jual: number, p: Pick<Platform, 'fee_pct' | 'fee_flat'>) =>
+  Math.min(jual, Math.round((jual * Number(p.fee_pct ?? 0)) / 100) + p.fee_flat);
+
+/** Harga jual terendah yang masih menutup modal setelah fee. */
+export function jualMinimal(cost: number, p: Pick<Platform, 'fee_pct' | 'fee_flat'>): number {
+  const sisa = 1 - Number(p.fee_pct ?? 0) / 100;
+  // Mulai sedikit di bawah perkiraan karena pembulatan fee, lalu naik sampai pas.
+  let jual = Math.max(cost, Math.floor((cost + p.fee_flat - 1) / sisa) - 1);
+  while (jual - feePlatform(jual, p) < cost) jual += 1;
+  return jual;
+}
+
+/**
+ * Saran harga jual bila rugi atau labanya di bawah laba di toko sendiri (`toko` =
+ * harga toko, sudah termasuk markup yang diatur owner). Dibulatkan naik ke Rp100.
+ * Null = harga sudah cukup, atau order gratis. Fee yang dikoreksi owner (berbeda
+ * dari tarif) dianggap potongan pasti.
+ */
+export function saranHarga(o: { cost: number; toko: number; jual: number; fee: number; platform?: Pick<Platform, 'fee_pct' | 'fee_flat'> }): { harga: number; laba: number } | null {
+  if (o.jual <= 0 || o.jual - o.fee >= o.toko) return null;
+  const tarif = o.platform && o.fee === feePlatform(o.jual, o.platform) ? o.platform : null;
+  const harga = Math.ceil((tarif ? jualMinimal(o.toko, tarif) : o.toko + o.fee) / 100) * 100;
+  return { harga, laba: harga - (tarif ? feePlatform(harga, tarif) : o.fee) - o.cost };
+}
+
 export type CekNama = 'cocok' | 'tidak_ditemukan' | 'tidak_ada' | 'gagal';
 
-export function peringatan(o: { cost: number; received: number; cekNama: CekNama }): string[] {
+export function peringatan(o: { cost: number; received: number; cekNama: CekNama; fee?: number }): string[] {
   const out: string[] = [];
   if (o.cekNama === 'tidak_ditemukan') out.push('Akun tidak ditemukan. Kemungkinan besar ID atau server salah.');
   if (o.cekNama === 'tidak_ada') out.push('Game ini tidak mendukung cek nama. Cocokkan ID dengan pembeli, karena salah ID tidak bisa dikembalikan.');
   if (o.cekNama === 'gagal') out.push('Nama akun sedang tidak bisa dicek. Cocokkan ID dengan pembeli, karena salah ID tidak bisa dikembalikan.');
-  if (o.received < o.cost) out.push(`Uang yang diterima di bawah modal. Kamu rugi ${rupiah(o.cost - o.received)}.`);
+  if (o.received < o.cost) out.push(`Uang yang diterima${o.fee ? ' setelah fee' : ''} di bawah modal. Kamu rugi ${rupiah(o.cost - o.received)}.`);
   return out;
 }

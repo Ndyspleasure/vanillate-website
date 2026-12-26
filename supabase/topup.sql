@@ -868,6 +868,8 @@ declare
   o public.topup_orders;
   v_received integer := (p->>'received')::integer;
   v_vault bigint := (p->>'vault_balance')::bigint;
+  v_platform text;
+  v_fee integer := 0;
 begin
   if (p->>'request_id') is null or (p->>'actor') is null or (p->>'expect_cost') is null
      or v_vault is null or v_received is null or v_received < 0 then
@@ -880,6 +882,17 @@ begin
     return jsonb_build_object('ok', true, 'repeat', true, 'invoice', o.invoice);
   end if;
   perform public.topup_vault_balance_set(v_vault);
+  if (p->>'platform_id') is not null then
+    select name into v_platform from public.topup_platforms
+     where id = (p->>'platform_id')::integer and active and fee_pct is not null;
+    if v_platform is null then
+      return jsonb_build_object('ok', false, 'error', 'Platform ini tidak aktif atau fee-nya belum diatur. Muat ulang halaman.');
+    end if;
+    v_fee := coalesce((p->>'fee')::integer, -1);
+    if v_fee < 0 or v_fee > v_received then
+      return jsonb_build_object('ok', false, 'error', 'Fee platform tidak boleh melebihi harga jual.');
+    end if;
+  end if;
   select * into pr from public.topup_products where id = (p->>'product_id')::integer;
   if pr.id is null or not pr.active or pr.dup_of is not null or pr.gone then
     return jsonb_build_object('ok', false, 'error', 'Nominal ini tidak tersedia.');
@@ -919,16 +932,17 @@ begin
   end if;
   insert into public.topup_orders (
     invoice, lookup_key, game_slug, game_name, product_id, product_name, target, zone, nickname,
-    contact_email, cost, price, total, pay_method, pay_name, status, paid_at,
+    contact_email, cost, price, fee, total, pay_method, pay_name, status, paid_at,
     manual, manual_by, manual_by_name, manual_note, manual_request)
   values (
     p->>'invoice', p->>'lookup_key', g.slug, g.name, pr.id, coalesce(pr.denom_label, pr.name),
     p->>'target', nullif(p->>'zone', ''), nullif(p->>'nickname', ''),
-    nullif(lower(trim(p->>'email')), ''), pr.cost, v_received, v_received, 'MANUAL', 'Pembayaran langsung', 'paid', now(),
+    nullif(lower(trim(p->>'email')), ''), pr.cost, v_received, v_fee, v_received, 'MANUAL', coalesce(v_platform, 'Pembayaran langsung'), 'paid', now(),
     true, (p->>'actor')::uuid, left(p->>'actor_name', 120), nullif(left(trim(p->>'note'), 300), ''), (p->>'request_id')::uuid)
   returning * into o;
   perform public.topup_log(o.invoice, 'manual_created', jsonb_build_object(
-    'actor', p->>'actor', 'by', o.manual_by_name, 'received', v_received, 'cost', pr.cost));
+    'actor', p->>'actor', 'by', o.manual_by_name, 'received', v_received, 'cost', pr.cost,
+    'platform', v_platform, 'fee', v_fee));
   return jsonb_build_object('ok', true, 'repeat', false, 'invoice', o.invoice,
                             'game_name', o.game_name, 'product_name', o.product_name);
 end;
@@ -1452,6 +1466,38 @@ set search_path = ''
 as $$
   select jsonb_build_object('orders', public.topup_my_orders(), 'credit', public.topup_my_credit());
 $$;
+
+-- ─── Fee platform untuk Order Manual (docs/TOPUP.md §3l) ────────────────────
+-- Fee NULL = belum diatur owner, jadi platform belum bisa dipilih. Dinonaktifkan,
+-- tidak dihapus. Nama dan nominal fee disalin ke pesanan, jadi mengubah tarif
+-- tidak mengubah laba pesanan lama.
+create table if not exists public.topup_platforms (
+  id         integer generated always as identity primary key,
+  name       text not null check (char_length(btrim(name)) between 2 and 40),
+  fee_pct    numeric(5,2) check (fee_pct between 0 and 90),
+  fee_flat   integer not null default 0 check (fee_flat between 0 and 1000000),
+  active     boolean not null default true,
+  updated_at timestamptz not null default now()
+);
+create unique index if not exists topup_platforms_name_idx on public.topup_platforms (lower(btrim(name)));
+-- Tarif awal = fee penjual kategori Top Up di halaman resmi tiap platform, dilihat
+-- 2026-12-26 (tautan di docs/TOPUP.md §3l). Sesudah itu diubah owner di CMS.
+insert into public.topup_platforms (name, fee_pct)
+select v.n, v.pct from (values ('VCGamers', 4), ('itemku', 5), ('Eragim', 3)) v(n, pct)
+ where not exists (select 1 from public.topup_platforms);
+alter table public.topup_platforms enable row level security;
+revoke all on public.topup_platforms from anon, authenticated;
+grant select on public.topup_platforms to authenticated;
+grant insert (name, fee_pct, fee_flat, active), update (name, fee_pct, fee_flat, active, updated_at)
+  on public.topup_platforms to authenticated;
+grant all on public.topup_platforms to service_role;
+drop policy if exists "admin baca topup_platforms" on public.topup_platforms;
+create policy "admin baca topup_platforms" on public.topup_platforms for select to authenticated using (public.is_admin());
+drop policy if exists "owner tambah topup_platforms" on public.topup_platforms;
+create policy "owner tambah topup_platforms" on public.topup_platforms for insert to authenticated with check (public.is_owner());
+drop policy if exists "owner ubah topup_platforms" on public.topup_platforms;
+create policy "owner ubah topup_platforms" on public.topup_platforms
+  for update to authenticated using (public.is_owner()) with check (public.is_owner());
 
 -- ─── Laporan admin (agregat) ────────────────────────────────────────────────
 
