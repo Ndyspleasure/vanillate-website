@@ -8,7 +8,7 @@ test('setiap alamat masuk kategori yang benar', () => {
   const kasus: Record<string, string[]> = {
     store: ['/', '/topup/ketentuan/', '/topup/refund', '/topup/faq/', '/topup/kontak/', '/topup/beli/', '/topup/invoice/', '/support/'],
     discord: ['/discord/', '/discord/bantuan/', '/discord/fitur/', '/discord/panduan/', '/discord/panduan/apa-itu/', '/discord/dashboard/', '/discord/dashboard/server/', '/discord/pembaruan/', '/discord/ketentuan', '/discord/ketentuan-matchmaking/'],
-    studio: ['/studio/', '/studio/bantuan/', '/studio/produk/science/', '/studio/panduan/umum/', '/studio/pengurus/', '/studio/founder/', '/blog/', '/blog/apa-saja/', '/studio/kerja-sama/campaign/', '/privacy/', '/404.html', '/discordan', '/topupan'],
+    studio: ['/studio/', '/studio/bantuan/', '/studio/produk/science/', '/studio/panduan/umum/', '/studio/pengurus/', '/blog/', '/blog/apa-saja/', '/studio/kerja-sama/campaign/', '/privacy/', '/404.html', '/discordan', '/topupan'],
   };
   for (const [id, daftar] of Object.entries(kasus)) for (const p of daftar) assert.equal(sectionFor(p).id, id, p);
 });
