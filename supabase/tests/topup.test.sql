@@ -846,8 +846,8 @@ begin
   -- Fee platform: belum diatur ditolak, fee disimpan dan nama platform disalin.
   declare v_id integer; b2 jsonb := base || '{"invoice":"VT261226PF000001","lookup_key":"k","request_id":"00000000-0000-4000-8000-0000000000f1","target":"779"}';
   begin
-    if (select count(*) from public.topup_platforms where fee_pct is null) <> 3 then raise exception 'GAGAL: platform awal'; end if;
-    select id into v_id from public.topup_platforms where name = 'itemku';
+    if (select count(*) from public.topup_platforms where fee_pct is not null) <> 3 then raise exception 'GAGAL: platform awal'; end if;
+    update public.topup_platforms set fee_pct = null where name = 'itemku' returning id into v_id;
     b2 := b2 || jsonb_build_object('platform_id', v_id, 'fee', 300);
     if (public.topup_order_create_manual(b2)->>'ok')::boolean then raise exception 'GAGAL: platform tanpa fee diterima'; end if;
     update public.topup_platforms set fee_pct = 5 where id = v_id;
@@ -855,7 +855,6 @@ begin
     if not (public.topup_order_create_manual(b2)->>'ok')::boolean then raise exception 'GAGAL: order platform ditolak'; end if;
     select * into o from public.topup_orders where invoice = 'VT261226PF000001';
     if o.fee <> 300 or o.pay_name <> 'itemku' or o.total <> c + 500 then raise exception 'GAGAL: fee platform tidak tersimpan'; end if;
-    update public.topup_platforms set fee_pct = null where id = v_id;
     delete from public.topup_events where invoice = o.invoice;
     delete from public.topup_orders where invoice = o.invoice;
   end;

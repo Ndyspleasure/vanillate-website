@@ -450,8 +450,15 @@ lain dipotong fee, jadi laba harus dihitung setelah fee.
 
 - Tarif di tabel `topup_platforms` (fee persen dan fee tetap), diatur owner di
   **Atur fee platform** pada `/admin/topup/manual`. Admin lain hanya bisa membaca.
-  Fee yang belum diisi (`fee_pct` NULL) membuat platform belum bisa dipilih. Angka
-  bawaan sengaja kosong, supaya laba tidak dihitung dari tarif karangan.
+  Fee yang belum diisi (`fee_pct` NULL) membuat platform belum bisa dipilih.
+- Tarif awal memakai fee penjual kategori **Top Up** di halaman resmi (dilihat
+  2026-12-26). Kategori lain berbeda dan dikoreksi per order:
+
+  | Platform | Top Up | Kategori lain | Sumber |
+  |---|---|---|---|
+  | VCGamers | 4% | Voucher 2%, Higgs Games Island 10% | `vcgamers.com/about/bantuan-docs/biaya-administrasi-berjualan` |
+  | itemku | 5% | Voucher 4% (PSN, Xbox, Nintendo, Roblox 5%), Currency 2% (Roblox 6%) | `tokoku.itemku.com/berjualan-di-itemku` |
+  | Eragim | 3% | Joki 5%, tarik saldo Rp3.000 per penarikan (di luar hitungan per order) | `eragim.com/help` |
 - Saat order, owner memilih **Dijual lewat**. Fee dihitung dari harga jual dan boleh
   dikoreksi per order, karena potongan bisa berbeda menurut kategori atau promo.
 - Tersimpan di `topup_orders.fee` dan `pay_name`, jadi Pesanan dan Laporan langsung

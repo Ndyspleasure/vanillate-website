@@ -1480,8 +1480,10 @@ create table if not exists public.topup_platforms (
   updated_at timestamptz not null default now()
 );
 create unique index if not exists topup_platforms_name_idx on public.topup_platforms (lower(btrim(name)));
-insert into public.topup_platforms (name)
-select n from unnest(array['VCGamers', 'itemku', 'Eragim']) n
+-- Tarif awal = fee penjual kategori Top Up di halaman resmi tiap platform, dilihat
+-- 2026-12-26 (tautan di docs/TOPUP.md §3l). Sesudah itu diubah owner di CMS.
+insert into public.topup_platforms (name, fee_pct)
+select v.n, v.pct from (values ('VCGamers', 4), ('itemku', 5), ('Eragim', 3)) v(n, pct)
  where not exists (select 1 from public.topup_platforms);
 alter table public.topup_platforms enable row level security;
 revoke all on public.topup_platforms from anon, authenticated;
