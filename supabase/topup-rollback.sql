@@ -11,6 +11,7 @@ drop table if exists public.topup_admin_jobs;
 drop table if exists public.topup_sancay_catalog;
 drop function if exists public.topup_admin_overview();
 drop function if exists public.topup_admin_family(text);
+drop function if exists public.topup_admin_deep_search(jsonb);
 drop function if exists public.topup_admin_games(jsonb);
 drop function if exists public.topup_job_cancel(bigint);
 drop function if exists public.topup_job_retry(bigint);

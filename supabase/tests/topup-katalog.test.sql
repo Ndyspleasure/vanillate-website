@@ -407,6 +407,83 @@ begin
   raise notice 'LULUS: gabung pack cadangan ke varian Grup Game';
 end $$;
 
+-- Cari di semua pack (Order Manual §3k): keluarga utuh, game tersembunyi, terdekat,
+-- gabungan satu keluarga, dan order game tersembunyi hanya dengan allow_hidden.
+do $$
+declare f jsonb := '[{"name":"target","label":"User ID","required":true}]';
+begin
+  perform public.topup_sync_apply(jsonb_build_object('slug', 'cp-id', 'name', 'CARIPACK', 'fields', f, 'sancay_pack', '15'),
+    '[{"id":970005,"name":"5 Diamond","cost":500,"price":600,"match_key":"diamond:5","match_ok":true},
+      {"id":970012,"name":"12 Diamond","cost":1200,"price":1300,"match_key":"diamond:12","match_ok":true}]');
+  perform public.topup_sync_apply(jsonb_build_object('slug', 'cp-id2', 'name', 'Caripack (ID)', 'fields', f, 'sancay_pack', '2'),
+    '[{"id":970010,"name":"10 Diamonds","cost":900,"price":1000,"match_key":"diamond:10","match_ok":true},
+      {"id":970013,"name":"12 Diamonds","cost":1500,"price":1600,"match_key":"diamond:12","match_ok":true}]');
+  perform public.topup_sync_apply(jsonb_build_object('slug', 'cp-ph', 'name', 'Caripack (PH)', 'fields', f, 'sancay_pack', '21'),
+    '[{"id":970022,"name":"22 Diamonds","cost":2500,"price":2600,"match_key":"diamond:22","match_ok":true},
+      {"id":970023,"name":"Paket 22 spesial","cost":10,"price":20,"match_key":"text:paket 22 spesial","match_ok":false}]');
+  perform public.topup_sync_apply(jsonb_build_object('slug', 'cp-key', 'name', 'Caripack Key', 'category', 'Game Keys', 'fields', f, 'sancay_pack', '1'),
+    '[{"id":970030,"name":"22 Diamonds","cost":5,"price":6,"match_key":"diamond:22","match_ok":true}]');
+  update public.topup_games set active = true where slug = 'cp-id';
+  if not (public.topup_merge_apply('cp-id', array['cp-id2'])->'merged') @> '["cp-id2"]' then raise exception 'GAGAL: fixture gabung'; end if;
+end $$;
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000a0ad"}';
+do $$
+declare r jsonb;
+begin
+  r := public.topup_admin_deep_search('{"games":[[" caripack"]],"num":22,"words":[" diamond"]}');
+  if jsonb_array_length(r->'games') <> 3 then raise exception 'GAGAL: game yang dicari salah (%)', r->'games'; end if;
+  if jsonb_array_length(r->'exact') <> 1 or r #>> '{exact,0,id}' <> '970022' or (r #>> '{exact,0,root_active}')::boolean then
+    raise exception 'GAGAL: nominal persis di game tersembunyi (%)', r->'exact'; end if;
+  if jsonb_array_length(r->'combos') <> 1 or r #>> '{combos,0,0,id}' <> '970012' or r #>> '{combos,0,1,id}' <> '970010' then
+    raise exception 'GAGAL: gabungan 12 + 10 (%)', r->'combos'; end if;
+  -- Tanpa kata satuan, nama yang tidak terbaca pasti ikut di belakang dengan yakin = false.
+  r := public.topup_admin_deep_search('{"games":[[" caripack"]],"num":22,"words":[]}');
+  if r #>> '{exact,1,id}' <> '970023' or (r #>> '{exact,1,yakin}')::boolean then raise exception 'GAGAL: nominal tidak pasti (%)', r->'exact'; end if;
+  -- "id" cocok lewat anggota, tetapi seluruh keluarga ikut dicari.
+  r := public.topup_admin_deep_search('{"games":[[" caripack"],[" id "," indonesia "]],"num":8,"words":[]}');
+  if jsonb_array_length(r->'games') <> 2 or jsonb_array_length(r->'exact') <> 0 or jsonb_array_length(r->'combos') <> 0 then
+    raise exception 'GAGAL: pencarian region (%)', r; end if;
+  if (select array_agg((x->>'amount')::integer order by (x->>'amount')::integer) from jsonb_array_elements(r->'near') x) <> array[5, 10] then
+    raise exception 'GAGAL: nominal terdekat (%)', r->'near'; end if;
+  -- Dua nominal yang sama boleh digabung (5 + 5), tetapi tidak bila persisnya sudah ada.
+  r := public.topup_admin_deep_search('{"games":[[" caripack"],[" id "]],"num":10,"words":[]}');
+  if jsonb_array_length(r->'combos') <> 0 then raise exception 'GAGAL: gabungan padahal nominal persis ada'; end if;
+  r := public.topup_admin_deep_search('{"games":[[" caripack"]],"num":null,"words":[" spesial"]}');
+  if r #>> '{exact,0,id}' <> '970023' then raise exception 'GAGAL: cari nominal berupa teks'; end if;
+  begin
+    perform public.topup_admin_deep_search('{"games":[],"num":8}');
+    raise exception 'GAGAL: pencarian tanpa nama game diterima';
+  exception when raise_exception then if sqlerrm like 'GAGAL%' then raise; end if; end;
+end $$;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000ffff"}';
+do $$ begin
+  perform public.topup_admin_deep_search('{"games":[[" caripack"]],"num":8}');
+  raise exception 'GAGAL: bukan admin bisa melihat modal';
+exception when insufficient_privilege then null;
+end $$;
+reset role;
+reset request.jwt.claims;
+do $$
+declare
+  r jsonb;
+  base jsonb := '{"product_id":970022,"target":"9","received":0,"expect_cost":2500,"actor":"00000000-0000-0000-0000-00000000a0ad","actor_name":"O","vault_balance":99999,"lookup_key":"k","invoice":"VT261226CP000001","request_id":"00000000-0000-4000-8000-0000000000c1"}';
+begin
+  r := public.topup_order_create_manual(base);
+  if (r->>'ok')::boolean then raise exception 'GAGAL: game tersembunyi dipesan tanpa allow_hidden'; end if;
+  r := public.topup_order_create_manual(base || '{"product_id":970030,"allow_hidden":true}');
+  if (r->>'ok')::boolean then raise exception 'GAGAL: Game Keys bisa dipesan'; end if;
+  r := public.topup_order_create_manual(base || '{"allow_hidden":true}');
+  if not (r->>'ok')::boolean then raise exception 'GAGAL: owner tidak bisa memesan game tersembunyi (%)', r; end if;
+  if (select active from public.topup_games where slug = 'cp-ph') then raise exception 'GAGAL: order membuka game di toko'; end if;
+  delete from public.topup_events where invoice = 'VT261226CP000001';
+  delete from public.topup_orders where invoice = 'VT261226CP000001';
+  delete from public.topup_products where game_slug like 'cp-%';
+  delete from public.topup_games where slug = 'cp-id2';
+  delete from public.topup_games where slug like 'cp-%';
+  raise notice 'LULUS: cari nominal di semua pack';
+end $$;
+
 -- Rollback fitur: pesanan dan nominal tetap, gabung dilepas, antrean hilang, lalu pasang ulang.
 set client_min_messages = warning;
 \i supabase/topup-katalog-rollback.sql

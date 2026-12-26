@@ -388,7 +388,8 @@ dikirim ke Sancay. Tidak ada tagihan, jadi tidak ada biaya payment gateway.
   dan bukti kirim memakai alur yang sama dengan pesanan toko.
 - **Lebih ketat dari checkout:** harga dan saldo Vault wajib bisa dicek. Modal naik
   sejak ringkasan ditampilkan, stok habis, atau saldo kurang = order tidak dibuat.
-  Tetap jalan saat toko ditutup, tetapi gamenya harus aktif di katalog.
+  Tetap jalan saat toko ditutup. Gamenya harus aktif di katalog, kecuali dipilih
+  dari Cari di semua pack (§3k).
 - **Klik ganda aman:** satu formulir punya satu `manual_request` (unik). ID dan
   nominal yang sama dalam 30 menit terakhir perlu dikonfirmasi lagi.
 - **Batal** hanya selama status `paid` (belum masuk ke Sancay), minimal 60 detik
@@ -410,6 +411,37 @@ dikirim ke Sancay. Tidak ada tagihan, jadi tidak ada biaya payment gateway.
   untuk publik) dan order di luar database (tidak masuk laporan).
 - Urutan pasang: `supabase/topup.sql`, Edge Function `topup`, `topup-admin`,
   `topup-webhook`, baru website (halaman Pesanan membaca kolom baru).
+
+### 3k. Cari di semua pack (Order Manual)
+
+Keputusan pemilik 2026-12-26: owner berjualan di marketplace pihak ketiga dan
+perlu nominal yang tidak ada di toko. Kotak **Cari di semua pack** di
+`/admin/topup/manual` mencari satu nominal di seluruh pack.
+
+- **Cari** membaca data tersimpan lewat RPC `topup_admin_deep_search` (hanya baca,
+  `is_admin()`), termasuk game yang disembunyikan dan pack yang digabung. Isinya:
+  nominal persis (termurah dulu), saran gabungan dua nominal, dan nominal terdekat.
+  Game Keys, Software, dan pack 10 tidak ikut.
+- **Cek langsung ke Sancay** menanyakan nama game ke semua pack (`pack=all`), menarik
+  game yang belum tersimpan (`add_game`, tetap tersembunyi dari toko), lalu
+  menyegarkan game cocok yang datanya lebih dari 10 menit (`sync`), satu per satu.
+  Game yang gagal disebut namanya. "Tidak dijual Sancay" hanya ditulis bila semua
+  yang cocok berhasil dicek.
+- **Game tersembunyi** hanya bisa dipesan lewat halaman ini: browser mengirim
+  `allow_hidden`, `topup_order_create_manual` yang memutuskan, dan aksinya khusus
+  owner. Checkout toko tidak berubah.
+- **Gabungan** selalu dari satu keluarga game dan satu satuan. Setiap bagian menjadi
+  order sendiri yang diperiksa owner, dengan uang diterima diisi per bagian. Satu bagian bisa berhasil sementara yang lain gagal.
+- **Peringatan** tampil bila region tidak tertulis di nama game atau isi nominal
+  tidak terbaca pasti. Cek nama akun belum mendukung game tersembunyi.
+- Biaya: nol polling. Satu klik Cari = satu RPC (sekitar 0,1 detik untuk Mobile
+  Legends, maks. 300 game, hasil dibatasi 60 + 12 + 10 baris). Satu cek langsung =
+  1 sampai 10 halaman daftar dan satu sinkron per game yang cocok, bisa dihentikan.
+- Alternatif yang tidak dipilih: memindai seluruh katalog tiap pencarian (lebih dari
+  seribu halaman) dan membuka semua game di toko.
+- Urutan pasang: `supabase/topup.sql`, Edge Function `topup-admin`, baru website.
+  Kode murni `src/lib/topup/cari-pack.ts`, tes `tests/topup-cari-pack.test.ts` dan
+  `supabase/tests/topup-katalog.test.sql`.
 
 ## 4. Biaya sumber daya
 
