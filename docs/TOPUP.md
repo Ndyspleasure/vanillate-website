@@ -463,6 +463,8 @@ lain dipotong fee, jadi laba harus dihitung setelah fee.
   dikoreksi per order, karena potongan bisa berbeda menurut kategori atau promo.
 - Tersimpan di `topup_orders.fee` dan `pay_name`, jadi Pesanan dan Laporan langsung
   menghitung laba bersih. Mengubah tarif tidak mengubah pesanan lama.
+- Laba atau rugi tampil langsung saat harga atau fee diketik, lalu lagi di ringkasan
+  dengan peringatan merah. Order rugi tidak diblokir, karena bisa disengaja.
 - Bagian kedua dari gabungan (§3k) tidak memakai fee tetap lagi.
 - Pembeli tidak melihat fee (`publicOrder`). Biaya: satu SELECT kecil saat halaman dibuka.
 - Urutan pasang: `supabase/topup.sql`, Edge Function `topup-admin`, baru website.

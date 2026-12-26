@@ -146,7 +146,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
           + baris('Percobaan kirim', String(o.dispatch_attempts)) + baris('Selesai pada', o.done_at && esc(tgl(o.done_at)))
           + baris('Kode galat', esc(o.error_code)) + baris('Catatan', o.status !== 'success' && esc(o.message)))}
         ${bagian('Keuangan toko (internal)', baris('Modal', rp(o.cost)) + baris('Dipotong Sancay', o.cost_actual !== null && rp(o.cost_actual)) + baris(o.manual ? 'Fee platform' : 'Biaya gateway', rp(o.fee))
-          + baris('Laba', laba !== null && `<b>${rp(laba)}</b>`)
+          + baris(laba !== null && laba < 0 ? 'Rugi' : 'Laba', laba !== null && `<b>${rp(Math.abs(laba))}</b>`)
           + baris('Pengembalian', o.refund_choice && (o.refund_choice === 'credit' ? 'saldo' : 'transfer')) + baris('Catatan refund', esc(o.refund_note)))}
       </div>
       <div class="flex flex-wrap gap-2">

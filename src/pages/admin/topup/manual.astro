@@ -50,6 +50,7 @@ const LABEL = 'block text-sm mb-1';
         <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/60">Isi 0 untuk hadiah atau order sendiri.</p></div>
       <div id="k-fee" class="hidden"><label class={LABEL} for="fee" id="l-fee">Fee platform (Rp)</label><input id="fee" type="number" min="0" step="1" inputmode="numeric" class={INPUT} />
         <p id="fee-info" class="mt-1 text-xs text-ink-500 dark:text-cream-300/60"></p></div>
+      <p id="laba-info" class="hidden text-sm font-semibold sm:col-span-2" role="status"></p>
       <div><label class={LABEL} for="email">Email pembeli (opsional)</label><input id="email" type="email" maxlength="120" class={INPUT} autocomplete="off" />
         <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/60">Bila diisi, hasil order dikirim ke email ini.</p></div>
       <div class="sm:col-span-2"><label class={LABEL} for="catatan">Catatan (opsional, hanya terlihat di CMS)</label><input id="catatan" maxlength="300" class={INPUT} placeholder="Misalnya transfer BCA jam 10.00" /></div>
@@ -273,8 +274,17 @@ const LABEL = 'block text-sm mb-1';
   function infoFee() {
     const x = platform();
     const p = khusus?.p ?? dipilih();
-    const bersih = (Number(inp('terima').value) || 0) - (Number(inp('fee').value) || 0);
-    el('fee-info').textContent = x ? `Terisi otomatis, ubah bila potongan aslinya berbeda. Bersih ${rp(bersih)}.${p ? ` Harga jual minimal supaya tidak rugi ${rp(jualMinimal(p.cost, x))}.` : ''}` : '';
+    const jual = Number(inp('terima').value) || 0;
+    const fee = x ? Number(inp('fee').value) || 0 : 0;
+    el('fee-info').textContent = x ? 'Terisi otomatis, ubah bila potongan aslinya berbeda.' : '';
+    // Laba atau rugi langsung terlihat saat harga diketik, sebelum Periksa order.
+    const laba = p ? jual - fee - p.cost : 0;
+    // Fee yang dikoreksi owner dianggap potongan pasti, bukan persen dari tarif.
+    const minimal = !p ? 0 : !x ? p.cost : fee === feePlatform(jual, x) ? jualMinimal(p.cost, x) : p.cost + fee;
+    const l = el('laba-info');
+    tampil('laba-info', Boolean(p));
+    l.className = l.className.replace(/ ?(dark:)?text-(rose|emerald)-\d+/g, '') + (laba < 0 ? ' text-rose-700 dark:text-rose-400' : ' text-emerald-700 dark:text-emerald-400');
+    l.textContent = p ? `${laba < 0 ? 'Rugi' : 'Laba'} ${rp(Math.abs(laba))} (harga jual ${rp(jual)}${x ? `, fee ${rp(fee)}` : ''}, modal ${rp(p.cost)}).${laba < 0 ? ` Jual minimal ${rp(minimal)} supaya tidak rugi.` : ''}` : '';
   }
 
   async function periksa() {
@@ -317,7 +327,7 @@ const LABEL = 'block text-sm mb-1';
       + (zone ? baris('Server atau zone', esc(zone)) : '') + baris('Nama akun', nama ? esc(nama) : 'belum terverifikasi')
       + (siap.email ? baris('Email pembeli', esc(siap.email)) : '')
       + (pf ? baris('Dijual lewat', esc(pf.name)) + baris('Harga jual', rp(diterima)) + baris('Fee platform', rp(Number(fee))) + baris('Uang bersih', rp(bersih)) : baris('Uang diterima', rp(diterima))) + baris('Modal (dipotong dari Vault)', rp(p.cost)) + baris(bersih < p.cost ? 'Rugi' : 'Laba', rp(Math.abs(bersih - p.cost)));
-    el('r-ingat').innerHTML = peringatan({ cost: p.cost, received: bersih, cekNama: n.error ? 'gagal' : !n.data?.supported ? (k && !k.root_active ? 'gagal' : 'tidak_ada') : nama ? 'cocok' : n.data.message?.startsWith('Akun tidak') ? 'tidak_ditemukan' : 'gagal' })
+    el('r-ingat').innerHTML = peringatan({ cost: p.cost, received: bersih, fee: Number(fee), cekNama: n.error ? 'gagal' : !n.data?.supported ? (k && !k.root_active ? 'gagal' : 'tidak_ada') : nama ? 'cocok' : n.data.message?.startsWith('Akun tidak') ? 'tidak_ditemukan' : 'gagal' })
       .concat(k ? catatanPack(k) : []).map((t) => `<li>${esc(t)}</li>`).join('');
     tampil('ringkasan', true);
     el('ringkasan').scrollIntoView({ behavior: 'smooth', block: 'nearest' });

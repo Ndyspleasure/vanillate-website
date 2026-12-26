@@ -36,11 +36,11 @@ export function jualMinimal(cost: number, p: Pick<Platform, 'fee_pct' | 'fee_fla
 
 export type CekNama = 'cocok' | 'tidak_ditemukan' | 'tidak_ada' | 'gagal';
 
-export function peringatan(o: { cost: number; received: number; cekNama: CekNama }): string[] {
+export function peringatan(o: { cost: number; received: number; cekNama: CekNama; fee?: number }): string[] {
   const out: string[] = [];
   if (o.cekNama === 'tidak_ditemukan') out.push('Akun tidak ditemukan. Kemungkinan besar ID atau server salah.');
   if (o.cekNama === 'tidak_ada') out.push('Game ini tidak mendukung cek nama. Cocokkan ID dengan pembeli, karena salah ID tidak bisa dikembalikan.');
   if (o.cekNama === 'gagal') out.push('Nama akun sedang tidak bisa dicek. Cocokkan ID dengan pembeli, karena salah ID tidak bisa dikembalikan.');
-  if (o.received < o.cost) out.push(`Uang yang diterima di bawah modal. Kamu rugi ${rupiah(o.cost - o.received)}.`);
+  if (o.received < o.cost) out.push(`Uang yang diterima${o.fee ? ' setelah fee' : ''} di bawah modal. Kamu rugi ${rupiah(o.cost - o.received)}.`);
   return out;
 }

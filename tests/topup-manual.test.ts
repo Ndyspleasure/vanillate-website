@@ -41,6 +41,10 @@ test('parseManual: email opsional, uang 0 sah, kosong dan minus ditolak', () => 
   assert.equal(parseManual({ ...BODY, request_id: 'x' }).ok, false);
 });
 
+test('fee platform: rugi setelah fee diperingatkan', () => {
+  assert.match(peringatan({ cost: 3000, received: 2944, cekNama: 'cocok', fee: 156 }).join(' '), /setelah fee di bawah modal.*rugi/);
+});
+
 test('fee platform: hitungan, harga jual minimal, dan validasi', () => {
   const p = { fee_pct: 5, fee_flat: 500 };
   assert.equal(feePlatform(20000, p), 1500);
