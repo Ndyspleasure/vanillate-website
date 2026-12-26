@@ -29,7 +29,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
         <option value="refunded">Dikembalikan</option>
         <option value="expired">Kedaluwarsa</option>
       </select>
-      <input id="f-cari" class={INPUT} placeholder="Invoice atau ID akun" />
+      <input id="f-cari" class={INPUT} type="search" maxlength="100" aria-label="Cari pesanan" placeholder="Invoice, ID akun, atau catatan" />
       <button type="button" id="b-muat" class={BTN}>Muat</button>
     </div>
     <div id="tabel" class="overflow-x-auto"></div>
@@ -42,6 +42,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
   import { esc, stateBlock, pesanError } from '@/lib/admin-ui';
   import { adminAction, rp, tgl } from '@/lib/topup/admin';
   import { STATUS_LABEL, STATUS_STYLE } from '@/lib/topup/client';
+  import { saringPesanan } from '@/lib/topup/manual';
   import { akunDanSn, bisaBukti, bisaCetak, jejak, rincian } from '@/lib/topup/invoice';
   import { bukaBukti, bukaInvoice, POPUP_DIBLOKIR } from '@/lib/topup/invoice-print';
 
@@ -53,12 +54,13 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
   document.addEventListener('admin:ready', (e) => {
     role = (e as CustomEvent).detail?.role ?? 'viewer';
     el('b-muat').addEventListener('click', () => void muat());
+    el('f-cari').addEventListener('keydown', (ev) => { if ((ev as KeyboardEvent).key === 'Enter') void muat(); });
     el('b-saldo').addEventListener('click', () => void saldo());
     el('tabel').addEventListener('click', klik);
     el('detail').addEventListener('click', klik);
-    // ?q=<invoice> mengisi kolom cari (untuk penanda buku admin sendiri, tidak pernah dikirim ke pembeli).
+    // ?q=<invoice, ID akun, atau catatan> mengisi kolom cari (untuk penanda buku admin sendiri, tidak pernah dikirim ke pembeli).
     const q = new URLSearchParams(location.search).get('q')?.trim();
-    if (q) el<HTMLInputElement>('f-cari').value = q.slice(0, 40);
+    if (q) el<HTMLInputElement>('f-cari').value = q.slice(0, 100);
     void ringkas();
     void muat();
   });
@@ -94,16 +96,16 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     else if (st === 'manual') q = q.eq('manual', true);
     else if (st) q = q.eq('status', st);
     const cari = el<HTMLInputElement>('f-cari').value.trim();
-    if (/^VT/i.test(cari)) q = q.eq('invoice', cari.toUpperCase());
-    else if (cari) q = q.eq('target', cari);
+    const saring = saringPesanan(cari);
+    if (saring) q = q.or(saring);
     const { data, error } = await q;
     if (error) { el('tabel').innerHTML = stateBlock('error', pesanError(error)); return; }
     rows = data ?? [];
-    if (!rows.length) { el('tabel').innerHTML = stateBlock('empty', 'Belum ada pesanan.'); return; }
+    if (!rows.length) { el('tabel').innerHTML = stateBlock('empty', cari ? `Tidak ada pesanan dengan invoice, ID akun, atau catatan itu${st ? ' di status ini. Coba pilih Semua status' : ''}.` : 'Belum ada pesanan.'); return; }
     el('tabel').innerHTML = `<table class="w-full text-sm"><thead><tr class="text-left text-xs text-ink-500 dark:text-cream-300/60">
       <th class="py-2 pr-3">Invoice</th><th class="pr-3">Produk</th><th class="pr-3">Akun</th><th class="pr-3">Total</th><th class="pr-3">Status</th><th class="pr-3">Waktu</th><th></th></tr></thead><tbody>
       ${rows.map((o) => `<tr class="border-t border-ink-900/5 dark:border-cream-100/5">
-        <td class="py-2 pr-3 font-mono text-xs">${esc(o.invoice)}${o.manual ? '<br><span class="rounded-full bg-violet-500/15 px-2 py-0.5 font-sans text-violet-700 dark:text-violet-400">Manual</span>' : ''}</td>
+        <td class="py-2 pr-3 font-mono text-xs">${esc(o.invoice)}${o.manual ? '<br><span class="rounded-full bg-violet-500/15 px-2 py-0.5 font-sans text-violet-700 dark:text-violet-400">Manual</span>' : ''}${o.manual_note ? `<br><span class="mt-1 inline-block max-w-56 font-sans text-ink-500 [overflow-wrap:anywhere] dark:text-cream-300/60">${esc(o.manual_note)}</span>` : ''}</td>
         <td class="pr-3">${esc(o.game_name)}<br><span class="text-xs">${esc(o.product_name)}</span></td>
         <td class="pr-3">${esc(o.target)}${o.zone ? ` (${esc(o.zone)})` : ''}${akunDanSn(o).nama ? `<br><span class="text-xs">${esc(akunDanSn(o).nama)}</span>` : ''}</td>
         <td class="pr-3">${rp(o.total + (o.credit_used ?? 0))}${o.credit_used ? `<br><span class="text-xs">saldo ${rp(o.credit_used)}</span>` : ''}</td>

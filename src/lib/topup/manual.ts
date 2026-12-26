@@ -47,6 +47,20 @@ export function saranHarga(o: { cost: number; toko: number; jual: number; fee: n
   return { harga, laba: harga - (tarif ? feePlatform(harga, tarif) : o.fee) - o.cost };
 }
 
+/**
+ * Saringan PostgREST (`or`) untuk kolom cari Pesanan: nomor invoice atau ID akun
+ * persis, atau sebagian catatan owner (misalnya nomor pesanan di marketplace).
+ * Teks dikutip dan `%`, `_`, `\\` dicari apa adanya, jadi isian tidak bisa mengubah
+ * saringan. `*` selalu wildcard di PostgREST, jadi diganti `_` (satu huruf apa saja).
+ */
+export function saringPesanan(teks: string): string | null {
+  const t = teks.trim().slice(0, 100);
+  if (!t) return null;
+  const kutip = (v: string) => `"${v.replace(/[\\"]/g, '\\$&')}"`;
+  const pola = t.replace(/[\\%_]/g, '\\$&').replace(/\*/g, '_');
+  return `invoice.eq.${kutip(t.toUpperCase())},target.eq.${kutip(t)},manual_note.ilike.${kutip(`*${pola}*`)}`;
+}
+
 export type CekNama = 'cocok' | 'tidak_ditemukan' | 'tidak_ada' | 'gagal';
 
 export function peringatan(o: { cost: number; received: number; cekNama: CekNama; fee?: number }): string[] {
