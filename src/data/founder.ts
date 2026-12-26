@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────────────────
 // FOUNDER — sumber kebenaran tunggal untuk profil pendiri Vanillate Studio.
-// Dipakai oleh section Founder di /studio, halaman /studio/founder,
+// Dipakai oleh halaman /studio/founder,
 // serta structured data (Schema.org Person). Fakta konsisten dengan personal
 // website Founder (personal.andikurniawan.vanillate.id).
 // ─────────────────────────────────────────────────────────────────────────
