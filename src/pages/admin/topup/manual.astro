@@ -51,6 +51,10 @@ const LABEL = 'block text-sm mb-1';
       <div id="k-fee" class="hidden"><label class={LABEL} for="fee" id="l-fee">Fee platform (Rp)</label><input id="fee" type="number" min="0" step="1" inputmode="numeric" class={INPUT} />
         <p id="fee-info" class="mt-1 text-xs text-ink-500 dark:text-cream-300/60"></p></div>
       <p id="laba-info" class="hidden text-sm font-semibold sm:col-span-2" role="status"></p>
+      <div id="saran" class="hidden rounded-xl border border-amber-500/60 p-4 text-sm sm:col-span-2">
+        <p id="saran-isi"></p>
+        <button type="button" id="b-salin" class={`${BTN} mt-3`}>Salin harga saran</button>
+      </div>
       <div><label class={LABEL} for="email">Email pembeli (opsional)</label><input id="email" type="email" maxlength="120" class={INPUT} autocomplete="off" />
         <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/60">Bila diisi, hasil order dikirim ke email ini.</p></div>
       <div class="sm:col-span-2"><label class={LABEL} for="catatan">Catatan (opsional, hanya terlihat di CMS)</label><input id="catatan" maxlength="300" class={INPUT} placeholder="Misalnya transfer BCA jam 10.00" /></div>
@@ -96,7 +100,7 @@ const LABEL = 'block text-sm mb-1';
   import { nickname, STATUS_LABEL } from '@/lib/topup/client';
   import { cleanTarget, riotError } from '../../../../supabase/functions/_shared/topup/account-id';
   import { cocokCari } from '@/lib/topup/groups';
-  import { feePlatform, hargaToko, jualMinimal, peringatan, susunPilihan, type PilihanGame, type Platform, type ProdukManual } from '@/lib/topup/manual';
+  import { feePlatform, hargaToko, jualMinimal, peringatan, saranHarga, susunPilihan, type PilihanGame, type Platform, type ProdukManual } from '@/lib/topup/manual';
   import { adaRegion, kesimpulan, saringSancay, uraiGame, uraiNominal, type GameSancay, type HasilCari, type ProdukPack } from '@/lib/topup/cari-pack';
   import { busyWait } from '../../../../supabase/functions/_shared/topup/logic';
 
@@ -122,6 +126,9 @@ const LABEL = 'block text-sm mb-1';
     el('platform').addEventListener('change', hitungFee);
     inp('terima').addEventListener('input', hitungFee);
     inp('fee').addEventListener('input', infoFee);
+    el('b-salin').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(el('b-salin').dataset.harga ?? ''); el('b-salin').textContent = 'Tersalin'; } catch { el('b-salin').textContent = 'Tidak bisa menyalin, ketik manual'; }
+    });
     el('pf-daftar').addEventListener('submit', simpanPlatform);
     void muatPlatform();
     el('cp-f').addEventListener('submit', (ev) => { ev.preventDefault(); void cariPack(); });
@@ -285,6 +292,13 @@ const LABEL = 'block text-sm mb-1';
     tampil('laba-info', Boolean(p));
     l.className = l.className.replace(/ ?(dark:)?text-(rose|emerald)-\d+/g, '') + (laba < 0 ? ' text-rose-700 dark:text-rose-400' : ' text-emerald-700 dark:text-emerald-400');
     l.textContent = p ? `${laba < 0 ? 'Rugi' : 'Laba'} ${rp(Math.abs(laba))} (harga jual ${rp(jual)}${x ? `, fee ${rp(fee)}` : ''}, modal ${rp(p.cost)}).${laba < 0 ? ` Jual minimal ${rp(minimal)} supaya tidak rugi.` : ''}` : '';
+    // Hanya disalin, tidak mengisi kolom harga: order ini bisa saja sudah terjual dengan harga lama.
+    const s = p ? saranHarga({ cost: p.cost, toko: hargaToko(p), jual, fee, platform: x }) : null;
+    tampil('saran', Boolean(s));
+    if (!s) return;
+    el('saran-isi').textContent = `${laba < 0 ? 'Harga ini rugi' : 'Labanya kecil'}. Saran: ubah harga jual${x ? ` di ${x.name}` : ''} menjadi ${rp(s.harga)}, laba sekitar ${rp(s.laba)}. Patokannya laba di toko, ${rp(hargaToko(p!) - p!.cost)}.`;
+    el('b-salin').dataset.harga = String(s.harga);
+    el('b-salin').textContent = 'Salin harga saran';
   }
 
   async function periksa() {

@@ -4,7 +4,7 @@ import { parseManual, publicOrder } from '../supabase/functions/_shared/topup/lo
 import { cancelManual, manualOrder, type IO } from '../supabase/functions/_shared/topup/service.ts';
 import { finalMail } from '../supabase/functions/_shared/topup/mail.ts';
 import { cocokCari } from '../src/lib/topup/groups.ts';
-import { feePlatform, hargaToko, jualMinimal, peringatan, susunPilihan } from '../src/lib/topup/manual.ts';
+import { feePlatform, hargaToko, jualMinimal, peringatan, saranHarga, susunPilihan } from '../src/lib/topup/manual.ts';
 
 const RID = '11111111-2222-4333-8444-555555555555';
 const BODY = { product_id: 3312, target: '123', zone: '22', received: 23000, expect_cost: 21500, request_id: RID };
@@ -43,6 +43,17 @@ test('parseManual: email opsional, uang 0 sah, kosong dan minus ditolak', () => 
 
 test('fee platform: rugi setelah fee diperingatkan', () => {
   assert.match(peringatan({ cost: 3000, received: 2944, cekNama: 'cocok', fee: 156 }).join(' '), /setelah fee di bawah modal.*rugi/);
+});
+
+test('saran harga: rugi atau laba di bawah laba toko', () => {
+  const platform = { fee_pct: 5, fee_flat: 0 };
+  // Harga toko 21.000, modal 20.000: laba yang dikejar 1.000 setelah fee.
+  const s = saranHarga({ cost: 20000, toko: 21000, jual: 21000, fee: 1050, platform });
+  assert.deepEqual(s, { harga: 22200, laba: 1090 });
+  assert.equal(saranHarga({ cost: 20000, toko: 21000, jual: 22200, fee: 1110, platform }), null);
+  assert.deepEqual(saranHarga({ cost: 20000, toko: 21000, jual: 21000, fee: 2000, platform }), { harga: 23000, laba: 1000 });
+  assert.deepEqual(saranHarga({ cost: 20000, toko: 20950, jual: 19000, fee: 0 }), { harga: 21000, laba: 1000 });
+  assert.equal(saranHarga({ cost: 20000, toko: 21000, jual: 0, fee: 0, platform }), null);
 });
 
 test('fee platform: hitungan, harga jual minimal, dan validasi', () => {

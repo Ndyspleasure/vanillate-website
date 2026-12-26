@@ -34,6 +34,19 @@ export function jualMinimal(cost: number, p: Pick<Platform, 'fee_pct' | 'fee_fla
   return jual;
 }
 
+/**
+ * Saran harga jual bila rugi atau labanya di bawah laba di toko sendiri (`toko` =
+ * harga toko, sudah termasuk markup yang diatur owner). Dibulatkan naik ke Rp100.
+ * Null = harga sudah cukup, atau order gratis. Fee yang dikoreksi owner (berbeda
+ * dari tarif) dianggap potongan pasti.
+ */
+export function saranHarga(o: { cost: number; toko: number; jual: number; fee: number; platform?: Pick<Platform, 'fee_pct' | 'fee_flat'> }): { harga: number; laba: number } | null {
+  if (o.jual <= 0 || o.jual - o.fee >= o.toko) return null;
+  const tarif = o.platform && o.fee === feePlatform(o.jual, o.platform) ? o.platform : null;
+  const harga = Math.ceil((tarif ? jualMinimal(o.toko, tarif) : o.toko + o.fee) / 100) * 100;
+  return { harga, laba: harga - (tarif ? feePlatform(harga, tarif) : o.fee) - o.cost };
+}
+
 export type CekNama = 'cocok' | 'tidak_ditemukan' | 'tidak_ada' | 'gagal';
 
 export function peringatan(o: { cost: number; received: number; cekNama: CekNama; fee?: number }): string[] {

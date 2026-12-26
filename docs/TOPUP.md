@@ -465,6 +465,10 @@ lain dipotong fee, jadi laba harus dihitung setelah fee.
   menghitung laba bersih. Mengubah tarif tidak mengubah pesanan lama.
 - Laba atau rugi tampil langsung saat harga atau fee diketik, lalu lagi di ringkasan
   dengan peringatan merah. Order rugi tidak diblokir, karena bisa disengaja.
+- **Saran harga** muncul bila rugi atau labanya di bawah laba di toko (`hargaToko`
+  dikurangi modal, jadi mengikuti markup yang diatur owner). Harga saran sudah
+  menghitung fee, dibulatkan naik ke Rp100, dan hanya bisa disalin. Kolom harga
+  tidak diubah, karena order bisa sudah terjual dengan harga lama. Nol query.
 - Bagian kedua dari gabungan (§3k) tidak memakai fee tetap lagi.
 - Pembeli tidak melihat fee (`publicOrder`). Biaya: satu SELECT kecil saat halaman dibuka.
 - Urutan pasang: `supabase/topup.sql`, Edge Function `topup-admin`, baru website.
