@@ -30,7 +30,9 @@ export const MOVED: Record<string, string> = {
   '/products': '/studio/produk',
   '/faq': '/studio/panduan',
   '/team': '/studio/pengurus',
-  '/founder/andi-kurniawan': '/studio/founder',
+  // Profil founder dihapus (keputusan pemilik 2026-12-26).
+  '/founder/andi-kurniawan': '/studio',
+  '/studio/founder': '/studio',
   '/partnership': '/studio/kerja-sama',
 };
 

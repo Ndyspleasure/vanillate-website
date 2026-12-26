@@ -8,12 +8,10 @@
 // (docs/DESAIN-ANTI-SLOP.md §2). Statis, nol query.
 import BaseLayout from '@layouts/BaseLayout.astro';
 import LogoPNG from '@components/LogoPNG.astro';
-import FounderImage from '@components/FounderImage.astro';
 import TeamAvatar from '@components/TeamAvatar.astro';
 import Vani from '@components/mascot/Vani.astro';
 import { bots } from '@data/bots';
 import { pageContent } from '@data/pages';
-import { founder, founderUrl } from '@data/founder';
 import { team, teamUrl } from '@data/team';
 import { site } from '@data/site';
 import { url } from '@utils/url';
@@ -97,26 +95,15 @@ const jsonLd = {
     </div>
   </section>
 
-  <section id="orang" class={`${ROW} scroll-mt-20`}>
-    <h2 class={H2}>Orang di baliknya</h2>
-    <div>
-      <div class="grid items-center gap-6 sm:grid-cols-[12rem_1fr]">
-        <FounderImage variant="card" class="w-full" />
-        <div>
-          <p class="text-lg font-semibold">{founder.name}</p>
-          <p class="text-sm text-ink-600 dark:text-cream-200/80">{founder.roleFull}, {founder.location}</p>
-          <p class={`mt-3 max-w-prose ${P}`}>{founder.short}</p>
-          <a href={url(founderUrl)} class={`mt-3 inline-block ${LINK}`}>Profil {founder.name}</a>
-        </div>
+  {teamPreview.length > 0 && (
+    <section id="orang" class={`${ROW} scroll-mt-20`}>
+      <h2 class={H2}>Orang di baliknya</h2>
+      <div class="flex flex-wrap items-center gap-4">
+        <div class="flex gap-2">{teamPreview.map((m) => <TeamAvatar member={m} class="h-11 w-11 !rounded-full" />)}</div>
+        <a href={url(teamUrl)} class={LINK}>Lihat semua pengurus</a>
       </div>
-      {teamPreview.length > 0 && (
-        <div class="mt-8 flex flex-wrap items-center gap-4">
-          <div class="flex gap-2">{teamPreview.map((m) => <TeamAvatar member={m} class="h-11 w-11 !rounded-full" />)}</div>
-          <a href={url(teamUrl)} class={LINK}>Lihat semua pengurus</a>
-        </div>
-      )}
-    </div>
-  </section>
+    </section>
+  )}
 
   <section id="cara-kerja" class={`${ROW} scroll-mt-20`}>
     <h2 class={H2}>Cara kami bekerja</h2>

@@ -7,7 +7,7 @@ footer Vanillate Store, termasuk yang tidak berhubungan dengan top up.
 |---|---|---|---|---|
 | **Store** | `/` | `/topup/*`, `/support` | Vanillate Store | Vanillate Store |
 | **Discord** | `/discord` | `/discord/bantuan`, `/discord/fitur`, `/discord/panduan`, `/discord/dashboard`, `/discord/pembaruan`, `/discord/ketentuan`, `/discord/ketentuan-matchmaking` | Vanillate Studio | Vanillate.ID |
-| **Studio** | `/studio` | `/studio/produk`, `/studio/pengurus`, `/studio/founder`, `/studio/kerja-sama`, `/studio/panduan`, `/studio/bantuan`, serta `/blog` dan `/privacy` | Vanillate Studio | Vanillate Studio |
+| **Studio** | `/studio` | `/studio/produk`, `/studio/pengurus`, `/studio/kerja-sama`, `/studio/panduan`, `/studio/bantuan`, serta `/blog` dan `/privacy` | Vanillate Studio | Vanillate Studio |
 
 ## Alamat yang pindah
 
@@ -25,7 +25,7 @@ sendiri (tanpa Cloudflare dan tanpa Supabase).
 | `/products` dan isinya | `/studio/produk` |
 | `/faq` dan isinya (selain bot) | `/studio/panduan` |
 | `/team` | `/studio/pengurus` |
-| `/founder/andi-kurniawan` | `/studio/founder` |
+| `/founder/andi-kurniawan`, `/studio/founder` (profil dihapus 2026-12-26) | `/studio` |
 | `/partnership` dan isinya (termasuk `masuk`, `dashboard`) | `/studio/kerja-sama` |
 
 - **Alamat lama jangan dihapus**: dipakai kode bot, footer pesan bot yang sudah

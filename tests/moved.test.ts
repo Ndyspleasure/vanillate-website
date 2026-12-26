@@ -19,7 +19,8 @@ test('alamat lama menjadi alamat baru, query dan anchor ikut', () => {
     '/faq?q=boost': '/studio/panduan/?q=boost',
     '/faq/umum/apa-itu': '/studio/panduan/umum/apa-itu/',
     '/team/': '/studio/pengurus/',
-    '/founder/andi-kurniawan': '/studio/founder/',
+    '/founder/andi-kurniawan': '/studio/',
+    '/studio/founder/': '/studio/',
     '/partnership/masuk/': '/studio/kerja-sama/masuk/',
   };
   for (const [dari, ke] of Object.entries(kasus)) {
@@ -57,7 +58,7 @@ test('setiap alamat lama masih punya halaman pengalihan', () => {
 test('sitemap: hanya halaman publik yang bukan pengalihan', () => {
   // Artikel ini pernah hilang dari sitemap karena slug-nya diawali "dashboard".
   for (const p of ['/', '/blog/', '/blog/dashboard-sambung-kata-cara-memanfaatkan-fitur/', '/blog/admin-discord/', '/discord/fitur/', '/discord/panduan/apa-itu/', '/topup/ketentuan/', '/studio/kerja-sama/', '/studio/produk/science/', '/studio/panduan/']) assert.equal(inSitemap(p), true, p);
-  for (const p of ['/chat/', '/blog/masuk/', '/blog/dashboard/', '/blog/tag/ai/', '/dashboard/', '/discord/dashboard/server/', '/terms/', '/team/', '/products/', '/partnership/', '/studio/kerja-sama/masuk/', '/studio/kerja-sama/dashboard/', '/faq/vanillate-id/apa-itu/', '/topup/', '/topup/invoice/', '/admin/faq/']) assert.equal(inSitemap(p), false, p);
+  for (const p of ['/chat/', '/blog/masuk/', '/blog/dashboard/', '/blog/tag/ai/', '/dashboard/', '/discord/dashboard/server/', '/terms/', '/team/', '/studio/founder/', '/products/', '/partnership/', '/studio/kerja-sama/masuk/', '/studio/kerja-sama/dashboard/', '/faq/vanillate-id/apa-itu/', '/topup/', '/topup/invoice/', '/admin/faq/']) assert.equal(inSitemap(p), false, p);
 });
 
 test('tautan lengkap ke situs sendiri dirapikan, situs lain tidak', () => {
