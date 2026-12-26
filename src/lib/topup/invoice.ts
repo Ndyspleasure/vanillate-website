@@ -154,7 +154,7 @@ export function jejak(kind: string, d: any): { judul: string; isi: string } {
     case 'success': return { judul: 'Top up berhasil', isi: ref };
     case 'failed': return { judul: 'Pesanan gagal', isi: bagian(galat, ref) };
     case 'refund_credit': return { judul: 'Dana dijadikan saldo', isi: bagian(rp(x.amount), x.note) };
-    case 'manual_created': return { judul: 'Order manual dibuat', isi: bagian(x.by && `oleh ${x.by}`, `diterima ${rp(x.received)}`, `modal ${rp(x.cost)}`) };
+    case 'manual_created': return { judul: 'Order manual dibuat', isi: bagian(x.by && `oleh ${x.by}`, `diterima ${rp(x.received)}`, x.platform && `lewat ${x.platform}, fee ${rp(x.fee)}`, `modal ${rp(x.cost)}`) };
     case 'manual_cancelled': return { judul: 'Dibatalkan sebelum masuk ke Sancay', isi: '' };
     case 'admin_check': return { judul: 'Status dicek admin', isi: '' };
     case 'admin_retry': return { judul: 'Dikirim ulang oleh admin', isi: '' };

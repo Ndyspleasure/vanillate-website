@@ -594,6 +594,8 @@ export interface ManualInput {
   note: string | null; request_id: string; confirm_duplicate: boolean;
   /** Hasil Cari di semua pack: game yang disembunyikan dari toko boleh dipesan owner. */
   allow_hidden: boolean;
+  /** Marketplace tempat order dijual (null = langsung) dan fee yang dipotong platform dari `received`. */
+  platform_id: number | null; fee: number;
 }
 
 /** Validasi order manual owner. Aturan ID, server, dan email sama dengan checkout pembeli. */
@@ -604,6 +606,11 @@ export function parseManual(body: Record<string, unknown>): { ok: true; input: M
   const amount = (v: unknown) => (v === null || v === undefined || String(v).trim() === '' ? NaN : Number(v));
   const received = amount(body.received);
   if (!Number.isInteger(received) || received < 0 || received > 100_000_000) return { ok: false, error: 'Isi uang yang diterima (Rp0 sampai Rp100.000.000).' };
+  const langsung = body.platform_id === null || body.platform_id === undefined || body.platform_id === '';
+  const platformId = langsung ? null : Number(body.platform_id);
+  if (platformId !== null && (!Number.isInteger(platformId) || platformId <= 0)) return { ok: false, error: 'Platform tidak valid.' };
+  const fee = platformId === null ? 0 : amount(body.fee);
+  if (!Number.isInteger(fee) || fee < 0 || fee > received) return { ok: false, error: 'Isi fee platform, dari 0 sampai sebesar harga jual.' };
   const cost = amount(body.expect_cost);
   const requestId = String(body.request_id ?? '');
   if (!Number.isInteger(cost) || cost <= 0 || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestId)) return { ok: false, error: 'Muat ulang halaman lalu coba lagi.' };
@@ -614,7 +621,7 @@ export function parseManual(body: Record<string, unknown>): { ok: true; input: M
       product_id: b.product_id, target: b.target, zone: b.zone, nickname: b.nickname, email: email ? b.email : null,
       received, expect_cost: cost, note: String(body.note ?? '').trim().slice(0, 300) || null,
       request_id: requestId, confirm_duplicate: body.confirm_duplicate === true,
-      allow_hidden: body.allow_hidden === true,
+      allow_hidden: body.allow_hidden === true, platform_id: platformId, fee,
     },
   };
 }

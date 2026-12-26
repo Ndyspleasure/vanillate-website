@@ -443,6 +443,23 @@ perlu nominal yang tidak ada di toko. Kotak **Cari di semua pack** di
   Kode murni `src/lib/topup/cari-pack.ts`, tes `tests/topup-cari-pack.test.ts` dan
   `supabase/tests/topup-katalog.test.sql`.
 
+### 3l. Fee platform di Order Manual
+
+Permintaan pemilik 2026-12-26: order dari VCGamers, itemku, Eragim, dan marketplace
+lain dipotong fee, jadi laba harus dihitung setelah fee.
+
+- Tarif di tabel `topup_platforms` (fee persen dan fee tetap), diatur owner di
+  **Atur fee platform** pada `/admin/topup/manual`. Admin lain hanya bisa membaca.
+  Fee yang belum diisi (`fee_pct` NULL) membuat platform belum bisa dipilih. Angka
+  bawaan sengaja kosong, supaya laba tidak dihitung dari tarif karangan.
+- Saat order, owner memilih **Dijual lewat**. Fee dihitung dari harga jual dan boleh
+  dikoreksi per order, karena potongan bisa berbeda menurut kategori atau promo.
+- Tersimpan di `topup_orders.fee` dan `pay_name`, jadi Pesanan dan Laporan langsung
+  menghitung laba bersih. Mengubah tarif tidak mengubah pesanan lama.
+- Bagian kedua dari gabungan (§3k) tidak memakai fee tetap lagi.
+- Pembeli tidak melihat fee (`publicOrder`). Biaya: satu SELECT kecil saat halaman dibuka.
+- Urutan pasang: `supabase/topup.sql`, Edge Function `topup-admin`, baru website.
+
 ## 4. Biaya sumber daya
 
 - **Tanpa polling latar.** Tidak ada cron yang memanggil Sancay atau Duitku.

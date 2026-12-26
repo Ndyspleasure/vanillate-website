@@ -843,6 +843,23 @@ begin
   if (r->>'ok')::boolean then raise exception 'GAGAL: saldo Vault kurang tetap diterima'; end if;
   if exists (select 1 from public.topup_orders where invoice in ('VT261224MN000002', 'VT261224MN000004')) then raise exception 'GAGAL: order yang ditolak tersimpan'; end if;
 
+  -- Fee platform: belum diatur ditolak, fee disimpan dan nama platform disalin.
+  declare v_id integer; b2 jsonb := base || '{"invoice":"VT261226PF000001","lookup_key":"k","request_id":"00000000-0000-4000-8000-0000000000f1","target":"779"}';
+  begin
+    if (select count(*) from public.topup_platforms where fee_pct is null) <> 3 then raise exception 'GAGAL: platform awal'; end if;
+    select id into v_id from public.topup_platforms where name = 'itemku';
+    b2 := b2 || jsonb_build_object('platform_id', v_id, 'fee', 300);
+    if (public.topup_order_create_manual(b2)->>'ok')::boolean then raise exception 'GAGAL: platform tanpa fee diterima'; end if;
+    update public.topup_platforms set fee_pct = 5 where id = v_id;
+    if (public.topup_order_create_manual(b2 || jsonb_build_object('fee', c + 501))->>'ok')::boolean then raise exception 'GAGAL: fee melebihi harga jual'; end if;
+    if not (public.topup_order_create_manual(b2)->>'ok')::boolean then raise exception 'GAGAL: order platform ditolak'; end if;
+    select * into o from public.topup_orders where invoice = 'VT261226PF000001';
+    if o.fee <> 300 or o.pay_name <> 'itemku' or o.total <> c + 500 then raise exception 'GAGAL: fee platform tidak tersimpan'; end if;
+    update public.topup_platforms set fee_pct = null where id = v_id;
+    delete from public.topup_events where invoice = o.invoice;
+    delete from public.topup_orders where invoice = o.invoice;
+  end;
+
   -- Batal: ditolak bila ada pengiriman baru sejak dicek, atau baru saja dikirim.
   perform public.topup_order_claim_dispatch('VT261224MN000001');
   select * into o from public.topup_orders where invoice = 'VT261224MN000001';
@@ -865,6 +882,18 @@ begin
   raise notice 'LULUS: order manual owner';
 end $$;
 set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000a0ed"}';
+do $$ declare n integer; begin
+  if (select count(*) from public.topup_platforms) <> 3 then raise exception 'GAGAL: admin tidak bisa membaca platform'; end if;
+  update public.topup_platforms set fee_pct = 1; get diagnostics n = row_count;
+  if n <> 0 then raise exception 'GAGAL: bukan owner mengubah fee platform'; end if;
+  begin
+    insert into public.topup_platforms (name, fee_pct) values ('Lain', 1);
+    raise exception 'GAGAL: bukan owner menambah platform';
+  exception when insufficient_privilege then null; end;
+  raise notice 'LULUS: fee platform hanya diubah owner';
+end $$;
+reset request.jwt.claims;
 do $$ begin
   perform public.topup_order_create_manual('{}');
   raise exception 'GAGAL: pengguna login memanggil topup_order_create_manual';
