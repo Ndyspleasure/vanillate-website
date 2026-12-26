@@ -885,7 +885,11 @@ begin
     return jsonb_build_object('ok', false, 'error', 'Nominal ini tidak tersedia.');
   end if;
   select * into g from public.topup_games where slug = public.topup_root(pr.game_slug);
-  if g.slug is null or not g.active or g.merge_into is not null then
+  -- allow_hidden = dipilih owner dari Cari di semua pack (docs/TOPUP.md §3k). Kode
+  -- lisensi dan pack 10 tetap tidak dijual (keputusan pemilik).
+  if g.slug is null or g.merge_into is not null
+     or (not g.active and (not coalesce((p->>'allow_hidden')::boolean, false)
+         or coalesce(g.category, '') in ('Game Keys', 'Software') or g.sancay_pack is not distinct from '10')) then
     return jsonb_build_object('ok', false, 'error', 'Game ini tidak aktif di katalog.');
   end if;
   if not pr.in_stock then
@@ -2408,6 +2412,90 @@ begin
 end;
 $$;
 
+-- Cari satu nominal di semua pack yang tersimpan, termasuk game yang disembunyikan
+-- (Order Manual, docs/TOPUP.md §3k). p.games = grup potongan nama game, p.num =
+-- jumlah, p.words = potongan nama nominal. Satu game yang cocok membawa seluruh
+-- keluarga Gabung Pack-nya. Saran gabungan selalu dari satu keluarga dan satu
+-- satuan, jadi region dan isian akunnya sama. Hanya pemenang dedupe yang tampil.
+create or replace function public.topup_admin_deep_search(p jsonb)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_num bigint := case when p->>'num' ~ '^[0-9]{1,9}$' then (p->>'num')::bigint end;
+  v_words text[] := coalesce((select array_agg(x) from jsonb_array_elements_text(p->'words') x), '{}');
+  v_roots text[];
+  v_games jsonb;
+  v_total integer;
+  v_out jsonb;
+begin
+  if not public.is_admin() then raise exception 'khusus admin' using errcode = '42501'; end if;
+  if coalesce(jsonb_array_length(p->'games'), 0) = 0 or (v_num is null and v_words = '{}') then
+    raise exception 'isi nama game dan nominal';
+  end if;
+  select array_agg(distinct r.slug) into v_roots
+    from public.topup_games g
+    join public.topup_games r on r.slug = coalesce(g.merge_into, g.slug)
+   cross join lateral (select ' ' || regexp_replace(lower(concat_ws(' ', g.name, r.group_name, r.variant_label)), '[^a-z0-9]+', ' ', 'g') || ' ' as t) n
+   where coalesce(r.category, '') not in ('Game Keys', 'Software') and r.sancay_pack is distinct from '10'
+     and not exists (select 1 from jsonb_array_elements(p->'games') grp
+                      where not exists (select 1 from jsonb_array_elements_text(grp) a where strpos(n.t, a) > 0));
+  select count(*), coalesce(jsonb_agg(jsonb_build_object('slug', g.slug, 'name', g.name, 'pack', g.sancay_pack,
+                                                        'root', coalesce(g.merge_into, g.slug), 'synced_at', g.synced_at) order by g.slug), '[]'::jsonb)
+    into v_total, v_games
+    from public.topup_games g where coalesce(g.merge_into, g.slug) = any (v_roots);
+  if v_total > 300 then
+    return jsonb_build_object('too_many', v_total, 'games', '[]'::jsonb, 'exact', '[]'::jsonb, 'near', '[]'::jsonb, 'combos', '[]'::jsonb);
+  end if;
+
+  with b as materialized (
+    select p1.id, p1.in_stock, p1.cost, r.active, r.slug as root, k.m[1] as unit, k.m[2]::bigint as amount, l.t,
+           jsonb_build_object(
+             'id', p1.id, 'name', p1.name, 'denom_label', p1.denom_label, 'cost', p1.cost, 'price', p1.price,
+             'price_override', p1.price_override, 'in_stock', p1.in_stock, 'unit', k.m[1], 'amount', k.m[2]::bigint,
+             'yakin', k.m is not null or v_num is null, 'game_slug', g.slug, 'game_name', g.name, 'pack', g.sancay_pack,
+             'synced_at', p1.synced_at, 'root', r.slug, 'root_name', r.name, 'variant', r.variant_label,
+             'root_active', r.active, 'note', r.note, 'fields', r.fields) as j
+      from public.topup_games g
+      join public.topup_games r on r.slug = coalesce(g.merge_into, g.slug)
+      join public.topup_products p1 on p1.game_slug = g.slug
+     cross join lateral (select regexp_match(coalesce(p1.match_override, case when p1.match_ok then p1.match_key end),
+                                             '^([a-z][a-z0-9 .''-]*):([0-9]{1,9})$') as m) k
+     cross join lateral (select ' ' || regexp_replace(regexp_replace(lower(concat_ws(' ', nullif(p1.denom_label, ''), p1.name, k.m[1])),
+                                             '([0-9])[.,](?=[0-9]{3}([^0-9]|$))', '\1', 'g'), '[^a-z0-9]+', ' ', 'g') || ' ' as t) l
+     where r.slug = any (v_roots) and p1.active and not p1.gone and p1.dup_of is null
+       and not exists (select 1 from unnest(v_words) w where strpos(l.t, w) = 0)
+  ), ex as (
+    -- Nama yang tidak terbaca pasti tetap ditampilkan bila memuat angkanya, dengan yakin = false.
+    select * from b where v_num is null or amount = v_num or (amount is null and strpos(t, ' ' || v_num || ' ') > 0)
+     order by in_stock desc, (amount is null and v_num is not null), cost, id limit 60
+  ), dekat as (
+    select distinct on (root, unit, amount > v_num) * from b
+     where in_stock and amount <> v_num and amount between v_num / 3 and v_num * 3
+     order by root, unit, amount > v_num, abs(amount - v_num), cost
+  ), dekat12 as (
+    select * from dekat order by active desc, abs(amount - v_num), cost, id limit 12
+  ), gab as (
+    select distinct on (x.root, x.unit) x.active, x.cost + y.cost as cost, jsonb_build_array(x.j, y.j) as j
+      from b x join b y on y.root = x.root and y.unit = x.unit and y.amount = v_num - x.amount and y.amount <= x.amount
+     where x.in_stock and y.in_stock and x.amount > 0 and y.amount > 0
+       and not exists (select 1 from b e where e.root = x.root and e.unit = x.unit and e.amount = v_num and e.in_stock)
+     order by x.root, x.unit, x.cost + y.cost, x.id
+  ), gab10 as (
+    select * from gab order by active desc, cost limit 10
+  )
+  select jsonb_build_object(
+    'exact', coalesce((select jsonb_agg(j order by in_stock desc, (amount is null and v_num is not null), cost, id) from ex), '[]'::jsonb),
+    'near', coalesce((select jsonb_agg(j order by active desc, abs(amount - v_num), cost, id) from dekat12), '[]'::jsonb),
+    'combos', coalesce((select jsonb_agg(j order by active desc, cost) from gab10), '[]'::jsonb))
+    into v_out;
+  return v_out || jsonb_build_object('games', v_games);
+end;
+$$;
+
 -- Ringkasan cakupan katalog untuk CMS: isi toko, isi Sancay (hasil pemindaian
 -- terakhir), game populer, dan game Sancay yang belum diimpor.
 create or replace function public.topup_admin_overview()
@@ -2482,6 +2570,8 @@ revoke execute on function public.topup_admin_games(jsonb) from public, anon;
 grant execute on function public.topup_admin_games(jsonb) to authenticated;
 revoke execute on function public.topup_admin_family(text) from public, anon;
 grant execute on function public.topup_admin_family(text) to authenticated;
+revoke execute on function public.topup_admin_deep_search(jsonb) from public, anon;
+grant execute on function public.topup_admin_deep_search(jsonb) to authenticated;
 revoke execute on function public.topup_admin_overview() from public, anon;
 grant execute on function public.topup_admin_overview() to authenticated;
 revoke execute on function public.topup_root(text) from public, anon;

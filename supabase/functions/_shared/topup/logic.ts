@@ -592,6 +592,8 @@ export interface ManualInput {
   /** Modal yang dilihat owner saat memeriksa ringkasan. Naik setelah itu = order ditolak. */
   expect_cost: number;
   note: string | null; request_id: string; confirm_duplicate: boolean;
+  /** Hasil Cari di semua pack: game yang disembunyikan dari toko boleh dipesan owner. */
+  allow_hidden: boolean;
 }
 
 /** Validasi order manual owner. Aturan ID, server, dan email sama dengan checkout pembeli. */
@@ -612,6 +614,7 @@ export function parseManual(body: Record<string, unknown>): { ok: true; input: M
       product_id: b.product_id, target: b.target, zone: b.zone, nickname: b.nickname, email: email ? b.email : null,
       received, expect_cost: cost, note: String(body.note ?? '').trim().slice(0, 300) || null,
       request_id: requestId, confirm_duplicate: body.confirm_duplicate === true,
+      allow_hidden: body.allow_hidden === true,
     },
   };
 }

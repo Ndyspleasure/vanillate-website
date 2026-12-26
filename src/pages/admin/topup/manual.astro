@@ -14,13 +14,35 @@ const LABEL = 'block text-sm mb-1';
   <div class="px-6 lg:px-10 py-8 max-w-3xl space-y-6">
     <p id="kunci" class="hidden rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 text-sm">Order manual hanya bisa dibuat oleh owner, karena langsung memotong saldo Vault.</p>
 
+    <section id="cari-pack" class="hidden rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 space-y-4">
+      <div>
+        <h2 class="font-semibold">Cari di semua pack</h2>
+        <p class="mt-1 text-sm text-ink-500 dark:text-cream-300/60">Untuk nominal yang tidak ada di toko. Game yang disembunyikan ikut dicari dan bisa dipesan di sini, tetapi tetap tidak tampil di toko.</p>
+      </div>
+      <form id="cp-f" class="grid gap-4 sm:grid-cols-2" novalidate>
+        <div><label class={LABEL} for="cp-game">Nama game</label><input id="cp-game" maxlength="60" class={INPUT} autocomplete="off" placeholder="Contoh: free fire indonesia" /></div>
+        <div><label class={LABEL} for="cp-nominal">Nominal</label><input id="cp-nominal" maxlength="60" class={INPUT} autocomplete="off" placeholder="Contoh: 8 diamond" /></div>
+        <div class="flex flex-wrap gap-3 sm:col-span-2">
+          <button id="cp-cari" class={BTN}>Cari</button>
+          <button type="button" id="cp-langsung" class={`${BTN} hidden`}>Cek langsung ke Sancay</button>
+          <button type="button" id="cp-henti" class={`${BTN} hidden`}>Hentikan</button>
+        </div>
+      </form>
+      <p id="cp-pesan" class="text-sm" role="status"></p>
+      <div id="cp-hasil" class="space-y-5"></div>
+    </section>
+
     <form id="f" class="hidden grid gap-4 sm:grid-cols-2" novalidate>
-      <div><label class={LABEL} for="cari">Cari game</label><input id="cari" class={INPUT} autocomplete="off" placeholder="Ketik nama game" /></div>
-      <div><label class={LABEL} for="game">Game</label><select id="game" class={INPUT}><option value="">Memuat game…</option></select></div>
+      <div id="k-terpilih" class="hidden rounded-xl border border-amber-500/60 p-4 sm:col-span-2">
+        <div id="t-isi" class="text-sm space-y-1"></div>
+        <button type="button" id="b-lepas" class={`${BTN} mt-3`}>Pilih dari toko saja</button>
+      </div>
+      <div class="k-toko"><label class={LABEL} for="cari">Cari game</label><input id="cari" class={INPUT} autocomplete="off" placeholder="Ketik nama game" /></div>
+      <div class="k-toko"><label class={LABEL} for="game">Game</label><select id="game" class={INPUT}><option value="">Memuat game…</option></select></div>
       <div id="k-region" class="hidden sm:col-span-2"><label class={LABEL} for="region">Region</label><select id="region" class={INPUT}></select>
         <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/60">Harus sama dengan region akun pembeli.</p></div>
-      <div class="sm:col-span-2"><label class={LABEL} for="produk">Nominal</label><select id="produk" class={INPUT} disabled><option value="">Pilih game dulu</option></select>
-        <p id="harga" class="mt-1 text-xs text-ink-500 dark:text-cream-300/60"></p></div>
+      <div class="k-toko sm:col-span-2"><label class={LABEL} for="produk">Nominal</label><select id="produk" class={INPUT} disabled><option value="">Pilih game dulu</option></select></div>
+      <p id="harga" class="text-xs text-ink-500 dark:text-cream-300/60 sm:col-span-2"></p>
       <div><label class={LABEL} for="target" id="l-target">ID akun</label><input id="target" maxlength="64" class={INPUT} autocomplete="off" /></div>
       <div id="k-zone" class="hidden"><label class={LABEL} for="zone" id="l-zone">Server atau zone</label><input id="zone" maxlength="32" class={INPUT} autocomplete="off" /></div>
       <div class="sm:col-start-1"><label class={LABEL} for="terima">Uang yang diterima (Rp)</label><input id="terima" type="number" min="0" step="1" inputmode="numeric" class={INPUT} />
@@ -49,6 +71,7 @@ const LABEL = 'block text-sm mb-1';
       <div class="flex flex-wrap gap-3">
         <button type="button" id="b-cek" class={BTN}>Cek status</button>
         <a id="h-link" class={BTN} href="/admin/topup">Buka di Pesanan</a>
+        <button type="button" id="b-lanjut" class="hidden rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-ink-900 hover:bg-amber-400">Lanjut ke bagian 2</button>
         <button type="button" id="b-lagi" class={BTN}>Order lagi</button>
       </div>
     </section>
@@ -58,11 +81,13 @@ const LABEL = 'block text-sm mb-1';
 <script>
   import { getSupabase } from '@/lib/supabase';
   import { esc, pesanError } from '@/lib/admin-ui';
-  import { adminAction, rp } from '@/lib/topup/admin';
+  import { adminAction, rp, tgl } from '@/lib/topup/admin';
   import { nickname, STATUS_LABEL } from '@/lib/topup/client';
   import { cleanTarget, riotError } from '../../../../supabase/functions/_shared/topup/account-id';
   import { cocokCari } from '@/lib/topup/groups';
   import { hargaToko, peringatan, susunPilihan, type PilihanGame, type ProdukManual } from '@/lib/topup/manual';
+  import { adaRegion, kesimpulan, saringSancay, uraiGame, uraiNominal, type GameSancay, type HasilCari, type ProdukPack } from '@/lib/topup/cari-pack';
+  import { busyWait } from '../../../../supabase/functions/_shared/topup/logic';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const inp = (id: string) => el<HTMLInputElement>(id);
@@ -75,10 +100,19 @@ const LABEL = 'block text-sm mb-1';
   let siap: Record<string, unknown> | null = null; // isi order yang sedang ditampilkan di ringkasan
   let invoice = '';
   let urutProduk = 0;
+  // Nominal dari Cari di semua pack. Terisi = pilihan game dan nominal toko diabaikan.
+  let khusus: { p: ProdukPack; sisa: ProdukPack[]; bagian: number; total: number } | null = null;
 
   document.addEventListener('admin:ready', (e) => {
     if ((e as CustomEvent).detail?.role !== 'owner') return tampil('kunci', true);
     tampil('f', true);
+    tampil('cari-pack', true);
+    el('cp-f').addEventListener('submit', (ev) => { ev.preventDefault(); void cariPack(); });
+    el('cp-langsung').addEventListener('click', () => void cekLangsung());
+    el('cp-henti').addEventListener('click', () => { berhenti = true; el<HTMLButtonElement>('cp-henti').disabled = true; });
+    el('cp-hasil').addEventListener('click', pilihHasil);
+    el('b-lepas').addEventListener('click', () => pakaiKhusus(null));
+    el('b-lanjut').addEventListener('click', lanjut);
     inp('cari').addEventListener('input', tampilGame);
     el('game').addEventListener('change', tampilRegion);
     el('region').addEventListener('change', () => void muatProduk());
@@ -145,6 +179,7 @@ const LABEL = 'block text-sm mb-1';
     const { data, error } = await getSupabase()!.rpc('topup_admin_family', { p_slug: r.slug });
     if (n !== urutProduk) return;
     if (error) return pesan(pesanError(error));
+    if (khusus) return; // owner memilih dari Cari di semua pack selama nominal toko dimuat
     fields = ((data?.games ?? []) as any[]).find((x) => x.root)?.fields ?? [];
     kolomAkun();
     produk = ((data?.products ?? []) as any[]).filter((p) => p.active && !p.gone && !p.dup_of).sort((a, b) => a.cost - b.cost);
@@ -154,15 +189,16 @@ const LABEL = 'block text-sm mb-1';
   }
 
   function pilihProduk() {
-    const p = dipilih();
+    const p = khusus?.p ?? dipilih();
     el('harga').textContent = p ? `Modal ${rp(p.cost)}, harga toko ${rp(hargaToko(p))}.` : '';
     inp('terima').value = p ? String(hargaToko(p)) : '';
   }
 
   async function periksa() {
-    const g = game();
-    const r = region();
-    const p = dipilih();
+    const k = khusus?.p;
+    const g = k ? { nama: k.root_name, region: [] } : game();
+    const r = k ? { slug: k.root, name: k.game_name, label: k.variant || k.game_name } : region();
+    const p = k ?? dipilih();
     const target = cleanTarget(inp('target').value) ?? inp('target').value.trim();
     const zone = inp('zone').value.trim();
     const terima = inp('terima').value.trim();
@@ -185,21 +221,23 @@ const LABEL = 'block text-sm mb-1';
     const diterima = Number(terima);
     siap = {
       product_id: p.id, target, zone, nickname: nama ?? '', email: inp('email').value.trim(), note: inp('catatan').value.trim(),
-      received: diterima, expect_cost: p.cost, request_id: crypto.randomUUID(),
+      received: diterima, expect_cost: p.cost, request_id: crypto.randomUUID(), allow_hidden: Boolean(k),
     };
     const baris = (k: string, v: string) => `<div class="flex justify-between gap-4 py-1.5"><dt class="text-ink-500 dark:text-cream-300/60">${k}</dt><dd class="text-right font-medium [overflow-wrap:anywhere]">${v}</dd></div>`;
-    el('r-isi').innerHTML = baris('Game', esc(g.nama)) + (g.region.length > 1 ? baris('Region', esc(r.label)) + baris('Nama di katalog', esc(r.name)) : '') + baris('Nominal', esc(p.denom_label || p.name)) + baris(esc(el('l-target').textContent ?? ''), esc(target))
+    el('r-isi').innerHTML = (khusus && khusus.total > 1 ? baris('Gabungan', `Bagian ${khusus.bagian} dari ${khusus.total}`) : '')
+      + baris('Game', esc(g.nama)) + (k || g.region.length > 1 ? baris('Region', esc(r.label)) + baris('Nama di katalog', esc(r.name)) + (k?.pack ? baris('Pack', esc(k.pack)) : '') : '') + baris('Nominal', esc(p.denom_label || p.name)) + baris(esc(el('l-target').textContent ?? ''), esc(target))
       + (zone ? baris('Server atau zone', esc(zone)) : '') + baris('Nama akun', nama ? esc(nama) : 'belum terverifikasi')
       + (siap.email ? baris('Email pembeli', esc(siap.email)) : '')
       + baris('Uang diterima', rp(diterima)) + baris('Modal (dipotong dari Vault)', rp(p.cost)) + baris(diterima < p.cost ? 'Rugi' : 'Laba', rp(Math.abs(diterima - p.cost)));
-    el('r-ingat').innerHTML = peringatan({ cost: p.cost, received: diterima, cekNama: n.error ? 'gagal' : !n.data?.supported ? 'tidak_ada' : nama ? 'cocok' : n.data.message?.startsWith('Akun tidak') ? 'tidak_ditemukan' : 'gagal' })
-      .map((t) => `<li>${esc(t)}</li>`).join('');
+    el('r-ingat').innerHTML = peringatan({ cost: p.cost, received: diterima, cekNama: n.error ? 'gagal' : !n.data?.supported ? (k && !k.root_active ? 'gagal' : 'tidak_ada') : nama ? 'cocok' : n.data.message?.startsWith('Akun tidak') ? 'tidak_ditemukan' : 'gagal' })
+      .concat(k ? catatanPack(k) : []).map((t) => `<li>${esc(t)}</li>`).join('');
     tampil('ringkasan', true);
     el('ringkasan').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
   function kunciForm(ya: boolean) {
-    for (const x of el('f').querySelectorAll<HTMLInputElement>('input,select,button')) x.disabled = ya;
+    for (const x of document.querySelectorAll<HTMLInputElement>('#f :is(input,select,button), #cari-pack :is(input,button)')) x.disabled = ya;
+    if (!ya && !produk.length) el<HTMLSelectElement>('produk').disabled = true;
   }
 
   function ubah() {
@@ -222,14 +260,23 @@ const LABEL = 'block text-sm mb-1';
     if (!data.ok) {
       pesan(data.reason);
       if (data.duplicate && confirm(`${data.reason} Tetap buat order baru?`)) return void proses(true);
-      if (data.cost_changed) { ubah(); pesan(data.reason); await muatProduk(); }
+      if (data.cost_changed) {
+        ubah();
+        // Data baru saja disinkronkan server: pilih ulang dari hasil yang terbaru.
+        if (khusus) { pakaiKhusus(null); await cariPack(); } else await muatProduk();
+        pesan(data.reason);
+      }
       return;
     }
     siap = null;
     pesan('');
     tampil('ringkasan', false);
     tampil('f', false);
+    tampil('cari-pack', false);
     tampil('hasil', true);
+    const sisa = khusus?.sisa.length ?? 0;
+    tampil('b-lanjut', sisa > 0);
+    if (sisa) el('b-lanjut').textContent = `Lanjut ke bagian ${khusus!.bagian + 1} dari ${khusus!.total}`;
     invoice = data.order.invoice;
     el<HTMLAnchorElement>('h-link').href = `/admin/topup?q=${encodeURIComponent(invoice)}`;
     hasil(data.order);
@@ -250,12 +297,165 @@ const LABEL = 'block text-sm mb-1';
     if (data?.order) hasil(data.order);
   }
 
-  function lagi() {
+  function bukaForm() {
     tampil('hasil', false);
     tampil('f', true);
+    tampil('cari-pack', true);
     kunciForm(false);
-    for (const id of ['target', 'zone', 'email', 'catatan']) inp(id).value = '';
     pesan('');
-    void muatProduk();
+  }
+
+  function lagi() {
+    if (khusus?.sisa.length && !confirm('Bagian gabungan berikutnya belum dikirim. Tetap mulai order lain?')) return;
+    bukaForm();
+    for (const id of ['target', 'zone', 'email', 'catatan']) inp(id).value = '';
+    pakaiKhusus(null);
+  }
+
+  // Bagian berikutnya dari saran gabungan: ID, email, dan catatan pembeli tetap terisi.
+  // Uang diterima terisi harga toko bagian itu, lalu bisa diubah owner.
+  function lanjut() {
+    if (!khusus?.sisa.length) return;
+    const [p, ...sisa] = khusus.sisa;
+    const { bagian, total } = khusus;
+    bukaForm();
+    pakaiKhusus({ p, sisa, bagian: bagian + 1, total });
+  }
+
+  // ─── Cari di semua pack (docs/TOPUP.md §3k) ───────────────────────────────
+  let hasilCari: HasilCari | null = null;
+  let dicari = { game: '', nominal: '' };
+  let baru = new Set<string>();
+  let berhenti = false;
+  const pesanCp = (t: string) => { el('cp-pesan').textContent = t; };
+  const label = (p: ProdukPack) => p.denom_label || p.name;
+  const jeda = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+
+  function catatanPack(p: ProdukPack): string[] {
+    const out: string[] = [];
+    if (!adaRegion(`${p.root_name} ${p.game_name}`) && !p.variant) out.push('Region tidak tertulis di nama game. Pastikan cocok dengan akun pembeli.');
+    if (!p.yakin) out.push('Isi nominal tidak terbaca pasti. Baca namanya dengan teliti.');
+    if (p.note) out.push(p.note);
+    return out;
+  }
+
+  function pakaiKhusus(k: typeof khusus) {
+    khusus = k;
+    tampil('k-terpilih', Boolean(k));
+    for (const x of document.querySelectorAll('.k-toko')) x.classList.toggle('hidden', Boolean(k));
+    if (!k) { tampilRegion(); return; }
+    urutProduk++; // buang jawaban daftar nominal toko yang masih dimuat
+    tampil('k-region', false);
+    fields = k.p.fields ?? [];
+    kolomAkun();
+    el('t-isi').innerHTML = `<p class="font-semibold">${esc(label(k.p))}</p><p>${esc(k.p.game_name)}${k.p.variant ? `, ${esc(k.p.variant)}` : ''}${k.p.pack ? `, pack ${esc(k.p.pack)}` : ''}</p>`
+      + (k.total > 1 ? `<p>Bagian ${k.bagian} dari ${k.total}. Setiap bagian menjadi order terpisah.</p>` : '');
+    pilihProduk();
+  }
+
+  async function ambilHasil(): Promise<boolean> {
+    const n = uraiNominal(dicari.nominal);
+    const { data, error } = await getSupabase()!.rpc('topup_admin_deep_search', { p: { games: uraiGame(dicari.game).grup, num: n.num, words: n.kata } });
+    if (error) { pesanCp(pesanError(error)); return false; }
+    if (data.too_many) {
+      pesanCp(`Terlalu banyak game yang cocok (${data.too_many}). Tulis nama game lebih lengkap atau tambahkan region.`);
+      return false;
+    }
+    hasilCari = data as HasilCari;
+    return true;
+  }
+
+  async function cariPack() {
+    dicari = { game: inp('cp-game').value.trim(), nominal: inp('cp-nominal').value.trim() };
+    const n = uraiNominal(dicari.nominal);
+    el('cp-hasil').innerHTML = '';
+    tampil('cp-langsung', false);
+    if (!uraiGame(dicari.game).q) return pesanCp('Isi nama game.');
+    if (n.num === null && !n.kata.length) return pesanCp('Isi nominal yang dicari.');
+    baru = new Set();
+    const b = el<HTMLButtonElement>('cp-cari');
+    b.disabled = true;
+    pesanCp('Mencari…');
+    const ok = await ambilHasil();
+    b.disabled = false;
+    if (!ok) return;
+    gambarHasil();
+    pesanCp(kesimpulan({ nominal: dicari.nominal, hasil: hasilCari!, langsung: null }));
+    tampil('cp-langsung', true);
+  }
+
+  /** Satu aksi ke Sancay, menunggu bila Sancay sibuk (maks. 3 kali). */
+  async function sabar(aksi: string, isi: Record<string, unknown>) {
+    for (let t = 0; ; t++) {
+      const r = await adminAction(aksi, isi);
+      const tunggu = r.error ? busyWait(null, r.error) : null;
+      if (tunggu === null || t >= 2 || berhenti) return r;
+      await jeda(tunggu * 1000);
+    }
+  }
+
+  // Berjalan hanya karena tombol ditekan. Daftar game ditanyakan ke semua pack Sancay,
+  // lalu setiap game yang cocok disinkronkan satu per satu supaya pack baru, nominal
+  // baru, modal, dan stok ikut masuk. Yang gagal disebutkan namanya.
+  async function cekLangsung() {
+    if (!hasilCari) return;
+    berhenti = false;
+    const gagal: string[] = [];
+    const tombol = ['cp-cari', 'cp-langsung', 'cp-game', 'cp-nominal'].map((id) => el<HTMLButtonElement>(id));
+    tombol.forEach((x) => { x.disabled = true; });
+    el<HTMLButtonElement>('cp-henti').disabled = false;
+    tampil('cp-henti', true);
+    pesanCp('Mengambil daftar game dari semua pack Sancay…');
+    const daftar: GameSancay[] = [];
+    const q = uraiGame(dicari.game).q;
+    for (let page = 1, akhir = 1; page <= akhir && !berhenti; page++) {
+      if (page > 10) { gagal.push('daftar Sancay terlalu panjang, tulis nama game lebih lengkap'); break; }
+      const { data, error } = await sabar('sancay_search', { q, pack: 'all', page });
+      if (error) { gagal.push(`daftar game Sancay (${error})`); break; }
+      daftar.push(...(data.games ?? []));
+      akhir = Number(data.last_page) || 1;
+    }
+    const lokal = new Map(hasilCari.games.map((g) => [g.slug, g]));
+    const target: { slug: string; name: string; pack: string | null; baru: boolean }[] = saringSancay(daftar, dicari.game)
+      .filter((g) => !lokal.has(g.slug)).map((g) => ({ ...g, baru: true }));
+    // Yang baru dicek kurang dari 10 menit lalu tidak ditanyakan lagi.
+    for (const g of lokal.values()) if (Date.now() - (Date.parse(g.synced_at ?? '') || 0) > 600_000) target.push({ ...g, baru: false });
+    for (let i = 0; i < target.length && !berhenti; i++) {
+      const g = target[i];
+      pesanCp(`Mengecek ${i + 1} dari ${target.length}: ${g.name}${g.pack ? `, pack ${g.pack}` : ''}`);
+      const { error } = await sabar(g.baru ? 'add_game' : 'sync', { slug: g.slug, pack: g.pack });
+      if (error) gagal.push(`${g.name}${g.pack ? ` pack ${g.pack}` : ''}`);
+      else if (g.baru) baru.add(g.slug);
+      await jeda(250);
+    }
+    if (await ambilHasil()) {
+      gambarHasil(gagal);
+      pesanCp(kesimpulan({ nominal: dicari.nominal, hasil: hasilCari!, langsung: { gagal, berhenti } }));
+    }
+    tombol.forEach((x) => { x.disabled = false; });
+    tampil('cp-henti', false);
+  }
+
+  function gambarHasil(gagal: string[] = []) {
+    const h = hasilCari!;
+    const tombol = (jenis: string, i: number, mati = false) => `<button type="button" data-jenis="${jenis}" data-i="${i}" ${mati ? 'disabled' : ''} class="shrink-0 rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-3 py-1.5 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60">${mati ? 'Stok habis' : 'Pilih'}</button>`;
+    const asal = (p: ProdukPack) => [p.game_name, p.variant, p.pack && `pack ${p.pack}`, p.root_active ? 'dijual di toko' : 'tersembunyi dari toko', baru.has(p.game_slug) && 'baru ditemukan', `dicek ${tgl(p.synced_at)}`].filter(Boolean).map((x) => esc(String(x))).join(', ');
+    const baris = (p: ProdukPack, jenis: string, i: number) => `<li class="flex items-start justify-between gap-4 py-3"><div class="min-w-0 text-sm [overflow-wrap:anywhere]"><p class="font-medium">${esc(label(p))}, modal ${rp(p.cost)}</p><p class="text-xs text-ink-500 dark:text-cream-300/60">${asal(p)}</p>${catatanPack(p).map((t) => `<p class="text-xs text-rose-700 dark:text-rose-400">${esc(t)}</p>`).join('')}</div>${tombol(jenis, i, !p.in_stock)}</li>`;
+    const blok = (judul: string, isi: string[], ket = '') => (isi.length ? `<div><h3 class="text-sm font-semibold">${judul}</h3>${ket ? `<p class="text-xs text-ink-500 dark:text-cream-300/60">${ket}</p>` : ''}<ul class="divide-y divide-ink-900/5 dark:divide-cream-100/5">${isi.join('')}</ul></div>` : '');
+    el('cp-hasil').innerHTML = blok('Nominal yang dicari', h.exact.map((p, i) => baris(p, 'exact', i)))
+      + blok('Saran gabungan', h.combos.map(([a, b], i) => `<li class="flex items-start justify-between gap-4 py-3"><div class="min-w-0 text-sm [overflow-wrap:anywhere]"><p class="font-medium">${esc(label(a))} + ${esc(label(b))}, modal ${rp(a.cost + b.cost)}</p><p class="text-xs text-ink-500 dark:text-cream-300/60">${asal(a)}</p>${catatanPack(a).map((t) => `<p class="text-xs text-rose-700 dark:text-rose-400">${esc(t)}</p>`).join('')}</div>${tombol('combos', i)}</li>`), 'Dikirim sebagai dua order terpisah. Satu bagian bisa berhasil sementara yang lain gagal.')
+      + blok('Nominal terdekat', h.near.map((p, i) => baris(p, 'near', i)), 'Jumlahnya berbeda dari yang dicari. Tanyakan pembeli dulu.')
+      + (gagal.length ? `<div class="text-sm text-rose-700 dark:text-rose-400"><p>Belum berhasil dicek:</p><ul class="list-disc pl-5">${gagal.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '');
+  }
+
+  function pilihHasil(ev: Event) {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-jenis]');
+    if (!b || !hasilCari) return;
+    const i = Number(b.dataset.i);
+    const daftar = b.dataset.jenis === 'combos' ? hasilCari.combos[i] : [b.dataset.jenis === 'near' ? hasilCari.near[i] : hasilCari.exact[i]];
+    pakaiKhusus({ p: daftar[0], sisa: daftar.slice(1), bagian: 1, total: daftar.length });
+    pesan('');
+    el('k-terpilih').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    inp('target').focus({ preventScroll: true });
   }
 </script>
