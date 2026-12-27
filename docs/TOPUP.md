@@ -514,7 +514,8 @@ Skema `supabase/topup-supplier.sql` (dan rollback), tes `supabase/tests/topup-su
   §3f. Data akun (satu kolom bebas, karena sebutannya berbeda di tiap game), nama pengguna,
   dan waktu terkirim disimpan di pesanan (kolom `target`, `nickname`, `done_at`, semuanya
   opsional, hanya dibaca owner). `barisAkun` memecah "server 1234, zone 5678" menjadi baris
-  sendiri di dokumen. Diisi saat mencatat
+  sendiri di dokumen. `buyer_paid_at` = jam pembeli membayar di marketplace, kosong = baris
+  Dibayar tidak ditulis. Jam pesanan bisa dikoreksi, tanggalnya tidak (dipakai nomor invoice). Diisi saat mencatat
   atau dilengkapi lewat `topup_outside_details`. Durasi = waktu terkirim dikurangi waktu pesanan.
 - **Supplier bayar langsung** (contoh Mobapay, keputusan pemilik 2026-12-27) tidak punya
   saldo: kolom `direct`, dibuat dengan `p_unit` NULL. Modal pesanan = rupiah yang dibayar,

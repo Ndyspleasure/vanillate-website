@@ -24,7 +24,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
       <div><label class={LABEL} for="game">Game</label><input id="game" maxlength="80" class={INPUT} autocomplete="off" placeholder="Contoh: Roblox" /></div>
       <div><label class={LABEL} for="product">Produk</label><input id="product" maxlength="120" class={INPUT} autocomplete="off" placeholder="Contoh: 200 Robux" /></div>
       <div><label id="l-coins" class={LABEL} for="coins">Saldo supplier yang terpakai</label><AngkaInput id="coins" satuan="koin" placeholder="Contoh: 27.800" /><p id="coins-info" class={KET}></p></div>
-      <div><label class={LABEL} for="waktu">Waktu pesanan (WIB)</label><input id="waktu" type="datetime-local" class={INPUT} /></div>
+      <div><label class={LABEL} for="waktu">Waktu pesanan (WIB)</label><input id="waktu" type="datetime-local" class={INPUT} /><p class={KET}>Jam pembeli memesan, bukan jam kamu membayar supplier.</p></div>
       <div><label class={LABEL} for="platform">Dijual lewat</label><select id="platform" class={INPUT}></select></div>
       <div id="k-ref"><label class={LABEL} for="platform_ref">Nomor pesanan marketplace</label><input id="platform_ref" maxlength="80" class={INPUT} autocomplete="off" /></div>
       <div class="sm:col-start-1"><label class={LABEL} for="sale">Harga jual</label><AngkaInput id="sale" satuan="rp" placeholder="Contoh: 32.000" /></div>
@@ -33,6 +33,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
         <legend class="mb-3 text-sm"><b class="font-semibold">Data pembeli untuk bukti kirim dan invoice</b><br>Semuanya opsional dan bisa dilengkapi nanti di halaman Pesanan. Salin dari halaman pesanan supplier.</legend>
         <div><label class={LABEL} for="target">Data akun</label><input id="target" maxlength="120" class={INPUT} autocomplete="off" placeholder="Contoh: server 1234, zone 5678" /><p id="target-info" class={KET}></p></div>
         <div><label class={LABEL} for="nickname">Nama pengguna</label><input id="nickname" maxlength="80" class={INPUT} autocomplete="off" placeholder="Contoh: Budi Santoso" /></div>
+        <div><label class={LABEL} for="buyer_paid_at">Waktu dibayar pembeli (WIB)</label><input id="buyer_paid_at" type="datetime-local" class={INPUT} /><p class={KET}>Jam pembeli membayar di marketplace.</p></div>
         <div><label class={LABEL} for="done_at">Waktu terkirim (WIB)</label><input id="done_at" type="datetime-local" class={INPUT} /><p class={KET}>Durasi pesanan dihitung dari sini.</p></div>
       </fieldset>
       <div class="sm:col-span-2"><label class={LABEL} for="note">Catatan (opsional)</label><input id="note" maxlength="300" class={INPUT} autocomplete="off" /></div>
@@ -175,14 +176,14 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
     const r = await catat('topup_outside_create', { p: {
       supplier_id: s()!.id, supplier_ref: inp('supplier_ref').value, platform_id: p?.id ?? null, platform_ref: p ? inp('platform_ref').value : null,
       game: inp('game').value, product: inp('product').value, sale, fee, coins, occurred_at: dariWib(inp('waktu').value), note: inp('note').value, request_id: kunci,
-      target: inp('target').value, nickname: inp('nickname').value, done_at: dariWib(inp('done_at').value),
+      target: inp('target').value, nickname: inp('nickname').value, buyer_paid_at: dariWib(inp('buyer_paid_at').value), done_at: dariWib(inp('done_at').value),
     } });
     b.disabled = false;
     if (!r.ok) return pesan(r.error!);
     kunci = crypto.randomUUID();
     feeDiubah = false;
     inp('cari').value = ''; // supaya pesanan baru tampil di daftar
-    for (const id of ['supplier_ref', 'platform_ref', 'product', 'coins', 'sale', 'fee', 'note', 'target', 'nickname', 'done_at']) inp(id).value = '';
+    for (const id of ['supplier_ref', 'platform_ref', 'product', 'coins', 'sale', 'fee', 'note', 'target', 'nickname', 'buyer_paid_at', 'done_at']) inp(id).value = '';
     inp('waktu').value = keWib(new Date());
     await muat();
     pesan(r.repeat ? 'Pesanan ini sudah tersimpan dari percobaan sebelumnya. Periksa daftar di bawah.' : `Pesanan tersimpan dengan modal ${rp(r.cost)}.`);

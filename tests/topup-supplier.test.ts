@@ -108,7 +108,7 @@ test('angka yang ditempel dengan gaya lain tidak berubah nilainya', () => {
 
 const LUAR = { id: 7, supplier_id: 1, supplier_ref: 'RB-1', platform_name: 'Eragim', platform_ref: 'ERG/TR-1', game: 'Roblox', product: '200 Robux',
   sale: 32000, fee: 960, coins: 27800, cost: 27801, status: 'success', coins_returned: null, note: null, occurred_at: '2026-12-26T18:30:00Z',
-  target: null, nickname: null, done_at: null };
+  target: null, nickname: null, buyer_paid_at: null, done_at: null };
 
 test('invoice pesanan luar tetap, memakai tanggal WIB, dan bisa dicari', () => {
   assert.equal(invoiceLuar(LUAR), 'VT261227L0007');
@@ -142,6 +142,17 @@ test('data akun, nama pengguna, waktu terkirim, dan durasi tampil di bukti dan i
     for (const x of ['#2615347 <b>', 'ID akun', 'Nama akun', 'zone']) assert.ok(!h.includes(x), x);
   }
   assert.ok(!/vanillate|Rp|Eragim|RierBux/i.test(buktiHtml(o)));
+});
+
+test('waktu dibayar mengikuti pembeli, dan tidak dikarang bila belum diisi', () => {
+  const toko = { name: 'T', site: 't', address: '-', phone: '-', email: '-', logo: '' };
+  const isi = pesananLuar({ ...LUAR, buyer_paid_at: '2026-12-26T18:31:00Z' });
+  assert.match(invoiceHtml(isi, toko), /<dt>Dibayar<\/dt><dd>27 Desember 2026 pukul 01\.31 WIB/);
+  assert.match(buktiHtml(isi), /Waktu dibayar<\/th><td>27 Desember 2026 pukul 01\.31 WIB/);
+  const kosong = pesananLuar(LUAR);
+  assert.equal(bisaCetak(kosong), true);
+  assert.ok(!invoiceHtml(kosong, toko).includes('<dt>Dibayar</dt>'));
+  assert.ok(!buktiHtml(kosong).includes('Waktu dibayar'));
 });
 
 test('durasi dihitung dari menit yang tampil di dokumen', () => {

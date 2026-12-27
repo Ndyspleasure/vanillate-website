@@ -482,6 +482,17 @@ begin
   perform pg_temp.ok('waktu salah', public.topup_outside_details(v_id, '{"done_at":"2026-12-27T13:00:00+07:00"}'), false);
   select * into x from public.topup_outside_orders where id = v_id;
   perform pg_temp.sama('hasil', concat_ws('|', x.target, x.nickname, x.cost, x.sale), 'ID 1, server 2|Budi|50|100');
+  -- Koreksi waktu pesanan dan waktu pembeli membayar.
+  perform pg_temp.ok('koreksi waktu', public.topup_outside_details(v_id, '{"occurred_at":"2026-12-27T13:17:00+07:00","buyer_paid_at":"2026-12-27T13:18:00+07:00","done_at":"2026-12-27T13:25:00+07:00"}'));
+  perform pg_temp.ok('dibayar sebelum dipesan', public.topup_outside_details(v_id, '{"buyer_paid_at":"2026-12-27T13:16:00+07:00"}'), false);
+  perform pg_temp.ok('terkirim sebelum dibayar', public.topup_outside_details(v_id, '{"buyer_paid_at":"2026-12-27T13:20:00+07:00","done_at":"2026-12-27T13:19:00+07:00"}'), false);
+  perform pg_temp.ok('ganti tanggal', public.topup_outside_details(v_id, '{"occurred_at":"2026-12-26T23:59:00+07:00"}'), false);
+  perform pg_temp.ok('waktu kosong', public.topup_outside_details(v_id, '{"occurred_at":""}'), false);
+  perform pg_temp.ok('tanpa waktu pesanan', public.topup_outside_details(v_id, '{"buyer_paid_at":"2026-12-27T13:18:00+07:00"}'));
+  select * into x from public.topup_outside_orders where id = v_id;
+  perform pg_temp.sama('waktu pesanan', x.occurred_at, timestamptz '2026-12-27T13:17:00+07:00');
+  perform pg_temp.sama('waktu dibayar', x.buyer_paid_at, timestamptz '2026-12-27T13:18:00+07:00');
+  perform pg_temp.sama('uang tetap', concat_ws('|', x.cost, x.sale), '50|100');
   perform pg_temp.ok('batal', public.topup_outside_cancel(v_id, true, null));
   perform pg_temp.ok('batal tidak bisa diubah', public.topup_outside_details(v_id, '{"target":"x"}'), false);
   perform pg_temp.ok('tidak ada', public.topup_outside_details(0, '{}'), false);
