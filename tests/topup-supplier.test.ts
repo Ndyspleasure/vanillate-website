@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { angka, dariWib, gabungLaporan, invoiceLuar, keWib, modalKoin, pesananLuar, rapikanAngka, saringLuar, selisih } from '../src/lib/topup/supplier.ts';
+import { angka, dariWib, gabungLaporan, invoiceLuar, jumlahBarang, kaliJumlah, keWib, labelJumlah, modalKoin, pesananLuar, rapikanAngka, saringLuar, selisih } from '../src/lib/topup/supplier.ts';
 import { barisAkun, bisaBukti, bisaCetak, buktiHtml, durasi, invoiceHtml, pembelianHtml } from '../src/lib/topup/invoice.ts';
 
 test('angka gaya Indonesia dibaca benar, isian lain ditolak', () => {
@@ -106,7 +106,7 @@ test('angka yang ditempel dengan gaya lain tidak berubah nilainya', () => {
   for (const v of ['151.050', '27.800,50', '0']) assert.equal(rapikanAngka(rapikanAngka(v, 2, true), 2), v);
 });
 
-const LUAR = { id: 7, supplier_id: 1, supplier_ref: 'RB-1', platform_name: 'Eragim', platform_ref: 'ERG/TR-1', game: 'Roblox', product: '200 Robux',
+const LUAR = { id: 7, supplier_id: 1, supplier_ref: 'RB-1', platform_name: 'Eragim', platform_ref: 'ERG/TR-1', game: 'Roblox', product: '200 Robux', qty: 1,
   sale: 32000, fee: 960, coins: 27800, cost: 27801, status: 'success', coins_returned: null, note: null, occurred_at: '2026-12-26T18:30:00Z',
   target: null, nickname: null, buyer_paid_at: null, supplier_paid_at: null, done_at: null };
 
@@ -165,6 +165,23 @@ test('bukti pembelian supplier hanya memuat transaksi owner ke supplier', () => 
   assert.ok(!kosong.includes('Waktu dibayar') && !kosong.includes('Nomor pesanan supplier'));
   // Dokumen untuk pembeli dan marketplace tetap tidak memuat jam bayar ke supplier.
   for (const x of [buktiHtml(o), invoiceHtml(o, { name: 'T', site: 't', address: '-', phone: '-', email: '-', logo: '' })]) assert.ok(!x.includes('01.37'));
+});
+
+test('pembelian kelipatan: isian per barang menjadi total, dokumen menulis jumlahnya', () => {
+  assert.equal(jumlahBarang('2'), 2);
+  for (const x of ['', '0', '1,5', '1.000', 'abc']) assert.equal(jumlahBarang(x), null, x);
+  assert.equal(kaliJumlah(2000, 2), 4000);
+  assert.equal(kaliJumlah(1390.1, 3), 4170.3);
+  assert.equal(kaliJumlah(null, 2), null);
+  assert.equal(labelJumlah(1), '');
+  assert.equal(labelJumlah(2), ' (2x)');
+  const o = pesananLuar({ ...LUAR, product: '10 Robux', qty: 2, sale: 4000, fee: 120 });
+  const toko = { name: 'T', site: 't', address: '-', phone: '-', email: '-', logo: '' };
+  const inv = invoiceHtml(o, toko);
+  assert.ok(inv.includes('<td>2</td><td>Rp2.000</td>'));
+  assert.match(inv, /Subtotal<\/th><td>Rp4\.000/);
+  for (const h of [buktiHtml(o), pembelianHtml(o, { supplier: 'A', nomor: null, dibayar: 'Rp1', pada: null, toko: 'T' })]) assert.ok(h.includes('Jumlah</th><td>2<'));
+  assert.ok(invoiceHtml(pesananLuar(LUAR), toko).includes('<td>1</td><td>Rp32.000</td>'));
 });
 
 test('durasi dihitung dari menit yang tampil di dokumen', () => {

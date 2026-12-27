@@ -525,6 +525,12 @@ Skema `supabase/topup-supplier.sql` (dan rollback), tes `supabase/tests/topup-su
   sendiri di dokumen. `buyer_paid_at` = jam pembeli membayar di marketplace, kosong = baris
   Dibayar tidak ditulis. Jam pesanan bisa dikoreksi, tanggalnya tidak (dipakai nomor invoice). Diisi saat mencatat
   atau dilengkapi lewat `topup_outside_details`. Durasi = waktu terkirim dikurangi waktu pesanan.
+- **Pembelian kelipatan ("2x"):** kolom `qty` (bawaan 1, paling banyak 999). Harga jual dan saldo
+  terpakai diisi per barang di formulir, yang disimpan di `sale`, `fee`, `coins`, dan `cost` tetap
+  total, jadi laporan dan dana tidak berubah. Fee satu angka per pesanan. Supplier bayar langsung
+  diisi total, karena biaya pembayarannya tidak bisa dibagi. Tampil di daftar, bukti, dan invoice.
+  Jumlah bisa dikoreksi di detail pesanan (`topup_outside_details`) tanpa mengubah uang, asal
+  harga jual terbagi rata.
 - **Supplier bayar langsung** (contoh Mobapay, keputusan pemilik 2026-12-27) tidak punya
   saldo: kolom `direct`, dibuat dengan `p_unit` NULL. Modal pesanan = rupiah yang dibayar,
   tanpa buku saldo, top up, bonus, atau kalibrasi. Cara bayar terkunci setelah ada catatan.

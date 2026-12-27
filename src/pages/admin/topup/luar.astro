@@ -22,12 +22,15 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
       <div><label class={LABEL} for="supplier">Supplier</label><select id="supplier" class={INPUT}></select><p id="sisa" class={KET}></p></div>
       <div><label class={LABEL} for="supplier_ref">Nomor pesanan supplier (opsional)</label><input id="supplier_ref" maxlength="80" class={INPUT} autocomplete="off" /></div>
       <div><label class={LABEL} for="game">Game</label><input id="game" maxlength="80" class={INPUT} autocomplete="off" placeholder="Contoh: Roblox" /></div>
-      <div><label class={LABEL} for="product">Produk</label><input id="product" maxlength="120" class={INPUT} autocomplete="off" placeholder="Contoh: 200 Robux" /></div>
+      <div class="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-3">
+        <div><label class={LABEL} for="product">Produk</label><input id="product" maxlength="120" class={INPUT} autocomplete="off" placeholder="Contoh: 200 Robux" /></div>
+        <div><label class={LABEL} for="qty">Jumlah</label><input id="qty" value="1" maxlength="3" inputmode="numeric" class={INPUT} autocomplete="off" /></div>
+      </div>
       <div><label id="l-coins" class={LABEL} for="coins">Saldo supplier yang terpakai</label><AngkaInput id="coins" satuan="koin" placeholder="Contoh: 27.800" /><p id="coins-info" class={KET}></p></div>
       <div><label class={LABEL} for="waktu">Waktu pesanan (WIB)</label><input id="waktu" type="datetime-local" class={INPUT} /><p class={KET}>Jam pembeli memesan, bukan jam kamu membayar supplier.</p></div>
       <div><label class={LABEL} for="platform">Dijual lewat</label><select id="platform" class={INPUT}></select></div>
       <div id="k-ref"><label class={LABEL} for="platform_ref">Nomor pesanan marketplace</label><input id="platform_ref" maxlength="80" class={INPUT} autocomplete="off" /></div>
-      <div class="sm:col-start-1"><label class={LABEL} for="sale">Harga jual</label><AngkaInput id="sale" satuan="rp" placeholder="Contoh: 32.000" /></div>
+      <div class="sm:col-start-1"><label id="l-sale" class={LABEL} for="sale">Harga jual</label><AngkaInput id="sale" satuan="rp" placeholder="Contoh: 32.000" /><p id="sale-info" class={KET}></p></div>
       <div id="k-fee"><label class={LABEL} for="fee">Fee marketplace</label><AngkaInput id="fee" satuan="rp" /><p id="fee-info" class={KET}></p></div>
       <fieldset class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
         <legend class="mb-3 text-sm"><b class="font-semibold">Data pembeli untuk bukti kirim dan invoice</b><br>Semuanya opsional dan bisa dilengkapi nanti di halaman Pesanan. Salin dari halaman pesanan supplier.</legend>
@@ -73,7 +76,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
   import { rp, tgl } from '@/lib/topup/admin';
   import { pratinjauAkun } from '@/lib/topup/invoice';
   import { feePlatform, type Platform } from '@/lib/topup/manual';
-  import { angka, dariWib, invoiceLuar, keWib, KOLOM_LUAR, modalKoin, saringLuar } from '@/lib/topup/supplier';
+  import { angka, dariWib, invoiceLuar, jumlahBarang, kaliJumlah, keWib, KOLOM_LUAR, labelJumlah, modalKoin, saringLuar } from '@/lib/topup/supplier';
   import { catat, daftarSupplier, koin, pesanSupplier, satuanKoin, type Supplier } from '@/lib/topup/supplier-admin';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -138,24 +141,32 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
     if (opsi.some(([v]) => v === lama)) x.value = lama!;
   }
 
+  /** Total semua barang. Harga jual dan saldo diisi per barang, rupiah ke supplier langsung sudah total. */
+  function total() {
+    const qty = jumlahBarang(inp('qty').value);
+    return { qty, sale: kaliJumlah(angka(inp('sale').value), qty ?? 1), coins: kaliJumlah(angka(inp('coins').value, 2), s()?.direct ? 1 : qty ?? 1) };
+  }
+
   function hitung() {
     const x = s();
     const p = pf();
+    const { qty, sale, coins: pakai } = total();
+    const banyak = (qty ?? 1) > 1;
     satuanKoin(x?.unit ?? '');
     el('target-info').textContent = pratinjauAkun(inp('target').value);
     tampil('k-ref', !!p);
     tampil('k-fee', !!p);
     el('sisa').textContent = !x ? '' : x.direct ? 'Dibayar langsung, tanpa saldo.' : `Saldo tercatat ${koin(x.coins, x.unit)}`;
-    el('l-coins').textContent = x?.direct ? 'Dibayar ke supplier' : 'Saldo supplier yang terpakai';
-    el('coins-info').textContent = x?.direct ? 'Total yang keluar dari rekeningmu, termasuk biaya pembayaran.' : '';
-    const sale = angka(inp('sale').value);
+    el('l-coins').textContent = x?.direct ? `${banyak ? 'Total dibayar' : 'Dibayar'} ke supplier` : `Saldo supplier yang terpakai${banyak ? ' per barang' : ''}`;
+    el('coins-info').textContent = x?.direct ? 'Total yang keluar dari rekeningmu, termasuk biaya pembayaran.' : banyak && pakai ? `Total ${qty} barang: ${koin(pakai, x?.unit ?? '')}` : '';
+    el('l-sale').textContent = `Harga jual${banyak ? ' per barang' : ''}`;
+    el('sale-info').textContent = banyak && sale !== null ? `Total ${qty} barang: ${rp(sale)}` : '';
     if (p && !feeDiubah) inp('fee').value = sale === null || p.fee_pct === null ? '' : feePlatform(sale, p).toLocaleString('id-ID');
     el('fee-info').textContent = !p ? '' : p.fee_pct === null ? 'Fee platform ini belum diatur di Order Manual. Isi sesuai potongan sebenarnya.' : 'Dihitung otomatis. Ubah bila potongannya berbeda, tulis 0 bila tidak ada.';
-    const pakai = angka(inp('coins').value, 2);
     const cost = x && pakai ? modalKoin(x, pakai) : null;
     const fee = p ? angka(inp('fee').value) : 0;
     const box = el('hitungan');
-    box.textContent = x && pakai && cost === null ? `Saldo ${x.name} yang tercatat tidak cukup. Catat top up yang belum masuk atau lakukan Kalibrasi dulu.`
+    box.textContent = !qty ? 'Isi jumlah barang dari 1 sampai 999.' : x && pakai && cost === null ? `Saldo ${x.name} yang tercatat tidak cukup. Catat top up yang belum masuk atau lakukan Kalibrasi dulu.`
       : cost === null ? '' : sale === null || fee === null ? `Modal ${rp(cost)}`
       : `Modal ${rp(cost)}. ${sale - fee - cost < 0 ? `Rugi ${rp(cost + fee - sale)}` : `Laba ${rp(sale - fee - cost)}`}`;
   }
@@ -163,10 +174,10 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
   async function simpan(ev: Event) {
     ev.preventDefault();
     const p = pf();
-    const coins = angka(inp('coins').value, 2);
-    const sale = angka(inp('sale').value);
+    const { qty, sale, coins } = total();
     const fee = p ? angka(inp('fee').value) : 0;
     if (!inp('game').value.trim() || !inp('product').value.trim()) return pesan('Isi nama game dan produknya.');
+    if (!qty) return pesan('Isi jumlah barang dari 1 sampai 999.');
     if (!coins) return pesan(s()?.direct ? 'Isi rupiah yang dibayar ke supplier dengan angka, misalnya 27.800.' : 'Isi saldo supplier yang terpakai dengan angka, misalnya 27.800.');
     if (p && !inp('platform_ref').value.trim()) return pesan('Isi nomor pesanan marketplace, supaya tidak tercatat dua kali.');
     if (sale === null) return pesan('Isi harga jual dengan angka. Tulis 0 bila gratis.');
@@ -176,7 +187,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
     pesan('Menyimpan…');
     const r = await catat('topup_outside_create', { p: {
       supplier_id: s()!.id, supplier_ref: inp('supplier_ref').value, platform_id: p?.id ?? null, platform_ref: p ? inp('platform_ref').value : null,
-      game: inp('game').value, product: inp('product').value, sale, fee, coins, occurred_at: dariWib(inp('waktu').value), note: inp('note').value, request_id: kunci,
+      game: inp('game').value, product: inp('product').value, qty, sale, fee, coins, occurred_at: dariWib(inp('waktu').value), note: inp('note').value, request_id: kunci,
       target: inp('target').value, nickname: inp('nickname').value, buyer_paid_at: dariWib(inp('buyer_paid_at').value), supplier_paid_at: dariWib(inp('supplier_paid_at').value), done_at: dariWib(inp('done_at').value),
     } });
     b.disabled = false;
@@ -185,6 +196,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
     feeDiubah = false;
     inp('cari').value = ''; // supaya pesanan baru tampil di daftar
     for (const id of ['supplier_ref', 'platform_ref', 'product', 'coins', 'sale', 'fee', 'note', 'target', 'nickname', 'buyer_paid_at', 'supplier_paid_at', 'done_at']) inp(id).value = '';
+    inp('qty').value = '1';
     inp('waktu').value = keWib(new Date());
     await muat();
     pesan(r.repeat ? 'Pesanan ini sudah tersimpan dari percobaan sebelumnya. Periksa daftar di bawah.' : `Pesanan tersimpan dengan modal ${rp(r.cost)}.`);
@@ -197,7 +209,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
       ${pesanan.map((o) => {
         const x = semua.find((q) => q.id === o.supplier_id);
         const ok = o.status === 'success';
-        const ket = [`${o.game}, ${o.product}`, `${o.platform_name ?? 'Langsung ke pembeli'}${o.platform_ref ? ` ${o.platform_ref}` : ''}`, `${x?.name ?? 'Supplier'}${o.supplier_ref ? ` ${o.supplier_ref}` : ''}, ${koin(o.coins, x?.unit ?? '')}`, o.note]
+        const ket = [`${o.game}, ${o.product}${labelJumlah(o.qty)}`, `${o.platform_name ?? 'Langsung ke pembeli'}${o.platform_ref ? ` ${o.platform_ref}` : ''}`, `${x?.name ?? 'Supplier'}${o.supplier_ref ? ` ${o.supplier_ref}` : ''}, ${koin(o.coins, x?.unit ?? '')}`, o.note]
           .filter(Boolean).map(esc).join('<br>');
         return `<tr class="border-t border-ink-900/5 dark:border-cream-100/5 align-top ${ok ? '' : 'opacity-60'}"><td class="py-2 pr-3 [overflow-wrap:anywhere]"><span class="text-xs text-ink-500 dark:text-cream-300/60">${esc(tgl(o.occurred_at))}</span><br><a class="inline-block py-1 font-mono text-xs underline" href="/admin/topup?q=${invoiceLuar(o)}">${invoiceLuar(o)}</a><br>${ket}${ok ? '' : `<br>Dibatalkan, ${x?.direct ? 'uang' : 'saldo'} ${o.coins_returned ? 'kembali' : 'hangus'}`}
             ${ok ? `<br>${x?.direct ? '' : `<a class="mr-3 inline-block py-1 underline" href="/admin/topup/supplier?supplier=${o.supplier_id}&bonus=${o.id}">Catat bonus</a>`}<button type="button" data-id="${o.id}" class="py-1 underline">Batalkan</button>${o.target && o.done_at ? '' : `<a class="ml-3 inline-block py-1 underline" href="/admin/topup?q=${invoiceLuar(o)}">Lengkapi data pembeli</a>`}` : ''}</td>
@@ -211,7 +223,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
     if (!batal) return;
     el<HTMLFormElement>('d-f').reset();
     el('d-pesan').textContent = '';
-    el('d-isi').textContent = `${batal.game}, ${batal.product}${batal.platform_ref ? ` (${batal.platform_ref})` : ''}`;
+    el('d-isi').textContent = `${batal.game}, ${batal.product}${labelJumlah(batal.qty)}${batal.platform_ref ? ` (${batal.platform_ref})` : ''}`;
     const langsung = !!semua.find((q) => q.id === batal.supplier_id)?.direct;
     el('d-kembali').textContent = langsung ? 'Supplier mengembalikan uangnya' : 'Supplier mengembalikan saldonya';
     el('d-hangus').textContent = `${langsung ? 'Uangnya' : 'Saldonya'} hangus, catat ${rp(batal.cost)} sebagai kerugian`;

@@ -101,7 +101,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
   import { getSupabase } from '@/lib/supabase';
   import { esc, stateBlock } from '@/lib/admin-ui';
   import { adminAction, rp, tgl } from '@/lib/topup/admin';
-  import { angka, dariWib, keWib, modalKoin, rapikanAngka, selisih } from '@/lib/topup/supplier';
+  import { angka, dariWib, keWib, labelJumlah, modalKoin, rapikanAngka, selisih } from '@/lib/topup/supplier';
   import { ALASAN, catat, daftarSupplier, koin, pesanSupplier, satuanKoin, type Balasan, type Supplier } from '@/lib/topup/supplier-admin';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -249,7 +249,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
     const box = el('riwayat');
     const x = s();
     const { data, error } = await getSupabase()!.from('topup_supplier_ledger')
-      .select('id,kind,coins,value,reason,note,order_id,reverses,occurred_at,invoice,topup_outside_orders(game,product),topup_orders(game_name,product_name)')
+      .select('id,kind,coins,value,reason,note,order_id,reverses,occurred_at,invoice,topup_outside_orders(game,product,qty),topup_orders(game_name,product_name)')
       .eq('supplier_id', x.id).order('id', { ascending: false }).limit(50);
     if (x.id !== pilih) return; // supplier sudah diganti saat memuat
     if (error) { box.innerHTML = stateBlock('error', pesanSupplier(error)); return; }
@@ -262,7 +262,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
       ${rows.map((r) => {
         const o = r.topup_outside_orders;
         const p = r.topup_orders;
-        const ket = [JENIS[r.kind] + (r.reason ? ` ${ALASAN[r.reason].toLowerCase()}` : ''), o ? `${o.game}, ${o.product}` : '', p ? `${p.game_name}, ${p.product_name}` : '', r.note].filter(Boolean).map(esc).join('<br>')
+        const ket = [JENIS[r.kind] + (r.reason ? ` ${ALASAN[r.reason].toLowerCase()}` : ''), o ? `${o.game}, ${o.product}${labelJumlah(o.qty)}` : '', p ? `${p.game_name}, ${p.product_name}` : '', r.note].filter(Boolean).map(esc).join('<br>')
           + (r.invoice ? `<br><a class="inline-block py-1 font-mono text-xs underline" href="/admin/topup?q=${encodeURIComponent(r.invoice)}">${esc(r.invoice)}</a>` : '');
         // Sancay tidak memakai rata-rata, jadi catatan mana pun bisa dibatalkan (kecuali saldo awal).
         const bisa = x.auto ? ['topup', 'bonus', 'correction'].includes(r.kind) && !batal.has(r.id) && r.note !== SALDO_AWAL : r === akhir && r.kind !== 'order';

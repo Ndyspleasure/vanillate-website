@@ -413,6 +413,15 @@ alter table public.topup_outside_orders add column if not exists nickname text c
 alter table public.topup_outside_orders add column if not exists done_at timestamptz;
 alter table public.topup_outside_orders add column if not exists buyer_paid_at timestamptz; -- saat pembeli membayar di marketplace, bukan saat owner membayar supplier
 alter table public.topup_outside_orders add column if not exists supplier_paid_at timestamptz; -- untuk bukti pembelian supplier
+-- Pembelian kelipatan ("2x"). sale, fee, coins, dan cost tetap TOTAL semua barang, jadi laporan dan dana tidak berubah.
+alter table public.topup_outside_orders add column if not exists qty integer not null default 1 check (qty between 1 and 999);
+
+-- Harga jual harus terbagi rata, supaya harga per barang di invoice selalu rupiah bulat. Null = lolos.
+create or replace function public.topup_outside_qty_error(p_qty numeric, p_sale bigint)
+returns text language sql immutable set search_path = '' as $$
+  select case when p_qty is null or p_qty not between 1 and 999 or p_qty <> trunc(p_qty) then 'Isi jumlah barang dari 1 sampai 999.'
+              when p_sale % p_qty <> 0 then 'Harga jual total harus bisa dibagi rata ke setiap barang.' end;
+$$;
 
 -- Pemeriksaan bersama saat mencatat dan melengkapi. Null = lolos.
 create or replace function public.topup_outside_info_error(p jsonb, p_ordered timestamptz)
@@ -440,6 +449,7 @@ declare
   s public.topup_suppliers; o public.topup_outside_orders; pf public.topup_platforms; e text; v_id bigint; v_cost bigint;
   v_coins numeric := round((p->>'coins')::numeric, 2);
   v_sale bigint := (p->>'sale')::bigint;
+  v_qty numeric := coalesce((p->>'qty')::numeric, 1);
   v_fee bigint := coalesce((p->>'fee')::bigint, 0);
   v_sref text := nullif(btrim(p->>'supplier_ref'), '');
   v_pref text := nullif(btrim(p->>'platform_ref'), '');
@@ -460,6 +470,8 @@ begin
   if char_length(v_product) not between 1 and 120 then return jsonb_build_object('ok', false, 'error', 'Isi nama produk, paling banyak 120 huruf.'); end if;
   if char_length(v_sref) > 80 or char_length(v_pref) > 80 then return jsonb_build_object('ok', false, 'error', 'Nomor pesanan paling banyak 80 huruf.'); end if;
   if v_sale is null or v_sale not between 0 and 1000000000 then return jsonb_build_object('ok', false, 'error', 'Isi harga jual. Tulis 0 bila gratis.'); end if;
+  e := public.topup_outside_qty_error(v_qty, v_sale);
+  if e is not null then return jsonb_build_object('ok', false, 'error', e); end if;
   if s.direct then v_coins := round(v_coins); end if;
   if v_coins is null or v_coins not between 0.01 and 1000000000 then
     return jsonb_build_object('ok', false, 'error', case when s.direct then 'Isi rupiah yang dibayar ke supplier, lebih dari 0.' else 'Isi saldo supplier yang terpakai, lebih dari 0.' end);
@@ -485,8 +497,8 @@ begin
 
   v_cost := case when s.direct then v_coins::bigint else public.topup_supplier_value_out(s, v_coins) end;
   insert into public.topup_outside_orders (supplier_id, supplier_ref, platform_id, platform_name, platform_ref, game, product,
-    sale, fee, coins, cost, target, nickname, done_at, buyer_paid_at, supplier_paid_at, note, request_id, occurred_at, actor)
-  values (s.id, v_sref, pf.id, pf.name, v_pref, v_game, v_product, v_sale, v_fee, v_coins, v_cost,
+    qty, sale, fee, coins, cost, target, nickname, done_at, buyer_paid_at, supplier_paid_at, note, request_id, occurred_at, actor)
+  values (s.id, v_sref, pf.id, pf.name, v_pref, v_game, v_product, v_qty::integer, v_sale, v_fee, v_coins, v_cost,
     nullif(btrim(p->>'target'), ''), nullif(btrim(p->>'nickname'), ''),
     nullif(p->>'done_at', '')::timestamptz, nullif(p->>'buyer_paid_at', '')::timestamptz, nullif(p->>'supplier_paid_at', '')::timestamptz,
     nullif(left(btrim(p->>'note'), 300), ''), (p->>'request_id')::uuid, coalesce((p->>'occurred_at')::timestamptz, now()), auth.uid())
@@ -507,7 +519,7 @@ $$;
 create or replace function public.topup_outside_details(p_id bigint, p jsonb)
 returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare o public.topup_outside_orders; e text; v_at timestamptz;
+declare o public.topup_outside_orders; e text; v_at timestamptz; v_qty numeric;
 begin
   perform public.topup_supplier_guard();
   select * into o from public.topup_outside_orders where id = p_id for update;
@@ -519,10 +531,11 @@ begin
     return jsonb_build_object('ok', false, 'error', 'Tanggal pesanan tidak bisa diganti karena dipakai di nomor invoice. Yang bisa dikoreksi hanya jamnya.');
   end if;
   if v_at > now() + interval '10 minutes' then return jsonb_build_object('ok', false, 'error', 'Waktu pesanan belum terjadi. Periksa jamnya.'); end if;
-  e := public.topup_outside_info_error(p, v_at);
+  v_qty := case when p ? 'qty' then nullif(p->>'qty', '')::numeric else o.qty end;
+  e := coalesce(public.topup_outside_info_error(p, v_at), public.topup_outside_qty_error(v_qty, o.sale));
   if e is not null then return jsonb_build_object('ok', false, 'error', e); end if;
   update public.topup_outside_orders
-     set target = nullif(btrim(p->>'target'), ''), nickname = nullif(btrim(p->>'nickname'), ''),
+     set qty = v_qty::integer, target = nullif(btrim(p->>'target'), ''), nickname = nullif(btrim(p->>'nickname'), ''),
          supplier_paid_at = nullif(p->>'supplier_paid_at', '')::timestamptz,
          occurred_at = v_at, buyer_paid_at = nullif(p->>'buyer_paid_at', '')::timestamptz, done_at = nullif(p->>'done_at', '')::timestamptz
    where id = o.id;
@@ -633,7 +646,7 @@ returns table (key text, order_id bigint, invoice text, platform text, ref text,
 language sql stable security definer set search_path = '' as $$
   with semua as (
     select 'L' || o.id as key, o.id as order_id, null::text as invoice, coalesce(p.name, o.platform_name) as platform, o.platform_ref as ref,
-           o.game || ', ' || o.product as product, o.sale - o.fee as expected, o.occurred_at as sold_at, p.hold_days
+           o.game || ', ' || o.product || case when o.qty > 1 then format(' (%sx)', o.qty) else '' end as product, o.sale - o.fee as expected, o.occurred_at as sold_at, p.hold_days
       from public.topup_outside_orders o left join public.topup_platforms p on p.id = o.platform_id
      where o.status = 'success' and o.platform_name is not null and o.sale > o.fee
     union all
@@ -886,7 +899,7 @@ begin
   grant all on public.topup_platform_names to service_role;
   foreach f in array array[
     'topup_supplier_append_only()', 'topup_supplier_post(integer, text, numeric, bigint, jsonb)',
-    'topup_supplier_value_out(public.topup_suppliers, numeric)', 'topup_supplier_guard()', 'topup_supplier_input_error(jsonb)', 'topup_outside_info_error(jsonb, timestamptz)',
+    'topup_supplier_value_out(public.topup_suppliers, numeric)', 'topup_supplier_guard()', 'topup_supplier_input_error(jsonb)', 'topup_outside_info_error(jsonb, timestamptz)', 'topup_outside_qty_error(numeric, bigint)',
     'topup_sancay_book(text)', 'topup_sancay_track()', 'topup_funds_all()', 'topup_platform_name_keep()'] loop
     execute format('revoke execute on function public.%s from public, anon, authenticated', f);
   end loop;
