@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { angka, dariWib, gabungLaporan, invoiceLuar, keWib, modalKoin, pesananLuar, rapikanAngka, saringLuar, selisih } from '../src/lib/topup/supplier.ts';
-import { bisaBukti, bisaCetak, buktiHtml, durasi, invoiceHtml } from '../src/lib/topup/invoice.ts';
+import { barisAkun, bisaBukti, bisaCetak, buktiHtml, durasi, invoiceHtml } from '../src/lib/topup/invoice.ts';
 
 test('angka gaya Indonesia dibaca benar, isian lain ditolak', () => {
   assert.equal(angka('151.057'), 151057);
@@ -152,4 +152,20 @@ test('durasi dihitung dari menit yang tampil di dokumen', () => {
   assert.equal(durasi(a, '2026-12-28T21:31:00Z'), '2 hari 3 jam');
   assert.equal(durasi(a, '2026-12-26T18:00:00Z'), null);
   assert.equal(durasi(a, null), null);
+});
+
+test('data akun berlabel dipecah menjadi baris sendiri', () => {
+  assert.deepEqual(barisAkun('server 1234, zone 5678'), [['Server', '1234'], ['Zone', '5678']]);
+  assert.deepEqual(barisAkun('ID 99; Server ID: 12, tag #ABC'), [['ID', '99'], ['Server ID', '12'], ['Tag', '#ABC']]);
+  assert.deepEqual(barisAkun('username budi_01, kode teman: 77 88'), [['Username', 'budi_01'], ['Kode teman', '77 88']]);
+  assert.deepEqual(barisAkun('#2615347, server Asia'), [['Data akun', '#2615347'], ['Server', 'Asia']]);
+  // Tanpa label yang dikenal, isinya tampil utuh.
+  for (const x of ['#2615347', 'Budi Santoso', 'Budi, Jr', 'zone', 'https://contoh.id/u/1', 'zonerider 7']) assert.deepEqual(barisAkun(x), [['Data akun', x]], x);
+  assert.deepEqual(barisAkun('  '), []);
+  assert.deepEqual(barisAkun(null), []);
+  const o = pesananLuar({ ...LUAR, target: 'server 1234, <i>: zone 5678' });
+  for (const h of [buktiHtml(o), invoiceHtml(o, { name: 'T', site: 't', address: '-', phone: '-', email: '-', logo: '' })]) {
+    assert.match(h, />Server<\/(th|dt)><(td|dd)>1234</);
+    assert.ok(!h.includes('<i>'));
+  }
 });

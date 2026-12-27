@@ -31,7 +31,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
       <div id="k-fee"><label class={LABEL} for="fee">Fee marketplace</label><AngkaInput id="fee" satuan="rp" /><p id="fee-info" class={KET}></p></div>
       <fieldset class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
         <legend class="mb-3 text-sm"><b class="font-semibold">Data pembeli untuk bukti kirim dan invoice</b><br>Semuanya opsional dan bisa dilengkapi nanti di halaman Pesanan. Salin dari halaman pesanan supplier.</legend>
-        <div><label class={LABEL} for="target">Data akun</label><input id="target" maxlength="120" class={INPUT} autocomplete="off" placeholder="Contoh: #2615347" /><p class={KET}>ID, username, server, zone, atau tag, sesuai gamenya.</p></div>
+        <div><label class={LABEL} for="target">Data akun</label><input id="target" maxlength="120" class={INPUT} autocomplete="off" placeholder="Contoh: server 1234, zone 5678" /><p id="target-info" class={KET}></p></div>
         <div><label class={LABEL} for="nickname">Nama pengguna</label><input id="nickname" maxlength="80" class={INPUT} autocomplete="off" placeholder="Contoh: Budi Santoso" /></div>
         <div><label class={LABEL} for="done_at">Waktu terkirim (WIB)</label><input id="done_at" type="datetime-local" class={INPUT} /><p class={KET}>Durasi pesanan dihitung dari sini.</p></div>
       </fieldset>
@@ -69,6 +69,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
   import { getSupabase } from '@/lib/supabase';
   import { esc, stateBlock } from '@/lib/admin-ui';
   import { rp, tgl } from '@/lib/topup/admin';
+  import { pratinjauAkun } from '@/lib/topup/invoice';
   import { feePlatform, type Platform } from '@/lib/topup/manual';
   import { angka, dariWib, invoiceLuar, keWib, KOLOM_LUAR, modalKoin, saringLuar } from '@/lib/topup/supplier';
   import { catat, daftarSupplier, koin, pesanSupplier, satuanKoin, type Supplier } from '@/lib/topup/supplier-admin';
@@ -139,6 +140,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
     const x = s();
     const p = pf();
     satuanKoin(x?.unit ?? '');
+    el('target-info').textContent = pratinjauAkun(inp('target').value);
     tampil('k-ref', !!p);
     tampil('k-fee', !!p);
     el('sisa').textContent = !x ? '' : x.direct ? 'Dibayar langsung, tanpa saldo.' : `Saldo tercatat ${koin(x.coins, x.unit)}`;

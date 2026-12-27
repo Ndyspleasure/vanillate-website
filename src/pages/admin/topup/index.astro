@@ -45,7 +45,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
   import { adminAction, rp, tgl } from '@/lib/topup/admin';
   import { STATUS_LABEL, STATUS_STYLE } from '@/lib/topup/client';
   import { saringPesanan } from '@/lib/topup/manual';
-  import { akunDanSn, bisaBukti, bisaCetak, durasi, jejak, rincian } from '@/lib/topup/invoice';
+  import { akunDanSn, pratinjauAkun, bisaBukti, bisaCetak, durasi, jejak, rincian } from '@/lib/topup/invoice';
   import { dariWib, gabungLaporan, KOLOM_LUAR, keWib, pesananLuar, saringLuar } from '@/lib/topup/supplier';
   import { catat, daftarSupplier, koin, pesanSupplier } from '@/lib/topup/supplier-admin';
   import { bukaBukti, bukaInvoice, POPUP_DIBLOKIR } from '@/lib/topup/invoice-print';
@@ -65,6 +65,10 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     el('tabel').addEventListener('click', klik);
     el('detail').addEventListener('click', klik);
     el('detail').addEventListener('submit', simpanData);
+    el('detail').addEventListener('input', (ev) => {
+      const x = ev.target as HTMLInputElement;
+      if (x.name === 'target') el('d-akun-info').textContent = pratinjauAkun(x.value);
+    });
     // ?q=<invoice, ID akun, atau catatan> mengisi kolom cari (untuk penanda buku admin sendiri, tidak pernah dikirim ke pembeli).
     const q = new URLSearchParams(location.search).get('q')?.trim();
     if (q) el<HTMLInputElement>('f-cari').value = q.slice(0, 100);
@@ -179,8 +183,9 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
       </div>
       ${ok ? `<form id="d-data" data-id="${l.id}" class="space-y-3" novalidate><h3 class="font-semibold">Data pembeli untuk bukti kirim dan invoice</h3>
         <p class="text-sm">Semuanya opsional. Salin dari halaman pesanan supplier, supaya buktinya lebih kuat.</p>
-        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">${isian('target', 'Data akun', l.target, 120, 'text', 'Contoh: #2615347')}${isian('nickname', 'Nama pengguna', l.nickname, 80, 'text', 'Contoh: Budi Santoso')}
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">${isian('target', 'Data akun', l.target, 120, 'text', 'Contoh: server 1234, zone 5678')}${isian('nickname', 'Nama pengguna', l.nickname, 80, 'text', 'Contoh: Budi Santoso')}
           ${isian('done_at', 'Waktu terkirim (WIB)', l.done_at ? keWib(new Date(l.done_at)) : '', 80, 'datetime-local')}</div>
+        <p id="d-akun-info" class="text-xs text-ink-500 dark:text-cream-300/60 [overflow-wrap:anywhere]">${esc(pratinjauAkun(l.target ?? ''))}</p>
         <button class="${BTN}">Simpan data pembeli</button></form>
         <div class="flex flex-wrap gap-2"><button type="button" class="${BTN} font-semibold" data-cetak="${esc(o.invoice)}" data-jenis="bukti">Bukti kirim tanpa nama toko</button>
         <button type="button" class="${BTN}" data-cetak="${esc(o.invoice)}">Invoice toko</button></div>` : ''}
