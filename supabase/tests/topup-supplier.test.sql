@@ -465,7 +465,7 @@ reset request.jwt.claims;
 set role authenticated;
 set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000b0a1"}';
 do $$
-declare s integer; v_id bigint; o jsonb; x public.topup_outside_orders;
+declare s integer; v_id bigint; v_dua bigint; o jsonb; x public.topup_outside_orders;
 begin
   s := (pg_temp.ok('supplier', public.topup_supplier_save(null, 'Data Pembeli', null, true))->>'id')::integer;
   o := jsonb_build_object('supplier_id', s, 'game', 'Roblox', 'product', '200 Robux', 'sale', 100, 'coins', 50,
@@ -477,6 +477,7 @@ begin
   select * into x from public.topup_outside_orders where id = v_id;
   perform pg_temp.sama('akun dirapikan', x.target, '#2615347');
   perform pg_temp.sama('nama kosong', x.nickname, null::text);
+  perform pg_temp.sama('jumlah bawaan', x.qty, 1);
   perform pg_temp.sama('waktu terkirim', x.done_at, timestamptz '2026-12-27T13:31:00+07:00');
   perform pg_temp.ok('lengkapi', public.topup_outside_details(v_id, '{"target":"ID 1, server 2","nickname":"Budi","done_at":"2026-12-27T14:00:00+07:00"}'));
   perform pg_temp.ok('waktu salah', public.topup_outside_details(v_id, '{"done_at":"2026-12-27T13:00:00+07:00"}'), false);
@@ -497,6 +498,20 @@ begin
   select * into x from public.topup_outside_orders where id = v_id;
   perform pg_temp.sama('waktu bayar supplier', x.supplier_paid_at, timestamptz '2026-12-27T13:24:00+07:00');
   perform pg_temp.ok('terkirim sebelum supplier dibayar', public.topup_outside_details(v_id, '{"supplier_paid_at":"2026-12-27T13:24:00+07:00","done_at":"2026-12-27T13:23:00+07:00"}'), false);
+  -- Pembelian kelipatan: uang tetap total, jumlah hanya keterangan.
+  perform pg_temp.ok('jumlah nol', public.topup_outside_create(o || jsonb_build_object('request_id', gen_random_uuid(), 'qty', 0)), false);
+  perform pg_temp.ok('jumlah pecahan', public.topup_outside_create(o || jsonb_build_object('request_id', gen_random_uuid(), 'qty', 1.5)), false);
+  perform pg_temp.ok('jumlah berlebih', public.topup_outside_create(o || jsonb_build_object('request_id', gen_random_uuid(), 'qty', 1000)), false);
+  perform pg_temp.ok('harga tidak terbagi', public.topup_outside_create(o || jsonb_build_object('request_id', gen_random_uuid(), 'qty', 3)), false);
+  v_dua := (pg_temp.ok('kelipatan', public.topup_outside_create(o || jsonb_build_object('request_id', gen_random_uuid(), 'qty', 2)))->>'id')::bigint;
+  select * into x from public.topup_outside_orders where id = v_dua;
+  perform pg_temp.sama('kelipatan tetap total', concat_ws('|', x.qty, x.sale, x.coins::bigint, x.cost), '2|100|50|50');
+  perform pg_temp.ok('koreksi jumlah', public.topup_outside_details(v_dua, '{"qty":"4"}'));
+  perform pg_temp.ok('koreksi tidak terbagi', public.topup_outside_details(v_dua, '{"qty":"3"}'), false);
+  perform pg_temp.ok('koreksi kosong', public.topup_outside_details(v_dua, '{"qty":""}'), false);
+  perform pg_temp.ok('tanpa jumlah', public.topup_outside_details(v_dua, '{}'));
+  select * into x from public.topup_outside_orders where id = v_dua;
+  perform pg_temp.sama('jumlah terkoreksi, uang tetap', concat_ws('|', x.qty, x.sale, x.coins::bigint, x.cost), '4|100|50|50');
   perform pg_temp.ok('supplier dibayar di masa depan', public.topup_outside_details(v_id, jsonb_build_object('supplier_paid_at', now() + interval '1 day')), false);
   perform pg_temp.ok('batal', public.topup_outside_cancel(v_id, true, null));
   perform pg_temp.ok('batal tidak bisa diubah', public.topup_outside_details(v_id, '{"target":"x"}'), false);

@@ -17,6 +17,8 @@ export interface InvoiceOrder {
   dibayar?: string | null;
   /** Nomor pesanan di marketplace (pesanan luar). Nama marketplace tidak ikut. */
   ref?: string | null;
+  /** Jumlah barang (pesanan luar). `price` tetap total semuanya. Kosong = 1. */
+  jumlah?: number;
 }
 export interface Seller { name: string; site: string; address: string; phone: string; email: string; logo: string }
 
@@ -150,7 +152,7 @@ ${GAYA}</style></head><body>
   <section><h2>Waktu</h2>${dl([['Dipesan', waktuWib(o.created_at)], ['Dibayar', bayar ? waktuWib(bayar) : null], ['Terkirim', o.status === 'success' && o.done_at ? waktuWib(o.done_at) : null], ['Durasi pesanan', o.status === 'success' ? durasi(o.created_at, o.done_at) : null]])}</section>
 </div>
 <table class="barang"><thead><tr><th>Produk</th><th>Jumlah</th><th>Harga</th></tr></thead>
-<tbody><tr><td><b>${esc(o.product_name)}</b><small>Top up ${esc(o.game_name)}</small>${a.sn ? `<small>Nomor seri: ${esc(a.sn)}</small>` : ''}</td><td>1</td><td>${rp(r.harga)}</td></tr></tbody></table>
+<tbody><tr><td><b>${esc(o.product_name)}</b><small>Top up ${esc(o.game_name)}</small>${a.sn ? `<small>Nomor seri: ${esc(a.sn)}</small>` : ''}</td><td>${o.jumlah ?? 1}</td><td>${rp(r.harga / (o.jumlah ?? 1))}</td></tr></tbody></table>
 <table class="uang"><tbody>
 ${jumlah('Subtotal', rp(r.harga))}${r.diskon ? jumlah('Potongan voucher', `-${rp(r.diskon)}`) : ''}${r.biaya ? jumlah('Biaya pembayaran', rp(r.biaya)) : ''}
 ${jumlah('Total', rp(r.total), 'total')}
@@ -192,7 +194,7 @@ export function buktiHtml(o: InvoiceOrder): string {
   return halamanBukti({
     judul: 'Bukti pengiriman', nomor: o.invoice, lencana: 'Berhasil terkirim',
     petunjuk: 'Simpan sebagai PDF lalu kirim berkasnya. Jangan kirim tangkapan layar yang memuat bilah alamat browser.',
-    baris: [['Nomor pesanan', o.ref], ['Game', o.game_name], ['Produk', o.product_name], ['Jumlah', '1'], ...akunDokumen(o), ['Server atau zone', o.zone],
+    baris: [['Nomor pesanan', o.ref], ['Game', o.game_name], ['Produk', o.product_name], ['Jumlah', String(o.jumlah ?? 1)], ...akunDokumen(o), ['Server atau zone', o.zone],
       [labelNama(o), a.nama], ['Nomor seri', a.sn], ['Waktu pesanan', waktuWib(o.created_at)], ['Waktu dibayar', o.dibayar ? waktuWib(o.dibayar) : null],
       ['Waktu terkirim', o.done_at ? waktuWib(o.done_at) : null], ['Durasi pesanan', durasi(o.created_at, o.done_at)]],
   });
@@ -206,7 +208,7 @@ export function pembelianHtml(o: InvoiceOrder, b: { supplier: string; nomor: str
   return halamanBukti({
     judul: 'Bukti pembelian ke supplier', nomor: o.invoice, lencana: 'Selesai',
     petunjuk: 'Dokumen ini memuat modalmu. Simpan sebagai arsip, atau kirim hanya bila diminta bukti pembelian.',
-    baris: [['Dipesan oleh', b.toko], ['Supplier', b.supplier], ['Nomor pesanan supplier', b.nomor], ['Game', o.game_name], ['Produk', o.product_name], ['Jumlah', '1'],
+    baris: [['Dipesan oleh', b.toko], ['Supplier', b.supplier], ['Nomor pesanan supplier', b.nomor], ['Game', o.game_name], ['Produk', o.product_name], ['Jumlah', String(o.jumlah ?? 1)],
       ...akunDokumen(o), [labelNama(o), o.nickname], ['Dibayar ke supplier', b.dibayar], ['Waktu dibayar', b.pada ? waktuWib(b.pada) : null], ['Waktu terkirim', o.done_at ? waktuWib(o.done_at) : null]],
     catatan: `Disusun ${b.toko} dari catatan pembeliannya sendiri, bukan dokumen yang diterbitkan ${b.supplier}.`,
   });

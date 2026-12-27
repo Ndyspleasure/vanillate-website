@@ -21,6 +21,19 @@ export function modalKoin(saldo: { coins: number; value: number; auto?: boolean;
   return koin === saldo.coins ? saldo.value : Math.min(saldo.value, Math.round((saldo.value * koin) / saldo.coins));
 }
 
+/** Jumlah barang satu pesanan ("2x"). Null = bukan 1 sampai 999. */
+export function jumlahBarang(teks: string): number | null {
+  const n = angka(teks);
+  return n !== null && n >= 1 && n <= 999 ? n : null;
+}
+
+/** Harga atau saldo per barang menjadi total. Dibulatkan ke 2 desimal supaya bebas galat pecahan. */
+export const kaliJumlah = (perBarang: number | null, jumlah: number): number | null =>
+  perBarang === null ? null : Math.round(perBarang * jumlah * 100) / 100;
+
+/** " (2x)" di belakang nama produk, kosong untuk satu barang. */
+export const labelJumlah = (n: number | null | undefined): string => (n && n > 1 ? ` (${n}x)` : '');
+
 export function selisih(tercatat: number, asli: number): { arah: 'cocok' | 'lebih' | 'kurang'; koin: number } {
   const d = Math.round((asli - tercatat) * 100) / 100;
   return { arah: d === 0 ? 'cocok' : d > 0 ? 'lebih' : 'kurang', koin: Math.abs(d) };
@@ -76,10 +89,12 @@ export function saringLuar(teks: string): string | null {
   return ['platform_ref', 'supplier_ref', 'game', 'product', 'note', 'platform_name', 'target', 'nickname'].map((k) => `${k}.ilike.${ilikeBerisi(t)}`).join(',') + (id ? `,id.eq.${Number(id)}` : '');
 }
 
-export const KOLOM_LUAR = 'id,supplier_id,supplier_ref,platform_name,platform_ref,game,product,sale,fee,coins,cost,status,coins_returned,note,occurred_at,target,nickname,buyer_paid_at,supplier_paid_at,done_at';
+export const KOLOM_LUAR = 'id,supplier_id,supplier_ref,platform_name,platform_ref,game,product,qty,sale,fee,coins,cost,status,coins_returned,note,occurred_at,target,nickname,buyer_paid_at,supplier_paid_at,done_at';
 export interface PesananLuar {
   id: number; supplier_id: number; supplier_ref: string | null; platform_name: string | null; platform_ref: string | null;
-  game: string; product: string; sale: number; fee: number; coins: number; cost: number;
+  game: string; product: string;
+  /** Jumlah barang. sale, fee, coins, dan cost adalah total semuanya. */
+  qty: number; sale: number; fee: number; coins: number; cost: number;
   status: string; coins_returned: boolean | null; note: string | null; occurred_at: string;
   target: string | null; nickname: string | null; buyer_paid_at: string | null; supplier_paid_at: string | null; done_at: string | null;
 }
@@ -92,7 +107,7 @@ export const invoiceLuar = (o: Pick<PesananLuar, 'id' | 'occurred_at'>): string 
 export function pesananLuar(o: PesananLuar) {
   const ok = o.status === 'success';
   return {
-    luar: o, invoice: invoiceLuar(o), status: o.status, game_name: o.game, product_name: o.product, target: o.target ?? '',
+    luar: o, invoice: invoiceLuar(o), status: o.status, game_name: o.game, product_name: o.product, jumlah: o.qty, target: o.target ?? '',
     nickname: o.nickname, ref: o.platform_ref, dibayar: o.buyer_paid_at, done_at: o.done_at,
     price: o.sale, total: o.sale, pay_name: o.platform_name ?? 'Pembayaran langsung',
     created_at: o.occurred_at, paid_at: ok ? o.occurred_at : null, tanpaRiwayat: true,

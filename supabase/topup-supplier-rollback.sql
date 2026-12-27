@@ -21,6 +21,7 @@ drop function if exists public.topup_supplier_sancay_start(bigint);
 drop function if exists public.topup_outside_cancel(bigint, boolean, text);
 drop function if exists public.topup_outside_details(bigint, jsonb);
 drop function if exists public.topup_outside_info_error(jsonb, timestamptz);
+drop function if exists public.topup_outside_qty_error(numeric, bigint);
 drop function if exists public.topup_outside_create(jsonb);
 drop function if exists public.topup_supplier_void(bigint, uuid);
 drop function if exists public.topup_supplier_calibrate(jsonb);
