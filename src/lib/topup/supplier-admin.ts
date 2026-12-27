@@ -31,3 +31,6 @@ export async function daftarSupplier(): Promise<{ data: Supplier[]; error?: stri
 export const koin = (n: unknown, unit: string) => `${(Number(n) || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 })} ${unit}`;
 
 export const ALASAN: Record<string, string> = { review: 'Review', promo: 'Promo', cashback: 'Cashback', lainnya: 'Lainnya' };
+
+/** Isi satuan di semua kolom saldo (AngkaInput) sesuai supplier yang dipilih. */
+export const satuanKoin = (unit: string) => document.querySelectorAll('[data-satuan-koin]').forEach((x) => { x.textContent = unit; });

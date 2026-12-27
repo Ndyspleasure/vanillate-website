@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { angka, dariWib, gabungLaporan, keWib, modalKoin, saringLuar, selisih } from '../src/lib/topup/supplier.ts';
+import { angka, dariWib, gabungLaporan, keWib, modalKoin, rapikanAngka, saringLuar, selisih } from '../src/lib/topup/supplier.ts';
 
 test('angka gaya Indonesia dibaca benar, isian lain ditolak', () => {
   assert.equal(angka('151.057'), 151057);
@@ -78,4 +78,27 @@ test('saringan cari Pesanan Luar aman dari tanda khusus', () => {
   assert.equal(saringLuar('  '), null);
   assert.equal(saringLuar('ERG_1'), ['platform_ref', 'supplier_ref', 'game', 'product', 'note', 'platform_name'].map((k) => `${k}.ilike."*ERG\\\\_1*"`).join(','));
   assert.ok(!saringLuar('a"),id.gt.0')!.includes('*a")'));
+});
+
+test('kolom angka hanya menyisakan angka dan memberi titik ribuan', () => {
+  assert.equal(rapikanAngka('EW', 2), '');
+  assert.equal(rapikanAngka('151050 RC', 2), '151.050');
+  assert.equal(rapikanAngka('Rp 151.057', 0), '151.057');
+  assert.equal(rapikanAngka('1.2345', 0), '12.345'); // mengetik angka berikutnya
+  assert.equal(rapikanAngka('1.23', 2), '123'); // menghapus satu angka dari 1.234
+  assert.equal(rapikanAngka('007', 0), '7');
+  assert.equal(rapikanAngka('0', 0), '0');
+  assert.equal(rapikanAngka('27800,', 2), '27.800,');
+  assert.equal(rapikanAngka('27800,505', 2), '27.800,50');
+  assert.equal(rapikanAngka('151,050', 2), '151.050'); // koma ribuan, bukan desimal
+  assert.equal(rapikanAngka('27800,5', 0), '278.005');
+});
+
+test('angka yang ditempel dengan gaya lain tidak berubah nilainya', () => {
+  assert.equal(rapikanAngka('27800.50', 2, true), '27.800,50');
+  assert.equal(rapikanAngka('151,050.25 RC', 2, true), '151.050,25');
+  assert.equal(rapikanAngka('Rp32.000,00', 0, true), '32.000');
+  assert.equal(rapikanAngka('32000.00', 0, true), '32.000');
+  assert.equal(rapikanAngka('1.151.057', 0, true), '1.151.057');
+  for (const v of ['151.050', '27.800,50', '0']) assert.equal(rapikanAngka(rapikanAngka(v, 2, true), 2), v);
 });

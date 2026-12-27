@@ -71,3 +71,21 @@ export function saringLuar(teks: string): string | null {
   const t = teks.trim().slice(0, 100);
   return t ? ['platform_ref', 'supplier_ref', 'game', 'product', 'note', 'platform_name'].map((k) => `${k}.ilike.${ilikeBerisi(t)}`).join(',') : null;
 }
+
+/**
+ * Isi kolom angka saat diketik: selain angka dibuang, titik ribuan dipasang sendiri.
+ * Koma = desimal (paling banyak 2 angka), kecuali jelas dipakai sebagai ribuan ("151,050").
+ * `tempel`: teks utuh dari tempat lain, jadi ".50" atau ",00" di akhir dibaca sebagai desimal.
+ */
+export function rapikanAngka(teks: string, desimal: 0 | 2, tempel = false): string {
+  let t = teks.replace(/^\s*rp\.?/i, '').replace(/[^\d.,]/g, '');
+  if (tempel) {
+    const m = /^(.*\d)[.,](\d{1,2})$/.exec(t);
+    t = m ? `${m[1].replace(/\D/g, '')},${desimal ? m[2] : ''}` : t.replace(/\D/g, '');
+  }
+  const ribuan = /^\d{1,3},\d{3}$/.test(t);
+  const koma = ribuan ? -1 : t.indexOf(',');
+  const adaDesimal = koma >= 0 && (desimal === 2 || tempel);
+  const bulat = (adaDesimal ? t.slice(0, koma) : t).replace(/\D/g, '').replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+$)/g, '.');
+  return adaDesimal && desimal ? `${bulat || '0'},${t.slice(koma + 1).replace(/\D/g, '').slice(0, 2)}` : bulat;
+}
