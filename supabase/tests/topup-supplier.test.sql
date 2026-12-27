@@ -469,19 +469,19 @@ declare s integer; v_id bigint; o jsonb; x public.topup_outside_orders;
 begin
   s := (pg_temp.ok('supplier', public.topup_supplier_save(null, 'Data Pembeli', null, true))->>'id')::integer;
   o := jsonb_build_object('supplier_id', s, 'game', 'Roblox', 'product', '200 Robux', 'sale', 100, 'coins', 50,
-    'occurred_at', '2026-12-27T13:24:00+07:00', 'target', ' budi ', 'zone', '', 'buyer', 'Andi', 'done_at', '2026-12-27T13:31:00+07:00');
+    'occurred_at', '2026-12-27T13:24:00+07:00', 'target', ' #2615347 ', 'nickname', '', 'done_at', '2026-12-27T13:31:00+07:00');
   perform pg_temp.ok('terkirim sebelum dipesan', public.topup_outside_create(o || jsonb_build_object('request_id', gen_random_uuid(), 'done_at', '2026-12-27T13:23:00+07:00')), false);
   perform pg_temp.ok('terkirim di masa depan', public.topup_outside_create(o || jsonb_build_object('request_id', gen_random_uuid(), 'done_at', now() + interval '1 day')), false);
-  perform pg_temp.ok('akun terlalu panjang', public.topup_outside_create(o || jsonb_build_object('request_id', gen_random_uuid(), 'target', repeat('a', 81))), false);
+  perform pg_temp.ok('akun terlalu panjang', public.topup_outside_create(o || jsonb_build_object('request_id', gen_random_uuid(), 'target', repeat('a', 121))), false);
   v_id := (pg_temp.ok('pesanan', public.topup_outside_create(o || jsonb_build_object('request_id', gen_random_uuid())))->>'id')::bigint;
   select * into x from public.topup_outside_orders where id = v_id;
-  perform pg_temp.sama('akun dirapikan', x.target, 'budi');
-  perform pg_temp.sama('zone kosong', x.zone, null::text);
+  perform pg_temp.sama('akun dirapikan', x.target, '#2615347');
+  perform pg_temp.sama('nama kosong', x.nickname, null::text);
   perform pg_temp.sama('waktu terkirim', x.done_at, timestamptz '2026-12-27T13:31:00+07:00');
-  perform pg_temp.ok('lengkapi', public.topup_outside_details(v_id, '{"target":"budi2","zone":"1","nickname":"Budi","buyer":"","done_at":"2026-12-27T14:00:00+07:00"}'));
+  perform pg_temp.ok('lengkapi', public.topup_outside_details(v_id, '{"target":"ID 1, server 2","nickname":"Budi","done_at":"2026-12-27T14:00:00+07:00"}'));
   perform pg_temp.ok('waktu salah', public.topup_outside_details(v_id, '{"done_at":"2026-12-27T13:00:00+07:00"}'), false);
   select * into x from public.topup_outside_orders where id = v_id;
-  perform pg_temp.sama('hasil', concat_ws('|', x.target, x.zone, x.nickname, x.buyer, x.cost, x.sale), 'budi2|1|Budi|50|100');
+  perform pg_temp.sama('hasil', concat_ws('|', x.target, x.nickname, x.cost, x.sale), 'ID 1, server 2|Budi|50|100');
   perform pg_temp.ok('batal', public.topup_outside_cancel(v_id, true, null));
   perform pg_temp.ok('batal tidak bisa diubah', public.topup_outside_details(v_id, '{"target":"x"}'), false);
   perform pg_temp.ok('tidak ada', public.topup_outside_details(0, '{}'), false);

@@ -79,7 +79,7 @@ test('waktu formulir selalu WIB, apa pun zona waktu perangkat', () => {
 
 test('saringan cari Pesanan Luar aman dari tanda khusus', () => {
   assert.equal(saringLuar('  '), null);
-  assert.equal(saringLuar('ERG_1'), ['platform_ref', 'supplier_ref', 'game', 'product', 'note', 'platform_name', 'target', 'nickname', 'buyer'].map((k) => `${k}.ilike."*ERG\\\\_1*"`).join(','));
+  assert.equal(saringLuar('ERG_1'), ['platform_ref', 'supplier_ref', 'game', 'product', 'note', 'platform_name', 'target', 'nickname'].map((k) => `${k}.ilike."*ERG\\\\_1*"`).join(','));
   assert.ok(!saringLuar('a"),id.gt.0')!.includes('*a")'));
 });
 
@@ -108,7 +108,7 @@ test('angka yang ditempel dengan gaya lain tidak berubah nilainya', () => {
 
 const LUAR = { id: 7, supplier_id: 1, supplier_ref: 'RB-1', platform_name: 'Eragim', platform_ref: 'ERG/TR-1', game: 'Roblox', product: '200 Robux',
   sale: 32000, fee: 960, coins: 27800, cost: 27801, status: 'success', coins_returned: null, note: null, occurred_at: '2026-12-26T18:30:00Z',
-  target: null, zone: null, nickname: null, buyer: null, done_at: null };
+  target: null, nickname: null, done_at: null };
 
 test('invoice pesanan luar tetap, memakai tanggal WIB, dan bisa dicari', () => {
   assert.equal(invoiceLuar(LUAR), 'VT261227L0007');
@@ -126,7 +126,7 @@ test('dokumen pesanan luar benar dan tidak membocorkan supplier, modal, atau tok
   assert.match(inv, /budi&lt;b&gt;/);
   assert.ok(!inv.includes('/topup/riwayat')); // pesanan ini tidak ada di halaman riwayat pembeli
   const bukti = buktiHtml({ ...o, target: '' });
-  assert.ok(!bukti.includes('ID akun') && !bukti.includes('Durasi'));
+  assert.ok(!bukti.includes('Data akun') && !bukti.includes('Nama pengguna') && !bukti.includes('Durasi'));
   for (const h of [inv, bukti]) for (const x of ['RierBux', 'RB-1', '27.801', '27.800', '960']) assert.ok(!h.includes(x), x);
   assert.ok(!/vanillate|Rp|Eragim/i.test(bukti));
   const batal = pesananLuar({ ...LUAR, status: 'cancelled', coins_returned: true });
@@ -134,12 +134,12 @@ test('dokumen pesanan luar benar dan tidak membocorkan supplier, modal, atau tok
   assert.equal(bisaBukti(batal), false);
 });
 
-test('data pembeli, akun, waktu terkirim, dan durasi tampil di bukti dan invoice', () => {
-  const o = pesananLuar({ ...LUAR, target: 'budi<b>', zone: '2201', nickname: 'Budi', buyer: 'Andi S', done_at: '2026-12-26T19:35:00Z' });
+test('data akun, nama pengguna, waktu terkirim, dan durasi tampil di bukti dan invoice', () => {
+  const o = pesananLuar({ ...LUAR, target: '#2615347 <b>', nickname: 'Budi S', done_at: '2026-12-26T19:35:00Z' });
   const inv = invoiceHtml(o, { name: 'Toko', site: 'toko.id', address: '-', phone: '-', email: '-', logo: '' });
   for (const h of [inv, buktiHtml(o)]) {
-    for (const x of ['Username atau ID akun', 'budi&lt;b&gt;', '2201', 'Budi', 'Nama pembeli', 'Andi S', 'ERG/TR-1', '27 Desember 2026 pukul 02.35 WIB', 'Durasi pesanan', '1 jam 5 menit']) assert.ok(h.includes(x), x);
-    assert.ok(!h.includes('<b>\"') && !h.includes('budi<b>'));
+    for (const x of ['Data akun', '#2615347 &lt;b&gt;', 'Nama pengguna', 'Budi S', 'ERG/TR-1', '27 Desember 2026 pukul 02.35 WIB', 'Durasi pesanan', '1 jam 5 menit']) assert.ok(h.includes(x), x);
+    for (const x of ['#2615347 <b>', 'ID akun', 'Nama akun', 'zone']) assert.ok(!h.includes(x), x);
   }
   assert.ok(!/vanillate|Rp|Eragim|RierBux/i.test(buktiHtml(o)));
 });

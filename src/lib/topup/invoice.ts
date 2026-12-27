@@ -13,8 +13,8 @@ export interface InvoiceOrder {
   created_at: string; paid_at?: string | null; done_at?: string | null;
   /** Pesanan luar Sancay: tidak bisa dibuka pembeli di /topup/riwayat. */
   tanpaRiwayat?: boolean;
-  /** Nama pembeli dan nomor pesanan di marketplace (pesanan luar). Nama marketplace tidak ikut. */
-  pembeli?: string | null; ref?: string | null;
+  /** Nomor pesanan di marketplace (pesanan luar). Nama marketplace tidak ikut. */
+  ref?: string | null;
 }
 export interface Seller { name: string; site: string; address: string; phone: string; email: string; logo: string }
 
@@ -34,7 +34,9 @@ export function durasi(dari: string | null | undefined, sampai: string | null | 
   return [h && `${h} hari`, j && `${j} jam`, !h && m && `${m} menit`].filter(Boolean).join(' ');
 }
 
-const labelAkun = (o: InvoiceOrder) => (o.tanpaRiwayat ? 'Username atau ID akun' : 'ID akun');
+// Sebutan akun berbeda di tiap game, jadi pesanan luar memakai sebutan umum.
+const labelAkun = (o: InvoiceOrder) => (o.tanpaRiwayat ? 'Data akun' : 'ID akun');
+const labelNama = (o: InvoiceOrder) => (o.tanpaRiwayat ? 'Nama pengguna' : 'Nama akun');
 
 /**
  * Distributor mengirim nama akun di kolom SN ("IGN: Nama"). Dipisah di sini
@@ -116,7 +118,7 @@ ${GAYA}</style></head><body>
   <div class="judul"><h1>Invoice</h1><p class="no">${esc(o.invoice)}</p><span class="status">${esc(STATUS_DOKUMEN[o.status] ?? o.status)}</span></div>
 </header>
 <div class="dua">
-  <section><h2>Akun tujuan</h2>${dl([['Game', o.game_name], [labelAkun(o), o.target], ['Server atau zone', o.zone], ['Nama akun', a.nama], ['Nama pembeli', o.pembeli], ['Pembeli', email], ['Nomor pesanan', o.ref]])}</section>
+  <section><h2>Akun tujuan</h2>${dl([['Game', o.game_name], [labelAkun(o), o.target], ['Server atau zone', o.zone], [labelNama(o), a.nama], ['Pembeli', email], ['Nomor pesanan', o.ref]])}</section>
   <section><h2>Waktu</h2>${dl([['Dipesan', waktuWib(o.created_at)], ['Dibayar', o.paid_at ? waktuWib(o.paid_at) : null], ['Terkirim', o.status === 'success' && o.done_at ? waktuWib(o.done_at) : null], ['Durasi pesanan', o.status === 'success' ? durasi(o.created_at, o.done_at) : null]])}</section>
 </div>
 <table class="barang"><thead><tr><th>Produk</th><th>Jumlah</th><th>Harga</th></tr></thead>
@@ -140,8 +142,8 @@ export const bisaBukti = (o: { status: string }) => o.status === 'success';
  */
 export function buktiHtml(o: InvoiceOrder): string {
   const a = akunDanSn(o);
-  const baris = ([['Nomor pesanan', o.ref], ['Nama pembeli', o.pembeli], ['Game', o.game_name], ['Produk', o.product_name], ['Jumlah', '1'], [labelAkun(o), o.target], ['Server atau zone', o.zone],
-    ['Nama akun', a.nama], ['Nomor seri', a.sn], ['Waktu pesanan', waktuWib(o.created_at)], ['Waktu terkirim', o.done_at ? waktuWib(o.done_at) : null], ['Durasi pesanan', durasi(o.created_at, o.done_at)]] as [string, string | null | undefined][])
+  const baris = ([['Nomor pesanan', o.ref], ['Game', o.game_name], ['Produk', o.product_name], ['Jumlah', '1'], [labelAkun(o), o.target], ['Server atau zone', o.zone],
+    [labelNama(o), a.nama], ['Nomor seri', a.sn], ['Waktu pesanan', waktuWib(o.created_at)], ['Waktu terkirim', o.done_at ? waktuWib(o.done_at) : null], ['Durasi pesanan', durasi(o.created_at, o.done_at)]] as [string, string | null | undefined][])
     .filter(([, v]) => v).map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
   return `<!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">

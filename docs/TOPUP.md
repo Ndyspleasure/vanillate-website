@@ -511,8 +511,9 @@ Skema `supabase/topup-supplier.sql` (dan rollback), tes `supabase/tests/topup-su
 - **Invoice pesanan luar** = `VT` + tanggal WIB + `L` + id (contoh `VT261227L0001`),
   dihitung `invoiceLuar`, tidak disimpan karena keduanya tidak pernah berubah. Tampil di
   halaman Pesanan (owner) dan bisa dicari. Bukti kirim dan invoice toko memakai dokumen
-  §3f. Akun, nama akun, server, nama pembeli, dan waktu terkirim disimpan di pesanan (kolom
-  `target`, `nickname`, `zone`, `buyer`, `done_at`, hanya dibaca owner), diisi saat mencatat
+  §3f. Data akun (satu kolom bebas, karena sebutannya berbeda di tiap game), nama pengguna,
+  dan waktu terkirim disimpan di pesanan (kolom `target`, `nickname`, `done_at`, semuanya
+  opsional, hanya dibaca owner), diisi saat mencatat
   atau dilengkapi lewat `topup_outside_details`. Durasi = waktu terkirim dikurangi waktu pesanan.
 - **Supplier bayar langsung** (contoh Mobapay, keputusan pemilik 2026-12-27) tidak punya
   saldo: kolom `direct`, dibuat dengan `p_unit` NULL. Modal pesanan = rupiah yang dibayar,

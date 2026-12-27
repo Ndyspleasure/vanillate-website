@@ -407,11 +407,9 @@ begin
   end if;
 end $$;
 
--- Data pembeli untuk bukti kirim dan invoice, semuanya opsional. Hanya dibaca owner (RLS).
-alter table public.topup_outside_orders add column if not exists target text check (char_length(target) <= 80);
-alter table public.topup_outside_orders add column if not exists zone text check (char_length(zone) <= 40);
+-- Data akun (ID, username, server, zone, atau tag, bebas per game) dan nama pengguna untuk bukti kirim dan invoice, semuanya opsional. Hanya dibaca owner (RLS).
+alter table public.topup_outside_orders add column if not exists target text check (char_length(target) <= 120);
 alter table public.topup_outside_orders add column if not exists nickname text check (char_length(nickname) <= 80);
-alter table public.topup_outside_orders add column if not exists buyer text check (char_length(buyer) <= 80);
 alter table public.topup_outside_orders add column if not exists done_at timestamptz;
 
 -- Pemeriksaan bersama saat mencatat dan melengkapi. Null = lolos.
@@ -419,10 +417,8 @@ create or replace function public.topup_outside_info_error(p jsonb, p_ordered ti
 returns text language plpgsql stable set search_path = '' as $$
 declare v_done timestamptz := nullif(p->>'done_at', '')::timestamptz;
 begin
-  if greatest(char_length(btrim(p->>'target')), char_length(btrim(p->>'nickname')), char_length(btrim(p->>'buyer'))) > 80 then
-    return 'Akun, nama akun, dan nama pembeli paling banyak 80 huruf.';
-  end if;
-  if char_length(btrim(p->>'zone')) > 40 then return 'Server atau zone paling banyak 40 huruf.'; end if;
+  if char_length(btrim(p->>'target')) > 120 then return 'Data akun paling banyak 120 huruf.'; end if;
+  if char_length(btrim(p->>'nickname')) > 80 then return 'Nama pengguna paling banyak 80 huruf.'; end if;
   if v_done > now() + interval '10 minutes' then return 'Waktu terkirim belum terjadi. Periksa tanggal dan jamnya.'; end if;
   if v_done < date_trunc('minute', p_ordered) then return 'Waktu terkirim tidak boleh sebelum waktu pesanan.'; end if;
   return null;
@@ -481,9 +477,9 @@ begin
 
   v_cost := case when s.direct then v_coins::bigint else public.topup_supplier_value_out(s, v_coins) end;
   insert into public.topup_outside_orders (supplier_id, supplier_ref, platform_id, platform_name, platform_ref, game, product,
-    sale, fee, coins, cost, target, zone, nickname, buyer, done_at, note, request_id, occurred_at, actor)
+    sale, fee, coins, cost, target, nickname, done_at, note, request_id, occurred_at, actor)
   values (s.id, v_sref, pf.id, pf.name, v_pref, v_game, v_product, v_sale, v_fee, v_coins, v_cost,
-    nullif(btrim(p->>'target'), ''), nullif(btrim(p->>'zone'), ''), nullif(btrim(p->>'nickname'), ''), nullif(btrim(p->>'buyer'), ''),
+    nullif(btrim(p->>'target'), ''), nullif(btrim(p->>'nickname'), ''),
     nullif(p->>'done_at', '')::timestamptz,
     nullif(left(btrim(p->>'note'), 300), ''), (p->>'request_id')::uuid, coalesce((p->>'occurred_at')::timestamptz, now()), auth.uid())
   returning id into v_id;
@@ -511,8 +507,8 @@ begin
   e := public.topup_outside_info_error(p, o.occurred_at);
   if e is not null then return jsonb_build_object('ok', false, 'error', e); end if;
   update public.topup_outside_orders
-     set target = nullif(btrim(p->>'target'), ''), zone = nullif(btrim(p->>'zone'), ''), nickname = nullif(btrim(p->>'nickname'), ''),
-         buyer = nullif(btrim(p->>'buyer'), ''), done_at = nullif(p->>'done_at', '')::timestamptz
+     set target = nullif(btrim(p->>'target'), ''), nickname = nullif(btrim(p->>'nickname'), ''),
+         done_at = nullif(p->>'done_at', '')::timestamptz
    where id = o.id;
   return jsonb_build_object('ok', true, 'id', o.id);
 end;

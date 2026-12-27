@@ -137,7 +137,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
   const baris = (k: string, v: string | false | null | undefined) => v ? `<div class="flex justify-between gap-4 py-1.5"><dt class="shrink-0 text-ink-500 dark:text-cream-300/60">${k}</dt><dd class="text-right [overflow-wrap:anywhere]">${v}</dd></div>` : '';
   const bagian = (judul: string, isi: string) => `<section><h3 class="font-semibold">${judul}</h3><dl class="mt-1 divide-y divide-ink-900/5 dark:divide-cream-100/5 text-sm">${isi}</dl></section>`;
 
-  const isian = (nama: string, judul: string, nilai: string | null, maks = 80, tipe = 'text') => `<label class="block text-sm">${judul}<input name="${nama}" type="${tipe}" maxlength="${maks}" value="${esc(nilai ?? '')}" autocomplete="off" class="mt-1 w-full rounded-xl border border-ink-900/15 bg-cream-100/40 px-3 py-2 text-sm outline-none focus:border-amber-500 dark:border-cream-100/15 dark:bg-ink-900/40" /></label>`;
+  const isian = (nama: string, judul: string, nilai: string | null, maks = 80, tipe = 'text', contoh = '') => `<label class="block text-sm">${judul}<input name="${nama}" type="${tipe}" maxlength="${maks}" value="${esc(nilai ?? '')}" placeholder="${contoh}" autocomplete="off" class="mt-1 w-full rounded-xl border border-ink-900/15 bg-cream-100/40 px-3 py-2 text-sm outline-none focus:border-amber-500 dark:border-cream-100/15 dark:bg-ink-900/40" /></label>`;
 
   /** Disimpan di pesanan, lalu detail dibuka ulang supaya dokumen memakai data yang tersimpan. */
   async function simpanData(e: Event) {
@@ -178,9 +178,9 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
           + (ok ? baris(laba < 0 ? 'Rugi' : 'Laba', `<b>${rp(Math.abs(laba))}</b>`) : baris('Dibatalkan', `${x?.direct ? 'uang dari' : 'saldo'} supplier ${l.coins_returned ? 'kembali' : 'hangus'}`)))}
       </div>
       ${ok ? `<form id="d-data" data-id="${l.id}" class="space-y-3" novalidate><h3 class="font-semibold">Data pembeli untuk bukti kirim dan invoice</h3>
-        <p class="text-sm">${l.target && l.done_at ? 'Data ini tampil di dokumen. Ubah bila ada yang salah.' : 'Belum lengkap. Isi akun dan waktu terkirim supaya buktinya kuat.'}</p>
-        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">${isian('target', 'Username atau ID akun', l.target)}${isian('nickname', 'Nama akun (opsional)', l.nickname)}${isian('zone', 'Server atau zone (opsional)', l.zone, 40)}
-          ${isian('buyer', 'Nama pembeli di marketplace (opsional)', l.buyer)}${isian('done_at', 'Waktu terkirim (WIB)', l.done_at ? keWib(new Date(l.done_at)) : '', 80, 'datetime-local')}</div>
+        <p class="text-sm">Semuanya opsional. Salin dari halaman pesanan supplier, supaya buktinya lebih kuat.</p>
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">${isian('target', 'Data akun', l.target, 120, 'text', 'Contoh: #2615347')}${isian('nickname', 'Nama pengguna', l.nickname, 80, 'text', 'Contoh: Budi Santoso')}
+          ${isian('done_at', 'Waktu terkirim (WIB)', l.done_at ? keWib(new Date(l.done_at)) : '', 80, 'datetime-local')}</div>
         <button class="${BTN}">Simpan data pembeli</button></form>
         <div class="flex flex-wrap gap-2"><button type="button" class="${BTN} font-semibold" data-cetak="${esc(o.invoice)}" data-jenis="bukti">Bukti kirim tanpa nama toko</button>
         <button type="button" class="${BTN}" data-cetak="${esc(o.invoice)}">Invoice toko</button></div>` : ''}
