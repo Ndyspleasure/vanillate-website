@@ -9,6 +9,8 @@ import type { ProdukManual } from './manual.ts';
 export type Grup = string[];
 
 export interface GameLokal { slug: string; name: string; pack: string | null; root: string; synced_at: string | null }
+/** Satu game di satu pack, dari pencarian tanpa nominal. n = jumlah nominal, min_cost = modal termurah yang ada stok. */
+export interface GamePack extends GameLokal { root_active: boolean; variant: string | null; n: number; n_stock: number; min_cost: number | null }
 export interface ProdukPack extends ProdukManual {
   unit: string | null; amount: number | null;
   /** False: namanya memuat angka yang dicari, tetapi isinya tidak terbaca pasti. */
@@ -87,12 +89,33 @@ export function saringSancay(rows: GameSancay[], teks: string): GameSancay[] {
 export const urutPack = (games: { pack: string | null }[]) =>
   [...new Set(games.map((g) => g.pack).filter((p): p is string => Boolean(p)))].sort((a, b) => Number(a) - Number(b));
 
+/** Hasil tanpa nominal, dikelompokkan per pack. Game tanpa nominal yang bisa dijual tidak ditampilkan. */
+export function susunPack(games: GamePack[]): { pack: string | null; games: GamePack[] }[] {
+  const isi = games.filter((g) => g.n > 0);
+  const packs: (string | null)[] = urutPack(isi);
+  if (isi.some((g) => !g.pack)) packs.push(null);
+  return packs.map((pack) => ({
+    pack,
+    games: isi.filter((g) => (g.pack || null) === pack)
+      .sort((a, b) => Number(b.n_stock > 0) - Number(a.n_stock > 0) || a.name.localeCompare(b.name, 'id')),
+  }));
+}
+
 /** `langsung` null = baru data tersimpan. "Tidak ada" yang pasti hanya setelah semua yang cocok berhasil dicek. */
 export function kesimpulan(o: { nominal: string; hasil: HasilCari; langsung: { gagal: string[]; berhenti: boolean } | null }): string {
   const { games, exact } = o.hasil;
   const packs = urutPack(games);
   const pack = packs.length ? `${packs.length} pack (${packs.join(', ')})` : 'pack mana pun';
   const ragu = o.langsung && (o.langsung.gagal.length || o.langsung.berhenti);
+  if (!o.nominal && games.length) {
+    const susun = susunPack(games as GamePack[]);
+    const n = susun.reduce((t, x) => t + x.games.length, 0);
+    const di = susun.map((x) => x.pack ?? 'tanpa nomor').join(', ');
+    const lengkap = ragu ? ' Pengecekan ke Sancay belum lengkap.' : '';
+    return n ? `${n} produk ditemukan di ${susun.length} pack (${di}). Buka salah satu untuk melihat nominalnya.${lengkap}`
+      : `Produk ditemukan di ${pack}, tetapi belum ada nominal yang bisa dijual.${lengkap}`;
+  }
+  if (!o.nominal && ragu) return 'Belum ditemukan, tetapi pengecekan belum lengkap. Coba cek lagi sebelum menolak pesanan.';
   if (exact.length) return `${o.nominal}: ${exact.length} pilihan ditemukan, dicari di ${pack}.`;
   if (!games.length && !o.langsung) return 'Game ini belum ada di data tersimpan. Tekan Cek langsung ke Sancay untuk mencari di pack baru.';
   if (!o.langsung) return `${o.nominal}: tidak ada di data tersimpan dari ${pack}. Tekan Cek langsung ke Sancay untuk memastikan.`;

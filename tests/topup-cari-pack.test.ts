@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { adaRegion, cocokGrup, kesimpulan, saringSancay, uraiGame, uraiNominal, urutPack, type HasilCari } from '../src/lib/topup/cari-pack.ts';
+import { adaRegion, cocokGrup, kesimpulan, saringSancay, susunPack, uraiGame, uraiNominal, urutPack, type GamePack, type HasilCari } from '../src/lib/topup/cari-pack.ts';
 import { parseManual } from '../supabase/functions/_shared/topup/logic.ts';
 
 test('nama game: singkatan dan ejaan region', () => {
@@ -44,6 +44,19 @@ test('kesimpulan: "tidak dijual" hanya bila semua yang cocok berhasil dicek', ()
   assert.match(kesimpulan({ nominal: '8', hasil, langsung: null }), /data tersimpan dari 2 pack \(2, 16\)/);
   assert.match(kesimpulan({ nominal: '8', hasil, langsung: { gagal: [], berhenti: false } }), /tidak dijual Sancay/);
   for (const langsung of [{ gagal: ['x'], berhenti: false }, { gagal: [], berhenti: true }]) assert.match(kesimpulan({ nominal: '8', hasil, langsung }), /belum lengkap/);
+});
+
+test('tanpa nominal: daftar per pack, yang kosong tidak tampil', () => {
+  const g = (name: string, pack: string | null, n: number, n_stock = n) => ({ slug: name, name, pack, n, n_stock }) as GamePack;
+  const games = [g('XL Reguler', '9', 13), g('XL', '13', 20), g('XL Blue', '4', 2, 0), g('XL Data', '4', 5), g('XL Kosong', '12', 0), g('XL Lama', null, 1)];
+  assert.deepEqual(susunPack(games).map((x) => [x.pack, x.games.map((y) => y.name)]),
+    [['4', ['XL Data', 'XL Blue']], ['9', ['XL Reguler']], ['13', ['XL']], [null, ['XL Lama']]]);
+  const hasil = (x: GamePack[]) => ({ games: x, exact: [], near: [], combos: [] }) as HasilCari;
+  assert.match(kesimpulan({ nominal: '', hasil: hasil(games), langsung: null }), /^5 produk ditemukan di 4 pack \(4, 9, 13, tanpa nomor\)/);
+  assert.match(kesimpulan({ nominal: '', hasil: hasil([games[4]]), langsung: null }), /belum ada nominal/);
+  assert.match(kesimpulan({ nominal: '', hasil: hasil(games), langsung: { gagal: ['x'], berhenti: false } }), /belum lengkap/);
+  assert.match(kesimpulan({ nominal: '', hasil: hasil([]), langsung: { gagal: ['x'], berhenti: false } }), /^Belum ditemukan/);
+  assert.match(kesimpulan({ nominal: '', hasil: hasil([]), langsung: { gagal: [], berhenti: false } }), /tidak ditemukan di Sancay/);
 });
 
 test('parseManual: game tersembunyi hanya bila diminta jelas', () => {

@@ -430,6 +430,10 @@ perlu nominal yang tidak ada di toko. Kotak **Cari di semua pack** di
   `is_admin()`), termasuk game yang disembunyikan dan pack yang digabung. Isinya:
   nominal persis (termurah dulu), saran gabungan dua nominal, dan nominal terdekat.
   Game Keys, Software, dan pack 10 tidak ikut.
+- **Nominal boleh kosong** (permintaan pemilik 2026-12-27): hasilnya daftar produk
+  per pack dengan jumlah nominal dan modal termurah. **Lihat nominal** memuat isi
+  satu produk (`p.slug`, satu RPC, maks. 300 nominal termurah), lalu Pilih seperti
+  biasa. Urutan pasang: `topup_admin_deep_search` dulu, baru website.
 - **Cek langsung ke Sancay** menanyakan nama game ke semua pack (`pack=all`), menarik
   game yang belum tersimpan (`add_game`, tetap tersembunyi dari toko), lalu
   menyegarkan game cocok yang datanya lebih dari 10 menit (`sync`), satu per satu.
