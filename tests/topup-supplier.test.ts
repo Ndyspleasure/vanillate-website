@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { angka, dariWib, gabungLaporan, invoiceLuar, keWib, modalKoin, pesananLuar, rapikanAngka, saringLuar, selisih } from '../src/lib/topup/supplier.ts';
-import { barisAkun, bisaBukti, bisaCetak, buktiHtml, durasi, invoiceHtml } from '../src/lib/topup/invoice.ts';
+import { barisAkun, bisaBukti, bisaCetak, buktiHtml, durasi, invoiceHtml, pembelianHtml } from '../src/lib/topup/invoice.ts';
 
 test('angka gaya Indonesia dibaca benar, isian lain ditolak', () => {
   assert.equal(angka('151.057'), 151057);
@@ -108,7 +108,7 @@ test('angka yang ditempel dengan gaya lain tidak berubah nilainya', () => {
 
 const LUAR = { id: 7, supplier_id: 1, supplier_ref: 'RB-1', platform_name: 'Eragim', platform_ref: 'ERG/TR-1', game: 'Roblox', product: '200 Robux',
   sale: 32000, fee: 960, coins: 27800, cost: 27801, status: 'success', coins_returned: null, note: null, occurred_at: '2026-12-26T18:30:00Z',
-  target: null, nickname: null, buyer_paid_at: null, done_at: null };
+  target: null, nickname: null, buyer_paid_at: null, supplier_paid_at: null, done_at: null };
 
 test('invoice pesanan luar tetap, memakai tanggal WIB, dan bisa dicari', () => {
   assert.equal(invoiceLuar(LUAR), 'VT261227L0007');
@@ -153,6 +153,18 @@ test('waktu dibayar mengikuti pembeli, dan tidak dikarang bila belum diisi', () 
   assert.equal(bisaCetak(kosong), true);
   assert.ok(!invoiceHtml(kosong, toko).includes('<dt>Dibayar</dt>'));
   assert.ok(!buktiHtml(kosong).includes('Waktu dibayar'));
+});
+
+test('bukti pembelian supplier hanya memuat transaksi owner ke supplier', () => {
+  const o = pesananLuar({ ...LUAR, target: 'username budi<b>', nickname: 'Budi S', supplier_paid_at: '2026-12-26T18:37:00Z', buyer_paid_at: '2026-12-26T18:31:00Z' });
+  const h = pembelianHtml(o, { supplier: 'Rier<i>', nomor: 'RB-1', dibayar: '27.800 RC', pada: '2026-12-26T18:37:00Z', toko: 'Toko' });
+  for (const x of ['Bukti pembelian ke supplier', 'Rier&lt;i&gt;', 'RB-1', '27.800 RC', '27 Desember 2026 pukul 01.37 WIB', 'Dipesan oleh', 'Toko', 'budi&lt;b&gt;', 'Budi S', 'bukan dokumen yang diterbitkan']) assert.ok(h.includes(x), x);
+  // Harga jual, marketplace, dan jam pembeli adalah transaksi lain.
+  for (const x of ['32.000', 'Eragim', 'ERG/TR-1', '01.31', '960', 'budi<b>', 'Rier<i>']) assert.ok(!h.includes(x), x);
+  const kosong = pembelianHtml(pesananLuar(LUAR), { supplier: 'A', nomor: null, dibayar: 'Rp1', pada: null, toko: 'T' });
+  assert.ok(!kosong.includes('Waktu dibayar') && !kosong.includes('Nomor pesanan supplier'));
+  // Dokumen untuk pembeli dan marketplace tetap tidak memuat jam bayar ke supplier.
+  for (const x of [buktiHtml(o), invoiceHtml(o, { name: 'T', site: 't', address: '-', phone: '-', email: '-', logo: '' })]) assert.ok(!x.includes('01.37'));
 });
 
 test('durasi dihitung dari menit yang tampil di dokumen', () => {

@@ -76,12 +76,12 @@ export function saringLuar(teks: string): string | null {
   return ['platform_ref', 'supplier_ref', 'game', 'product', 'note', 'platform_name', 'target', 'nickname'].map((k) => `${k}.ilike.${ilikeBerisi(t)}`).join(',') + (id ? `,id.eq.${Number(id)}` : '');
 }
 
-export const KOLOM_LUAR = 'id,supplier_id,supplier_ref,platform_name,platform_ref,game,product,sale,fee,coins,cost,status,coins_returned,note,occurred_at,target,nickname,buyer_paid_at,done_at';
+export const KOLOM_LUAR = 'id,supplier_id,supplier_ref,platform_name,platform_ref,game,product,sale,fee,coins,cost,status,coins_returned,note,occurred_at,target,nickname,buyer_paid_at,supplier_paid_at,done_at';
 export interface PesananLuar {
   id: number; supplier_id: number; supplier_ref: string | null; platform_name: string | null; platform_ref: string | null;
   game: string; product: string; sale: number; fee: number; coins: number; cost: number;
   status: string; coins_returned: boolean | null; note: string | null; occurred_at: string;
-  target: string | null; nickname: string | null; buyer_paid_at: string | null; done_at: string | null;
+  target: string | null; nickname: string | null; buyer_paid_at: string | null; supplier_paid_at: string | null; done_at: string | null;
 }
 
 /** Nomor invoice pesanan luar: tanggal WIB dan id. Keduanya tidak pernah berubah, jadi tidak perlu disimpan. */

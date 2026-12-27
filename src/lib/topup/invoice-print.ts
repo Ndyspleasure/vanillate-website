@@ -2,7 +2,7 @@
 // data sudah ada di halaman: tidak ada permintaan jaringan tambahan.
 import { site } from '@data/site';
 import { businessAddress, formatWhatsappNumber, supportEmail } from '@data/support';
-import { buktiHtml, invoiceHtml, type InvoiceOrder } from './invoice.ts';
+import { buktiHtml, invoiceHtml, pembelianHtml, type InvoiceOrder } from './invoice.ts';
 
 /** false = pop up diblokir browser. Panggil langsung dari klik. */
 function buka(html: string): boolean {
@@ -22,5 +22,8 @@ export const bukaInvoice = (o: InvoiceOrder): boolean => buka(invoiceHtml(o, {
 
 /** Bukti pengiriman tanpa identitas toko, untuk marketplace. */
 export const bukaBukti = (o: InvoiceOrder): boolean => buka(buktiHtml(o));
+
+/** Bukti pembelian ke supplier, atas nama toko. Memuat modal, jadi bukan untuk pembeli. */
+export const bukaPembelian = (o: InvoiceOrder, b: Omit<Parameters<typeof pembelianHtml>[1], 'toko'>): boolean => buka(pembelianHtml(o, { ...b, toko: site.name }));
 
 export const POPUP_DIBLOKIR = 'Browser memblokir tab baru. Izinkan pop up untuk situs ini, lalu klik lagi.';
