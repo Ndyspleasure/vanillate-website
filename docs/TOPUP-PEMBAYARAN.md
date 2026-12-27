@@ -256,6 +256,12 @@ lunas ─▶ iPaymu ─▶ https://topup-relay.vanillate.id/ipaymu/notify
   `IPAYMU_SANDBOX=1` dan Sancay sudah produksi, relay tidak pernah melaporkan
   pembayaran sebagai lunas. Kode bayar tetap terbit (cukup untuk peninjauan
   iPaymu), tetapi pesanan tidak dikirim ke Sancay.
+- Gateway lain memakai pagar yang sama di Edge Function (keputusan pemilik 2026-12-27,
+  `gatewaysAllowed` dan `handlePaid`): selama `DUITKU_SANDBOX`, `MIDTRANS_SANDBOX`, atau
+  `DOKU_SANDBOX` belum `0` dan `/health` relay tidak menyatakan `sandbox: true`, gateway itu
+  tidak tampil di toko dan kabar lunasnya diabaikan. Relay tidak terbaca = dianggap mode asli.
+  Tanpa panggilan tambahan bila semua metode lewat iPaymu atau gateway produksi.
+- Pesanan simulasi Sancay (`sn` berawalan `SANDBOX-`) tidak dihitung di Laporan.
 - Cadangan callback: halaman invoice yang terbuka memicu cek status paling sering
   sekali per 60 detik per pesanan (`recheckUnpaidSnap`, sama dengan DOKU SNAP).
 

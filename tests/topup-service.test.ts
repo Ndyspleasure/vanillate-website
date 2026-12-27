@@ -1,7 +1,7 @@
 // Tes alur layanan Top Up (supabase/functions/_shared/topup/service.ts) dengan io palsu.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HINT, STORE_PHONE, checkout, priceHint, recheckUnpaidSnap, dispatch, dokuError, dokuPhone, parseVaultBalance, inquiryErrorMessage, handlePaid, refresh, resolvePayment, previewSancayGame, syncGame, type IO } from '../supabase/functions/_shared/topup/service.ts';
+import { HINT, STORE_PHONE, checkout, createIO, priceHint, recheckUnpaidSnap, dispatch, dokuError, dokuPhone, parseVaultBalance, inquiryErrorMessage, handlePaid, refresh, resolvePayment, previewSancayGame, syncGame, type IO } from '../supabase/functions/_shared/topup/service.ts';
 import { timing } from '../supabase/functions/_shared/topup/logic.ts';
 import type { PayRoute } from '../supabase/functions/_shared/topup/logic.ts';
 
@@ -28,6 +28,9 @@ function fakeIO(o: {
   routes?: PayRoute[];
   gateway?: string;
   midtransKey?: string;
+  /** false = Sancay sudah mode asli. Bawaan tes: Sancay masih mode uji. */
+  sancayUji?: boolean;
+  env?: Partial<IO['env']>;
 }) {
   const calls: Call[] = [];
   const io: IO = {
@@ -37,8 +40,9 @@ function fakeIO(o: {
       dokuClientId: o.dokuKey ? 'BRN-0001' : '', dokuSecretKey: o.dokuKey ?? '', dokuSandbox: true,
       dokuPrivateKey: o.privateKey ?? '', ipaymuOn: Boolean(o.ipaymu),
       siteUrl: 'https://vanillate.id',
-      callbackUrl: 'https://cb', discordWebhook: 'https://discord', resendKey: '', mailFrom: '',
+      callbackUrl: 'https://cb', discordWebhook: 'https://discord', resendKey: '', mailFrom: '', ...o.env,
     },
+    async sancaySandbox() { calls.push({ kind: 'health', name: 'health' }); return o.sancayUji !== false; },
     async rpc(name, args) { calls.push({ kind: 'rpc', name, args }); return o.rpc?.[name]?.(args) ?? null; },
     async select(q) {
       calls.push({ kind: 'select', name: q });
@@ -400,6 +404,49 @@ test('handlePaid Midtrans: notifikasi tidak dipercaya; status dicek ke Midtrans 
 
   const lain = fakeIO({ gateway: 'midtrans', midtransKey: 'x', midtrans: () => ({ status: 200, data: { order_id: 'VT000000XXXXXXXX', transaction_status: 'settlement', gross_amount: '23200.00' } }) });
   assert.equal(await handlePaid(lain.io, ORDER.invoice, 'midtrans'), 'not_paid', 'jawaban untuk order lain tidak dipakai');
+});
+
+// ─── Pagar pembayaran uji coba ───────────────────────────────────────────────
+
+test('pagar uji coba: pembayaran sandbox tidak pernah lunas saat Sancay mode asli', async () => {
+  const rpc = { topup_order_mark_paid: () => ORDER, topup_order_claim_dispatch: () => ORDER };
+  const gerbang = {
+    duitku: { duitku: () => ({ statusCode: '00', amount: '23200', reference: 'DS1' }) },
+    midtrans: { midtransKey: 'x', midtrans: () => ({ status: 200, data: { order_id: ORDER.invoice, transaction_status: 'settlement', gross_amount: '23200.00' } }) },
+    doku: { dokuKey: 'SK', doku: () => ({ status: 200, data: { order: { invoice_number: ORDER.invoice, amount: 23200 }, transaction: { status: 'SUCCESS' } } }) },
+  } as const;
+  for (const [gateway, o] of Object.entries(gerbang)) {
+    const g = gateway as 'duitku' | 'midtrans' | 'doku';
+    const blokir = fakeIO({ ...o, gateway, rpc, sancayUji: false });
+    assert.equal(await handlePaid(blokir.io, ORDER.invoice, g), 'sandbox', gateway);
+    assert.equal(blokir.calls.some((c) => c.name === 'topup_order_mark_paid' || c.name === 'POST /order'), false, `${gateway} tidak lunas dan tidak dikirim`);
+    const asli = fakeIO({ ...o, gateway, rpc, sancayUji: false, env: { [`${gateway}Sandbox`]: false } });
+    assert.equal(await handlePaid(asli.io, ORDER.invoice, g), 'paid', `${gateway} asli tetap jalan`);
+    assert.equal(asli.calls.some((c) => c.kind === 'health'), false, 'gateway asli tanpa panggilan tambahan');
+    const uji = fakeIO({ ...o, gateway, rpc });
+    assert.equal(await handlePaid(uji.io, ORDER.invoice, g), 'paid', `${gateway} uji coba penuh tetap bisa`);
+  }
+});
+
+test('pagar uji coba: gateway sandbox tidak tampil di toko, dan toko iPaymu tanpa panggilan tambahan', async () => {
+  const duitku = () => ({ paymentFee: [{ paymentMethod: 'SP', paymentName: 'QRIS', totalFee: '1' }] });
+  const blokir = fakeIO({ duitku, sancayUji: false });
+  assert.deepEqual(await resolvePayment(blokir.io, 50000, true), []);
+  assert.equal(blokir.calls.some((c) => c.kind === 'duitku'), false);
+  const uji = fakeIO({ duitku });
+  assert.deepEqual((await resolvePayment(uji.io, 50000, true)).map((x) => x.pick.gateway), ['duitku']);
+  const ip = fakeIO({ ipaymu: true, sancayUji: false, routes: [route('QRIS', 'QRIS', ['SP'], { mode: 'ipaymu', ip_code: 'qris:mpm', ip_fee_pct: 1, ip_fee_checked_at: '2026-12-23' } as Partial<PayRoute>), route('OVO', 'OVO', ['OV'], { mode: 'off' })] });
+  assert.deepEqual((await resolvePayment(ip.io, 50000, true)).map((x) => x.pick.gateway), ['ipaymu']);
+  assert.equal(ip.calls.some((c) => c.kind === 'health'), false);
+});
+
+test('mode Sancay dibaca dari relay; tidak terbaca dianggap mode asli', async () => {
+  const { io } = fakeIO({});
+  const cek = (f: () => Promise<Response>) => createIO(io.env, (async (url: string) => { assert.equal(url, 'https://relay/health'); return f(); }) as unknown as typeof fetch).sancaySandbox();
+  assert.equal(await cek(async () => Response.json({ ok: true, sandbox: true })), true);
+  assert.equal(await cek(async () => Response.json({ ok: true, sandbox: false })), false);
+  assert.equal(await cek(async () => Response.json({ sandbox: true }, { status: 503 })), false);
+  assert.equal(await cek(async () => { throw new Error('putus'); }), false);
 });
 
 // ─── DOKU ────────────────────────────────────────────────────────────────────

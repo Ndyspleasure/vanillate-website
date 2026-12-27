@@ -118,9 +118,12 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     el('status').textContent = `Biaya untuk ${rp(data.amount)}${data.fee_by_buyer ? ', ditanggung pembeli' : ', ditanggung toko'}.`;
     el<HTMLButtonElement>('b-kunci').disabled = false;
     const warn: string[] = [];
-    if (!data.enabled.duitku) warn.push('Duitku belum dikonfigurasi (secret DUITKU_MERCHANT_CODE dan DUITKU_API_KEY).');
-    if (!data.enabled.midtrans) warn.push('Midtrans belum dikonfigurasi (secret MIDTRANS_SERVER_KEY). Metode tidak lewat Midtrans.');
-    if (!data.enabled.doku) warn.push('DOKU belum dikonfigurasi (secret DOKU_CLIENT_ID dan DOKU_SECRET_KEY). Metode tidak lewat DOKU.');
+    const uji: string[] = data.sandbox_blocked ?? [];
+    const NAMA: Record<string, string> = { duitku: 'Duitku', midtrans: 'Midtrans', doku: 'DOKU' };
+    for (const g of uji) warn.push(`${NAMA[g] ?? esc(g)} masih mode uji coba, sedangkan Sancay sudah mode asli. Pembayarannya ditutup supaya pesanan tidak dikirim tanpa uang sungguhan. Untuk memakainya, isi kunci produksi dan ubah secret ${esc(g).toUpperCase()}_SANDBOX menjadi 0.`);
+    if (!data.enabled.duitku && !uji.includes('duitku')) warn.push('Duitku belum dikonfigurasi (secret DUITKU_MERCHANT_CODE dan DUITKU_API_KEY).');
+    if (!data.enabled.midtrans && !uji.includes('midtrans')) warn.push('Midtrans belum dikonfigurasi (secret MIDTRANS_SERVER_KEY). Metode tidak lewat Midtrans.');
+    if (!data.enabled.doku && !uji.includes('doku')) warn.push('DOKU belum dikonfigurasi (secret DOKU_CLIENT_ID dan DOKU_SECRET_KEY). Metode tidak lewat DOKU.');
     if (!data.enabled.ipaymu) warn.push('iPaymu belum dinyalakan (secret IPAYMU_ENABLED = 1, kunci iPaymu di .env VPS). Metode tidak lewat iPaymu.');
     if (data.duitku_error) warn.push(`Duitku tidak menjawab: ${esc(data.duitku_error)}. Pembeli tetap bisa membayar lewat gateway lain untuk metode yang tarifnya sudah diisi.`);
     const box = warn.map((w) => `<p class="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm">${w}</p>`);

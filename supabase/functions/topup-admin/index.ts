@@ -13,7 +13,7 @@
 
 import { CORS, json, readEnv } from '../_shared/topup/env.ts';
 import { INVOICE_RE, dokuReady, ipaymuReady, midtransReady, newInvoice, newLookupKey, parseManual, packOf, pickCandidate, routeCandidates, sameCategory, sancaySearchPath, searchGames, searchOptions } from '../_shared/topup/logic.ts';
-import { advance, cancelManual, createIO, dispatch, gatewaysOn, loadRoutes, manualOrder, parseVaultBalance, paymentMethods, previewSancayGame, refresh, syncGame } from '../_shared/topup/service.ts';
+import { advance, cancelManual, createIO, dispatch, gatewaysAllowed, loadRoutes, manualOrder, parseVaultBalance, paymentMethods, previewSancayGame, refresh, syncGame } from '../_shared/topup/service.ts';
 
 const env = readEnv();
 const io = createIO(env);
@@ -75,8 +75,8 @@ Deno.serve(async (req) => {
         // dari Duitku; Midtrans, DOKU, dan iPaymu dari tarif yang diisi admin.
         const amount = Math.round(Number(body.amount));
         if (!Number.isInteger(amount) || amount < 1000 || amount > 10_000_000) return reply(400, { error: 'Nominal tidak valid (Rp1.000 sampai Rp10.000.000).' });
-        const enabled = gatewaysOn(env);
         const [routes, [s]] = await Promise.all([loadRoutes(io), io.select('topup_settings?id=eq.1&select=fee_by_buyer')]);
+        const { on: enabled, blocked } = await gatewaysAllowed(io);
         const feeByBuyer = s?.fee_by_buyer !== false;
         let dk: Awaited<ReturnType<typeof paymentMethods>> = [];
         let duitkuError: string | null = null;
@@ -110,7 +110,7 @@ Deno.serve(async (req) => {
           };
         });
         const unmapped = dk.filter((x) => !mapped.has(x.code)).map((x) => ({ code: x.code, name: x.name, fee: x.fee }));
-        return reply(200, { amount, fee_by_buyer: feeByBuyer, enabled, snap: Boolean(env.dokuPrivateKey && enabled.doku), duitku_error: duitkuError, rows, unmapped });
+        return reply(200, { amount, fee_by_buyer: feeByBuyer, enabled, sandbox_blocked: blocked, snap: Boolean(env.dokuPrivateKey && enabled.doku), duitku_error: duitkuError, rows, unmapped });
       }
       case 'nickname_games': {
         const r = await io.relay('GET', '/nickname/games');

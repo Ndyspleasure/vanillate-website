@@ -1525,6 +1525,7 @@ begin
       from public.topup_orders
      where created_at >= (p_from::timestamp at time zone 'Asia/Jakarta')
        and created_at <  ((p_to + 1)::timestamp at time zone 'Asia/Jakarta')
+       and coalesce(sn, '') not like 'SANDBOX-%'  -- simulasi Sancay, bukan penjualan
   ), ok as (
     select *, total + credit_used - fee - coalesce(cost_actual, cost) as profit from o where status = 'success'
   )

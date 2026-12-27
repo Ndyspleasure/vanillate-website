@@ -61,6 +61,8 @@ export interface IO {
   doku(method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ status: number; data: any }>;
   /** DOKU Direct API SNAP: token B2B (di-cache) + tanda tangan simetris. Opsional supaya io uji lama tetap jalan. */
   snap?(method: 'POST', path: string, body: unknown): Promise<{ status: number; data: any }>;
+  /** true hanya bila relay menyatakan Sancay mode uji. Tidak terbaca = dianggap mode asli. */
+  sancaySandbox(): Promise<boolean>;
   discord(payload: Record<string, unknown>): Promise<void>;
   /** false = gagal terkirim padahal email diatur. */
   email(to: string, mail: TopupMail, idempotencyKey: string): Promise<boolean>;
@@ -85,6 +87,15 @@ export function createIO(env: TopupEnv, fetchImpl: typeof fetch = fetch): IO {
       const res = await fetchImpl(`${rest}/${pathAndQuery}`, { headers: auth });
       if (!res.ok) throw new Error(`select ${pathAndQuery.split('?')[0]} → ${res.status}`);
       return res.json();
+    },
+    async sancaySandbox() {
+      if (!env.relayUrl) return false;
+      try {
+        const res = await fetchImpl(`${env.relayUrl.replace(/\/+$/, '')}/health`, { signal: AbortSignal.timeout(5_000) });
+        return res.ok && (await res.json())?.sandbox === true;
+      } catch {
+        return false;
+      }
     },
     async relay(method, path, body) {
       if (!env.relayUrl || !env.relaySecret) return { status: 503, data: { error: 'relay_not_configured' } };
@@ -232,6 +243,27 @@ export const ipaymuEnabled = (env: TopupEnv) => Boolean(env.ipaymuOn && env.rela
 export const anyGateway = (env: TopupEnv) => duitkuEnabled(env) || midtransEnabled(env) || dokuEnabled(env) || ipaymuEnabled(env);
 export const gatewaysOn = (env: TopupEnv) => ({ duitku: duitkuEnabled(env), midtrans: midtransEnabled(env), doku: dokuEnabled(env), ipaymu: ipaymuEnabled(env) });
 
+/** Gateway terpasang yang masih mode uji. iPaymu dijaga relay sendiri (docs/topup-relay.md §6 repo bot). */
+export function sandboxGateways(env: TopupEnv): ('duitku' | 'midtrans' | 'doku')[] {
+  const on = gatewaysOn(env);
+  const uji = { duitku: env.duitkuSandbox, midtrans: env.midtransSandbox, doku: env.dokuSandbox };
+  return (['duitku', 'midtrans', 'doku'] as const).filter((g) => on[g] && uji[g]);
+}
+
+/**
+ * Pagar uji coba: pembayaran sandbox bisa disimulasikan siapa saja, jadi gateway
+ * mode uji ditutup selama Sancay mode asli. Tanpa panggilan bila tidak ada yang
+ * mode uji, atau bila `routes` diisi dan tidak ada metode yang bisa memakainya.
+ */
+export async function gatewaysAllowed(io: IO, routes?: PayRoute[]) {
+  const on = gatewaysOn(io.env);
+  let blocked = sandboxGateways(io.env);
+  if (routes) blocked = blocked.filter((g) => routes.some((r) => r.mode === 'auto' || r.mode === g));
+  if (blocked.length && await io.sancaySandbox()) blocked = [];
+  for (const g of blocked) on[g] = false;
+  return { on, blocked };
+}
+
 /** Metode aktif di akun Duitku beserta biaya nyata untuk nominal ini (API getpaymentmethod). */
 export async function paymentMethods(io: IO, amount: number): Promise<PayMethod[]> {
   const { duitkuMerchant: mc, duitkuKey: key } = io.env;
@@ -351,7 +383,7 @@ export async function loadRoutes(io: IO): Promise<PayRoute[]> {
  */
 export async function resolvePayment(io: IO, amount: number, feeByBuyer: boolean, routes?: PayRoute[], duitkuList?: PayMethod[]): Promise<ResolvedRoute[]> {
   const rs = routes ?? (await loadRoutes(io));
-  const enabled = gatewaysOn(io.env);
+  const { on: enabled } = await gatewaysAllowed(io, rs);
   let dk = duitkuList ?? [];
   if (!duitkuList && enabled.duitku && rs.some((r) => (r.mode === 'auto' || r.mode === 'duitku') && r.duitku_codes?.length)) {
     try {
@@ -767,7 +799,7 @@ export async function cancelManual(io: IO, invoice: string, actor: string, now =
  * Kabar dari gateway yang bukan milik pesanan diabaikan (tidak ada pesanan yang
  * bisa lunas dua kali lewat dua gateway).
  */
-export async function handlePaid(io: IO, invoice: string, gateway: Gateway = 'duitku'): Promise<'paid' | 'ignored' | 'not_paid' | 'wrong_gateway'> {
+export async function handlePaid(io: IO, invoice: string, gateway: Gateway = 'duitku'): Promise<'paid' | 'ignored' | 'not_paid' | 'wrong_gateway' | 'sandbox'> {
   const [row] = await io.select(`topup_orders?invoice=eq.${invoice}&select=pay_gateway,pay_ref,total`);
   if (!row) return 'ignored';
   if ((row.pay_gateway ?? 'duitku') !== gateway) {
@@ -779,6 +811,10 @@ export async function handlePaid(io: IO, invoice: string, gateway: Gateway = 'du
     : gateway === 'ipaymu' ? await ipaymuStatus(io, invoice, row.pay_ref)
     : await duitkuStatus(io, invoice);
   if (!st.paid) return 'not_paid';
+  if (gateway !== 'ipaymu' && sandboxGateways(io.env).includes(gateway) && !(await io.sancaySandbox())) {
+    console.error(`[topup] ${invoice} lunas di ${gateway} mode uji, diabaikan karena Sancay mode asli`);
+    return 'sandbox';
+  }
   const o = await io.rpc('topup_order_mark_paid', { p_invoice: invoice, p_amount: st.amount, p_ref: st.reference });
   if (!o) return 'ignored';
   await io.discord({ content: `💳 Top up **${invoice}** lunas Rp${rupiah(o.total)} (${o.game_name} ${o.product_name}). Mengirim ke Sancay.` });

@@ -493,6 +493,28 @@ begin
 end $$;
 reset request.jwt.claims;
 
+-- ─── Pesanan uji coba tidak masuk laporan ───────────────────────────────────
+do $$
+declare a date := '2026-12-20'; b date := '2027-01-20'; o public.topup_orders; v_laba bigint; t0 jsonb; s0 jsonb; r0 jsonb; t1 jsonb; s1 jsonb; r1 jsonb;
+begin
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000b0a3"}', true);
+  select * into o from public.topup_orders where status = 'success' and created_at between a + 1 and b limit 1;
+  perform pg_temp.sama('ada pesanan berhasil', o.invoice is not null, true);
+  v_laba := o.total + o.credit_used - o.fee - coalesce(o.cost_actual, o.cost);
+  t0 := public.topup_report(a, b); s0 := public.topup_supplier_report(a, b, null); r0 := public.topup_outside_report(a, b);
+  update public.topup_orders set sn = 'SANDBOX-ABC123' where invoice = o.invoice;
+  t1 := public.topup_report(a, b); s1 := public.topup_supplier_report(a, b, null); r1 := public.topup_outside_report(a, b);
+  perform pg_temp.sama('laporan: berhasil', (t1->'totals'->>'success')::int, (t0->'totals'->>'success')::int - 1);
+  perform pg_temp.sama('laporan: laba', (t1->'money'->>'profit')::bigint, (t0->'money'->>'profit')::bigint - v_laba);
+  perform pg_temp.sama('per supplier: berhasil', (s1->'totals'->>'success')::int, (s0->'totals'->>'success')::int - 1);
+  perform pg_temp.sama('per supplier: laba', (s1->'money'->>'profit')::bigint, (s0->'money'->>'profit')::bigint - v_laba);
+  perform pg_temp.sama('tabel supplier', (select coalesce(sum((x->>'orders')::int), 0) from jsonb_array_elements(r1->'by_supplier') x),
+    (select sum((x->>'orders')::int) from jsonb_array_elements(r0->'by_supplier') x) - 1);
+  update public.topup_orders set sn = o.sn where invoice = o.invoice;
+  raise notice 'LULUS: pesanan uji coba di luar laporan';
+end $$;
+reset request.jwt.claims;
+
 -- ─── Rollback dan pasang ulang ──────────────────────────────────────────────
 set client_min_messages = warning;
 \i supabase/topup-supplier-rollback.sql

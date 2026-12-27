@@ -723,6 +723,7 @@ begin
     select 'Sancay', case when not manual then 'Toko' when pay_name = 'Pembayaran langsung' then 'Langsung ke pembeli' else coalesce(pay_name, 'Toko') end,
            total + credit_used, total + credit_used - fee - coalesce(cost_actual, cost)
       from public.topup_orders where status = 'success' and created_at >= v_from and created_at < v_to
+       and coalesce(sn, '') not like 'SANDBOX-%'  -- simulasi Sancay, bukan penjualan
   )
   select jsonb_build_object(
     'suppliers', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name) order by name) from public.topup_suppliers where not auto), '[]'::jsonb),
@@ -778,6 +779,7 @@ begin
     select game_name, case when not manual then 'Toko' when pay_name = 'Pembayaran langsung' then 'Langsung ke pembeli' else coalesce(pay_name, 'Toko') end,
            status, total + credit_used, fee, coalesce(cost_actual, cost), created_at
       from public.topup_orders where v_sancay and created_at >= v_from and created_at < v_to
+       and coalesce(sn, '') not like 'SANDBOX-%'  -- simulasi Sancay, bukan penjualan
   ), ok as (
     select *, revenue - fee - cost as profit, (at at time zone 'Asia/Jakarta')::date as d from o where status = 'success'
   ), buku as (
