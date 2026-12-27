@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { angka, gabungLaporan, modalKoin, selisih } from '../src/lib/topup/supplier.ts';
+import { angka, dariWib, gabungLaporan, keWib, modalKoin, selisih } from '../src/lib/topup/supplier.ts';
 
 test('angka gaya Indonesia dibaca benar, isian lain ditolak', () => {
   assert.equal(angka('151.057'), 151057);
@@ -65,4 +65,11 @@ test('laporan luar belum tersedia: angka Sancay tetap utuh', () => {
   const g = gabungLaporan({ totals: { orders: 1, success: 1, failed: 0 }, money: { revenue: 10, fee: 0, cost: 5, profit: 5 }, by_day: [], by_game: [] }, null);
   assert.equal(g.laba_akhir, 5);
   assert.deepEqual(g.by_supplier, []);
+});
+
+test('waktu formulir selalu WIB, apa pun zona waktu perangkat', () => {
+  assert.equal(keWib(new Date('2026-12-26T17:30:00Z')), '2026-12-27T00:30');
+  assert.equal(dariWib('2026-12-27T00:30'), '2026-12-27T00:30:00+07:00');
+  assert.equal(new Date(dariWib('2026-12-27T00:30')!).toISOString(), '2026-12-26T17:30:00.000Z');
+  assert.equal(dariWib(''), null);
 });

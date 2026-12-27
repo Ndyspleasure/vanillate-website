@@ -58,3 +58,8 @@ export function gabungLaporan(sancay: any, luar: any) {
     laba_akhir: money.profit + adjust.payout_diff - adjust.correction_loss - adjust.cancel_loss,
   };
 }
+
+/** Isian `datetime-local` dari sebuah waktu, selalu WIB (sama dengan laporan). */
+export const keWib = (d: Date) => new Date(d.getTime() + 7 * 3600_000).toISOString().slice(0, 16);
+/** Kebalikan `keWib`: waktu berzona untuk database. Null bila kosong. */
+export const dariWib = (v: string): string | null => (v ? `${v}:00+07:00` : null);
