@@ -406,7 +406,8 @@ dikirim ke Sancay. Tidak ada tagihan, jadi tidak ada biaya payment gateway.
   `/admin/topup/grup`.
 - **Salin region dan nominal:** tombol di bawah pilihan nominal menyalin teks
   region, baris kosong, lalu nama nominal (tanpa harga modal), untuk menulis judul
-  dan deskripsi produk. Tanpa query.
+  dan deskripsi produk. Tombol **Salin nominal** menyalin nama nominalnya saja.
+  Tanpa query.
 - Biaya: tanpa polling. Satu order = satu baca saldo Vault, satu cek harga, dan
   beberapa query kecil. Daftar game satu SELECT ringan saat halaman dibuka
   (empat kolom teks), pencarian di browser.
