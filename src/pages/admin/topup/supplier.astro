@@ -27,7 +27,8 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
     </section>
 
     <div id="isi" class="hidden space-y-6">
-      <div id="k-pilih"><label class={LABEL} for="supplier">Supplier</label><select id="supplier" class={`${INPUT} sm:max-w-xs`}></select></div>
+      <div id="k-pilih"><label class={LABEL} for="supplier">Supplier</label><select id="supplier" class={`${INPUT} sm:max-w-xs`}></select>
+        <a id="l-laba" class="inline-block py-2 text-sm underline" href="/admin/topup/laporan">Lihat laba supplier ini</a></div>
       <dl id="saldo" class={`${KOTAK} grid gap-4 grid-cols-2 sm:grid-cols-4 text-sm`}></dl>
 
       <p id="langsung" class={`hidden ${KOTAK} text-sm`}>Supplier ini dibayar langsung per pesanan, jadi tidak perlu top up atau kalibrasi. <a id="l-luar" class="underline" href="/admin/topup/luar">Catat pesanannya di Pesanan Luar</a>, modalnya sebesar yang kamu bayar.</p>
@@ -187,6 +188,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
     const x = s();
     satuanKoin(x.unit);
     const k = (a: string, b: string) => `<div><dt class="text-xs text-ink-500 dark:text-cream-300/60">${a}</dt><dd class="mt-1 font-semibold break-words">${b}</dd></div>`;
+    el<HTMLAnchorElement>('l-laba').href = `/admin/topup/laporan?supplier=${x.auto ? 'sancay' : x.id}`;
     tampil('langsung', x.direct);
     for (const id of ['saldo', 'k-catat', 'k-riwayat']) tampil(id, !x.direct);
     if (x.direct) { el<HTMLAnchorElement>('l-luar').href = `/admin/topup/luar?supplier=${x.id}`; return; }

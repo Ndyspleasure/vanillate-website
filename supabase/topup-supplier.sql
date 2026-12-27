@@ -725,6 +725,7 @@ begin
       from public.topup_orders where status = 'success' and created_at >= v_from and created_at < v_to
   )
   select jsonb_build_object(
+    'suppliers', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name) order by name) from public.topup_suppliers where not auto), '[]'::jsonb),
     'totals', (select jsonb_build_object('orders', count(*), 'success', count(*) filter (where status = 'success'),
                  'cancelled', count(*) filter (where status = 'cancelled')) from o),
     'money', (select jsonb_build_object('revenue', coalesce(sum(sale), 0), 'fee', coalesce(sum(fee), 0),
@@ -750,6 +751,57 @@ begin
         select jsonb_build_object('name', supplier, 'orders', count(*), 'revenue', sum(revenue), 'profit', sum(profit)) x from semua group by supplier) q), '[]'::jsonb),
     'by_platform', coalesce((select jsonb_agg(x order by (x->>'revenue')::bigint desc) from (
         select jsonb_build_object('name', platform, 'orders', count(*), 'revenue', sum(revenue), 'profit', sum(profit)) x from semua group by platform) q), '[]'::jsonb))
+  into r;
+  return r;
+end;
+$$;
+
+-- Laporan satu supplier, untuk saringan di halaman Laporan. p_supplier NULL (atau id
+-- supplier auto) = Sancay. Selisih pencairan tidak ikut, karena milik marketplace.
+create or replace function public.topup_supplier_report(p_from date, p_to date, p_supplier integer)
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  r jsonb; v_from timestamptz; v_to timestamptz;
+  v_auto integer := (select id from public.topup_suppliers where auto);
+  v_id integer := coalesce(p_supplier, v_auto);
+  v_sancay boolean := p_supplier is null or p_supplier is not distinct from v_auto;
+begin
+  if not public.is_admin() then raise exception 'khusus admin' using errcode = '42501'; end if;
+  if p_to < p_from or p_to - p_from > 400 then raise exception 'rentang tanggal tidak valid'; end if;
+  v_from := p_from::timestamp at time zone 'Asia/Jakarta';
+  v_to := (p_to + 1)::timestamp at time zone 'Asia/Jakarta';
+  with o as (
+    select game, coalesce(platform_name, 'Langsung ke pembeli') as platform, status, sale as revenue, fee, cost, occurred_at as at
+      from public.topup_outside_orders where not v_sancay and supplier_id = v_id and occurred_at >= v_from and occurred_at < v_to
+    union all
+    select game_name, case when not manual then 'Toko' when pay_name = 'Pembayaran langsung' then 'Langsung ke pembeli' else coalesce(pay_name, 'Toko') end,
+           status, total + credit_used, fee, coalesce(cost_actual, cost), created_at
+      from public.topup_orders where v_sancay and created_at >= v_from and created_at < v_to
+  ), ok as (
+    select *, revenue - fee - cost as profit, (at at time zone 'Asia/Jakarta')::date as d from o where status = 'success'
+  ), buku as (
+    select l.* from public.topup_supplier_ledger l
+     where l.supplier_id = v_id and l.occurred_at >= v_from and l.occurred_at < v_to
+       and not exists (select 1 from public.topup_supplier_ledger b where b.reverses = l.id)
+  )
+  select jsonb_build_object(
+    'suppliers', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name) order by name) from public.topup_suppliers where not auto), '[]'::jsonb),
+    'totals', (select jsonb_build_object('success', count(*) filter (where status = 'success'),
+                 'failed', count(*) filter (where status in ('failed', 'refunded', 'cancelled'))) from o),
+    'money', (select jsonb_build_object('revenue', coalesce(sum(revenue), 0), 'fee', coalesce(sum(fee), 0),
+                 'cost', coalesce(sum(cost), 0), 'profit', coalesce(sum(profit), 0)) from ok),
+    'adjust', jsonb_build_object(
+      'topup_diff', (select case when v_sancay then coalesce(sum(coins - value), 0)::bigint else 0 end from buku where kind in ('topup', 'bonus')),
+      'correction_loss', (select coalesce(-sum(value), 0) from buku where kind = 'correction'),
+      'cancel_loss', (select coalesce(sum(cost), 0) from public.topup_outside_orders
+                       where supplier_id = v_id and status = 'cancelled' and not coins_returned and cancelled_at >= v_from and cancelled_at < v_to)),
+    'by_day', coalesce((select jsonb_agg(x order by x->>'d') from (
+        select jsonb_build_object('d', d, 'orders', count(*), 'revenue', sum(revenue), 'profit', sum(profit)) x from ok group by d) q), '[]'::jsonb),
+    'by_game', coalesce((select jsonb_agg(x order by (x->>'revenue')::bigint desc) from (
+        select jsonb_build_object('game', game, 'orders', count(*), 'revenue', sum(revenue), 'profit', sum(profit)) x from ok group by game) q), '[]'::jsonb),
+    'by_platform', coalesce((select jsonb_agg(x order by (x->>'revenue')::bigint desc) from (
+        select jsonb_build_object('name', platform, 'orders', count(*), 'revenue', sum(revenue), 'profit', sum(profit)) x from ok group by platform) q), '[]'::jsonb))
   into r;
   return r;
 end;
@@ -783,7 +835,8 @@ begin
     'topup_supplier_save(integer, text, text, boolean)', 'topup_supplier_topup(jsonb)', 'topup_supplier_bonus(jsonb)',
     'topup_supplier_calibrate(jsonb)', 'topup_supplier_void(bigint, uuid)', 'topup_supplier_sancay_start(bigint)',
     'topup_outside_create(jsonb)', 'topup_outside_cancel(bigint, boolean, text)',
-    'topup_funds_list(text, text)', 'topup_funds_date(text, date)', 'topup_payout_create(jsonb)', 'topup_payout_void(bigint)', 'topup_outside_report(date, date)'] loop
+    'topup_funds_list(text, text)', 'topup_funds_date(text, date)', 'topup_payout_create(jsonb)', 'topup_payout_void(bigint)', 'topup_outside_report(date, date)',
+    'topup_supplier_report(date, date, integer)'] loop
     execute format('revoke execute on function public.%s from public, anon', f);
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;

@@ -522,6 +522,8 @@ Skema `supabase/topup-supplier.sql` (dan rollback), tes `supabase/tests/topup-su
   jejaknya (`supplier_failed`). 1 saldo = Rp1 tanpa rata-rata, saldo tercatat boleh minus.
   Laba pesanan tetap dari `topup_orders`. Biaya atau bonus top up masuk laba akhir.
   Top up tetap dicatat owner. Saldo asli dibaca lewat relay hanya saat tombol diklik.
+- **Laba per supplier:** saringan di Laporan memakai satu RPC `topup_supplier_report`
+  (Sancay = NULL). Selisih pencairan hanya ada di Semua supplier.
 - **Laba akhir** = laba pesanan + selisih pencairan + selisih top up Sancay - kerugian koreksi - modal hangus.
 - **Keamanan:** tabel RLS, dibaca owner saja, ditulis hanya lewat RPC yang memeriksa
   `is_owner()`. Laporan agregat memeriksa `is_admin()`. Tanpa secret dan Edge Function.

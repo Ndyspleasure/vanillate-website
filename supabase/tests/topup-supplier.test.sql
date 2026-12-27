@@ -461,6 +461,38 @@ begin
 end $$;
 reset request.jwt.claims;
 
+-- ─── Laporan per supplier ───────────────────────────────────────────────────
+do $$
+declare r jsonb; luar jsonb; sancay jsonb; e jsonb; m bigint := 0; a date := '2026-12-20'; b date := '2027-01-20'; v_adj bigint := 0; k text;
+begin
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000b0a3"}', true);
+  luar := public.topup_outside_report(a, b);
+  sancay := public.topup_report(a, b);
+  r := public.topup_supplier_report(a, b, null);
+  foreach k in array array['revenue', 'fee', 'cost', 'profit'] loop
+    perform pg_temp.sama('Sancay ' || k, (r->'money'->>k)::numeric, (sancay->'money'->>k)::numeric);
+  end loop;
+  perform pg_temp.sama('Sancay per hari', r->'by_day', sancay->'by_day');
+  perform pg_temp.sama('Sancay lewat id', public.topup_supplier_report(a, b, (select id from public.topup_suppliers where auto)), r);
+  perform pg_temp.sama('daftar tanpa Sancay', (select count(*) from jsonb_array_elements(r->'suppliers')), (select count(*) from public.topup_suppliers where not auto));
+  v_adj := (r->'adjust'->>'topup_diff')::bigint - (r->'adjust'->>'correction_loss')::bigint - (r->'adjust'->>'cancel_loss')::bigint;
+  -- Jumlah semua supplier harus sama dengan laporan gabungan, tidak ada yang hilang atau dobel.
+  for e in select * from jsonb_array_elements(r->'suppliers') loop
+    r := public.topup_supplier_report(a, b, (e->>'id')::integer);
+    m := m + (r->'money'->>'profit')::bigint;
+    v_adj := v_adj + (r->'adjust'->>'topup_diff')::bigint - (r->'adjust'->>'correction_loss')::bigint - (r->'adjust'->>'cancel_loss')::bigint;
+  end loop;
+  perform pg_temp.sama('jumlah laba supplier luar', m, (luar->'money'->>'profit')::bigint);
+  perform pg_temp.sama('jumlah penyesuaian', v_adj, (luar->'adjust'->>'topup_diff')::bigint - (luar->'adjust'->>'correction_loss')::bigint - (luar->'adjust'->>'cancel_loss')::bigint);
+  begin perform public.topup_supplier_report(b, a, null); raise exception 'GAGAL: rentang terbalik';
+  exception when raise_exception then if sqlerrm like 'GAGAL%' then raise; end if; end;
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000b0a4"}', true);
+  begin perform public.topup_supplier_report(a, b, null); raise exception 'GAGAL: pembeli membaca laporan';
+  exception when insufficient_privilege then null; end;
+  raise notice 'LULUS: laporan per supplier';
+end $$;
+reset request.jwt.claims;
+
 -- ─── Rollback dan pasang ulang ──────────────────────────────────────────────
 set client_min_messages = warning;
 \i supabase/topup-supplier-rollback.sql
