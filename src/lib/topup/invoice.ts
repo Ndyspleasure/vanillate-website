@@ -11,6 +11,8 @@ export interface InvoiceOrder {
   pay_name?: string | null; pay_method?: string | null;
   contact_email?: string | null;
   created_at: string; paid_at?: string | null; done_at?: string | null;
+  /** Pesanan luar Sancay: tidak bisa dibuka pembeli di /topup/riwayat. */
+  tanpaRiwayat?: boolean;
 }
 export interface Seller { name: string; site: string; address: string; phone: string; email: string; logo: string }
 
@@ -110,7 +112,7 @@ ${jumlah('Subtotal', rp(r.harga))}${r.diskon ? jumlah('Potongan voucher', `-${rp
 ${jumlah('Total', rp(r.total), 'total')}
 ${r.saldo ? jumlah('Dibayar dengan Saldo Vanillate', rp(r.saldo)) : ''}${r.sisa ? jumlah(`Dibayar dengan ${o.pay_name || o.pay_method || 'pembayaran online'}`, rp(r.sisa)) : ''}
 </tbody></table>
-<footer><p>Invoice ini dibuat otomatis oleh sistem ${esc(s.name)} dan bukan faktur pajak.</p><p>Pembeli bisa memeriksa pesanan ini di ${esc(s.site)}/topup/riwayat dengan nomor invoice dan email pesanan.</p></footer>
+<footer><p>Invoice ini dibuat otomatis oleh sistem ${esc(s.name)} dan bukan faktur pajak.</p>${o.tanpaRiwayat ? '' : `<p>Pembeli bisa memeriksa pesanan ini di ${esc(s.site)}/topup/riwayat dengan nomor invoice dan email pesanan.</p>`}</footer>
 </main></body></html>`;
 }
 

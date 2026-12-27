@@ -14,7 +14,9 @@ export function angka(teks: string, desimal: 0 | 2 = 0): number | null {
 }
 
 /** Modal rupiah untuk sejumlah koin, rata-rata bergerak. Null = saldo tidak cukup. */
-export function modalKoin(saldo: { coins: number; value: number }, koin: number): number | null {
+export function modalKoin(saldo: { coins: number; value: number; auto?: boolean; direct?: boolean }, koin: number): number | null {
+  // Sancay (1 saldo = Rp1) dan supplier bayar langsung tidak memakai rata-rata.
+  if (saldo.auto || saldo.direct) return Math.round(koin) > 0 ? Math.round(koin) : null;
   if (koin <= 0 || koin > saldo.coins) return null;
   return koin === saldo.coins ? saldo.value : Math.min(saldo.value, Math.round((saldo.value * koin) / saldo.coins));
 }
@@ -43,7 +45,7 @@ export function gabungLaporan(sancay: any, luar: any) {
   const n = (x: unknown) => Number(x) || 0;
   const money = { ...sancay.money };
   for (const k of ['revenue', 'fee', 'cost', 'profit']) money[k] = n(money[k]) + n(l.money[k]);
-  const adjust = { payout_diff: n(l.adjust.payout_diff), correction_loss: n(l.adjust.correction_loss), cancel_loss: n(l.adjust.cancel_loss) };
+  const adjust = { payout_diff: n(l.adjust.payout_diff), topup_diff: n(l.adjust.topup_diff), correction_loss: n(l.adjust.correction_loss), cancel_loss: n(l.adjust.cancel_loss) };
   return {
     totals: {
       ...sancay.totals,
@@ -57,7 +59,7 @@ export function gabungLaporan(sancay: any, luar: any) {
     by_game: jumlahkan(sancay.by_game, l.by_game, 'game').sort((a, b) => b.revenue - a.revenue),
     by_supplier: l.by_supplier as Baris[],
     by_platform: l.by_platform as Baris[],
-    laba_akhir: money.profit + adjust.payout_diff - adjust.correction_loss - adjust.cancel_loss,
+    laba_akhir: money.profit + adjust.payout_diff + adjust.topup_diff - adjust.correction_loss - adjust.cancel_loss,
   };
 }
 
@@ -69,7 +71,30 @@ export const dariWib = (v: string): string | null => (v ? `${v}:00+07:00` : null
 /** Saringan `or` PostgREST untuk kolom cari Pesanan Luar. Null = tampilkan yang terbaru. */
 export function saringLuar(teks: string): string | null {
   const t = teks.trim().slice(0, 100);
-  return t ? ['platform_ref', 'supplier_ref', 'game', 'product', 'note', 'platform_name'].map((k) => `${k}.ilike.${ilikeBerisi(t)}`).join(',') : null;
+  if (!t) return null;
+  const id = /^VT\d{6}L(\d{4,9})$/i.exec(t)?.[1];
+  return ['platform_ref', 'supplier_ref', 'game', 'product', 'note', 'platform_name'].map((k) => `${k}.ilike.${ilikeBerisi(t)}`).join(',') + (id ? `,id.eq.${Number(id)}` : '');
+}
+
+export const KOLOM_LUAR = 'id,supplier_id,supplier_ref,platform_name,platform_ref,game,product,sale,fee,coins,cost,status,coins_returned,note,occurred_at';
+export interface PesananLuar {
+  id: number; supplier_id: number; supplier_ref: string | null; platform_name: string | null; platform_ref: string | null;
+  game: string; product: string; sale: number; fee: number; coins: number; cost: number;
+  status: string; coins_returned: boolean | null; note: string | null; occurred_at: string;
+}
+
+/** Nomor invoice pesanan luar: tanggal WIB dan id. Keduanya tidak pernah berubah, jadi tidak perlu disimpan. */
+export const invoiceLuar = (o: Pick<PesananLuar, 'id' | 'occurred_at'>): string =>
+  `VT${keWib(new Date(o.occurred_at)).slice(2, 10).replaceAll('-', '')}L${String(o.id).padStart(4, '0')}`;
+
+/** Bentuk yang sama dengan pesanan Sancay, untuk daftar Pesanan dan dokumen cetak. `luar` hanya untuk CMS. */
+export function pesananLuar(o: PesananLuar) {
+  const ok = o.status === 'success';
+  return {
+    luar: o, invoice: invoiceLuar(o), status: o.status, game_name: o.game, product_name: o.product, target: '',
+    price: o.sale, total: o.sale, pay_name: o.platform_name ?? 'Pembayaran langsung',
+    created_at: o.occurred_at, paid_at: ok ? o.occurred_at : null, tanpaRiwayat: true,
+  };
 }
 
 /**

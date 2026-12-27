@@ -508,11 +508,27 @@ Skema `supabase/topup-supplier.sql` (dan rollback), tes `supabase/tests/topup-su
   pencairan berisi banyak pesanan dari satu platform, selisihnya masuk Laporan.
   `topup_platform_names` mengingat nama lama, jadi mengganti nama platform tidak
   memutus dana Order Manual, dan nama lama tidak bisa dipakai platform lain.
-- **Laba akhir** = laba pesanan + selisih pencairan - kerugian koreksi - modal hangus.
+- **Invoice pesanan luar** = `VT` + tanggal WIB + `L` + id (contoh `VT261227L0001`),
+  dihitung `invoiceLuar`, tidak disimpan karena keduanya tidak pernah berubah. Tampil di
+  halaman Pesanan (owner) dan bisa dicari. Bukti kirim dan invoice toko memakai dokumen
+  §3f. Username pembeli diisi saat mencetak dan tidak disimpan.
+- **Supplier bayar langsung** (contoh Mobapay, keputusan pemilik 2026-12-27) tidak punya
+  saldo: kolom `direct`, dibuat dengan `p_unit` NULL. Modal pesanan = rupiah yang dibayar,
+  tanpa buku saldo, top up, bonus, atau kalibrasi. Cara bayar terkunci setelah ada catatan.
+- **Sancay otomatis** (keputusan pemilik 2026-12-27). Owner menekan Sambungkan Sancay
+  sekali di Supplier. Sejak itu trigger `topup_sancay_track` mencatat setiap pesanan
+  toko dan Order Manual: diproses atau berhasil memotong saldo sebesar harga Sancay,
+  gagal mengembalikannya. Kesalahan pencatatan tidak menggagalkan pesanan, hanya masuk
+  jejaknya (`supplier_failed`). 1 saldo = Rp1 tanpa rata-rata, saldo tercatat boleh minus.
+  Laba pesanan tetap dari `topup_orders`. Biaya atau bonus top up masuk laba akhir.
+  Top up tetap dicatat owner. Saldo asli dibaca lewat relay hanya saat tombol diklik.
+- **Laba per supplier:** saringan di Laporan memakai satu RPC `topup_supplier_report`
+  (Sancay = NULL). Selisih pencairan hanya ada di Semua supplier.
+- **Laba akhir** = laba pesanan + selisih pencairan + selisih top up Sancay - kerugian koreksi - modal hangus.
 - **Keamanan:** tabel RLS, dibaca owner saja, ditulis hanya lewat RPC yang memeriksa
   `is_owner()`. Laporan agregat memeriksa `is_admin()`. Tanpa secret dan Edge Function.
 - **Biaya:** Supplier 2 query saat dibuka, Pesanan Luar 3, Dana 1 per tab, Laporan 1 RPC
-  tambahan per klik, simpan 1 RPC lalu muat ulang. Daftar maks. 100 baris, yang lebih lama lewat Cari, tanpa polling
+  tambahan per klik, Pesanan 1 RPC dan (owner) 1 SELECT tambahan, simpan 1 RPC lalu muat ulang. Daftar maks. 100 baris, yang lebih lama lewat Cari, tanpa polling
   dan cron. Toko publik tidak menambah query.
 - **Urutan pasang:** `supabase/topup-supplier.sql` lalu website. Sebelum SQL terpasang,
   Laporan tetap tampil tanpa pesanan luar dan Order Manual berjalan seperti biasa.
