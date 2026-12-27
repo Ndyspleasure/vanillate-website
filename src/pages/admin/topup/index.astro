@@ -151,9 +151,9 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     const o = rows.find((x) => String(x.luar?.id) === f.dataset.id);
     if (!o) return;
     const b = f.querySelector('button')!;
-    const { done_at, ...isi } = Object.fromEntries(new FormData(f)) as Record<string, string>;
+    const { occurred_at, buyer_paid_at, done_at, ...isi } = Object.fromEntries(new FormData(f)) as Record<string, string>;
     b.disabled = true;
-    const r = await catat('topup_outside_details', { p_id: o.luar.id, p: { ...isi, done_at: dariWib(done_at) } });
+    const r = await catat('topup_outside_details', { p_id: o.luar.id, p: { ...isi, occurred_at: dariWib(occurred_at) ?? '', buyer_paid_at: dariWib(buyer_paid_at), done_at: dariWib(done_at) } });
     b.disabled = false;
     if (!r.ok) { el('d-msg').textContent = r.error!; return; }
     await muat();
@@ -175,16 +175,16 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
           <span class="rounded-full px-2 py-0.5 text-xs ${gaya(o)}">${esc(label(o))}</span></div>
         <button type="button" class="${BTN}" data-tutup="1">Tutup</button></div>
       <div class="grid gap-x-10 gap-y-6 md:grid-cols-2">
-        ${bagian('Pesanan', baris('Game', esc(l.game)) + baris('Produk', esc(l.product)) + baris('Waktu pesanan', esc(tgl(l.occurred_at))) + baris('Waktu terkirim', l.done_at && esc(tgl(l.done_at))) + baris('Durasi pesanan', durasi(l.occurred_at, l.done_at))
+        ${bagian('Pesanan', baris('Game', esc(l.game)) + baris('Produk', esc(l.product)) + baris('Waktu pesanan', esc(tgl(l.occurred_at))) + baris('Dibayar pembeli', l.buyer_paid_at && esc(tgl(l.buyer_paid_at))) + baris('Waktu terkirim', l.done_at && esc(tgl(l.done_at))) + baris('Durasi pesanan', durasi(l.occurred_at, l.done_at))
           + baris('Dijual lewat', esc(l.platform_name ?? 'Langsung ke pembeli')) + baris('Nomor pesanan marketplace', esc(l.platform_ref)) + baris('Catatan', esc(l.note)))}
         ${bagian('Keuangan toko (internal)', baris('Supplier', esc(x?.name ?? 'Supplier')) + baris('Nomor pesanan supplier', esc(l.supplier_ref)) + baris(x?.direct ? 'Dibayar ke supplier' : 'Saldo terpakai', esc(koin(l.coins, x?.unit ?? '')))
           + baris('Harga jual', rp(l.sale)) + baris('Fee marketplace', rp(l.fee)) + baris('Modal', rp(l.cost))
           + (ok ? baris(laba < 0 ? 'Rugi' : 'Laba', `<b>${rp(Math.abs(laba))}</b>`) : baris('Dibatalkan', `${x?.direct ? 'uang dari' : 'saldo'} supplier ${l.coins_returned ? 'kembali' : 'hangus'}`)))}
       </div>
       ${ok ? `<form id="d-data" data-id="${l.id}" class="space-y-3" novalidate><h3 class="font-semibold">Data pembeli untuk bukti kirim dan invoice</h3>
-        <p class="text-sm">Semuanya opsional. Salin dari halaman pesanan supplier, supaya buktinya lebih kuat.</p>
+        <p class="text-sm">Data akun dan nama disalin dari supplier, jamnya dari marketplace. Selain waktu pesanan, semuanya opsional.</p>
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">${isian('target', 'Data akun', l.target, 120, 'text', 'Contoh: server 1234, zone 5678')}${isian('nickname', 'Nama pengguna', l.nickname, 80, 'text', 'Contoh: Budi Santoso')}
-          ${isian('done_at', 'Waktu terkirim (WIB)', l.done_at ? keWib(new Date(l.done_at)) : '', 80, 'datetime-local')}</div>
+          ${[['occurred_at', 'Waktu pesanan (WIB)'], ['buyer_paid_at', 'Waktu dibayar pembeli (WIB)'], ['done_at', 'Waktu terkirim (WIB)']].map(([k, t]) => isian(k, t, l[k] ? keWib(new Date(l[k])) : '', 80, 'datetime-local')).join('')}</div>
         <p id="d-akun-info" class="text-xs text-ink-500 dark:text-cream-300/60 [overflow-wrap:anywhere]">${esc(pratinjauAkun(l.target ?? ''))}</p>
         <button class="${BTN}">Simpan data pembeli</button></form>
         <div class="flex flex-wrap gap-2"><button type="button" class="${BTN} font-semibold" data-cetak="${esc(o.invoice)}" data-jenis="bukti">Bukti kirim tanpa nama toko</button>

@@ -13,6 +13,8 @@ export interface InvoiceOrder {
   created_at: string; paid_at?: string | null; done_at?: string | null;
   /** Pesanan luar Sancay: tidak bisa dibuka pembeli di /topup/riwayat. */
   tanpaRiwayat?: boolean;
+  /** Saat pembeli membayar di marketplace (pesanan luar). Null = belum diisi, jadi tidak ditulis di dokumen. */
+  dibayar?: string | null;
   /** Nomor pesanan di marketplace (pesanan luar). Nama marketplace tidak ikut. */
   ref?: string | null;
 }
@@ -128,6 +130,7 @@ export function invoiceHtml(o: InvoiceOrder, s: Seller): string {
   const r = rincian(o);
   const a = akunDanSn(o);
   const email = samarkanEmail(o.contact_email);
+  const bayar = o.tanpaRiwayat ? o.dibayar : o.paid_at;
   const dl = (rows: [string, string | null | undefined][]) =>
     `<dl>${rows.filter(([, v]) => v).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
   const jumlah = (k: string, v: string, cls = '') => `<tr class="${cls}"><th scope="row">${esc(k)}</th><td>${v}</td></tr>`;
@@ -144,7 +147,7 @@ ${GAYA}</style></head><body>
 </header>
 <div class="dua">
   <section><h2>Akun tujuan</h2>${dl([['Game', o.game_name], ...akunDokumen(o), ['Server atau zone', o.zone], [labelNama(o), a.nama], ['Pembeli', email], ['Nomor pesanan', o.ref]])}</section>
-  <section><h2>Waktu</h2>${dl([['Dipesan', waktuWib(o.created_at)], ['Dibayar', o.paid_at ? waktuWib(o.paid_at) : null], ['Terkirim', o.status === 'success' && o.done_at ? waktuWib(o.done_at) : null], ['Durasi pesanan', o.status === 'success' ? durasi(o.created_at, o.done_at) : null]])}</section>
+  <section><h2>Waktu</h2>${dl([['Dipesan', waktuWib(o.created_at)], ['Dibayar', bayar ? waktuWib(bayar) : null], ['Terkirim', o.status === 'success' && o.done_at ? waktuWib(o.done_at) : null], ['Durasi pesanan', o.status === 'success' ? durasi(o.created_at, o.done_at) : null]])}</section>
 </div>
 <table class="barang"><thead><tr><th>Produk</th><th>Jumlah</th><th>Harga</th></tr></thead>
 <tbody><tr><td><b>${esc(o.product_name)}</b><small>Top up ${esc(o.game_name)}</small>${a.sn ? `<small>Nomor seri: ${esc(a.sn)}</small>` : ''}</td><td>1</td><td>${rp(r.harga)}</td></tr></tbody></table>
@@ -168,7 +171,7 @@ export const bisaBukti = (o: { status: string }) => o.status === 'success';
 export function buktiHtml(o: InvoiceOrder): string {
   const a = akunDanSn(o);
   const baris = ([['Nomor pesanan', o.ref], ['Game', o.game_name], ['Produk', o.product_name], ['Jumlah', '1'], ...akunDokumen(o), ['Server atau zone', o.zone],
-    [labelNama(o), a.nama], ['Nomor seri', a.sn], ['Waktu pesanan', waktuWib(o.created_at)], ['Waktu terkirim', o.done_at ? waktuWib(o.done_at) : null], ['Durasi pesanan', durasi(o.created_at, o.done_at)]] as [string, string | null | undefined][])
+    [labelNama(o), a.nama], ['Nomor seri', a.sn], ['Waktu pesanan', waktuWib(o.created_at)], ['Waktu dibayar', o.dibayar ? waktuWib(o.dibayar) : null], ['Waktu terkirim', o.done_at ? waktuWib(o.done_at) : null], ['Durasi pesanan', durasi(o.created_at, o.done_at)]] as [string, string | null | undefined][])
     .filter(([, v]) => v).map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
   return `<!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
