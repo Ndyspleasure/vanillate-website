@@ -512,7 +512,14 @@ Skema `supabase/topup-supplier.sql` (dan rollback), tes `supabase/tests/topup-su
   dihitung `invoiceLuar`, tidak disimpan karena keduanya tidak pernah berubah. Tampil di
   halaman Pesanan (owner) dan bisa dicari. Bukti kirim dan invoice toko memakai dokumen
   §3f. Username pembeli diisi saat mencetak dan tidak disimpan.
-- **Laba akhir** = laba pesanan + selisih pencairan - kerugian koreksi - modal hangus.
+- **Sancay otomatis** (keputusan pemilik 2026-12-27). Owner menekan Sambungkan Sancay
+  sekali di Supplier. Sejak itu trigger `topup_sancay_track` mencatat setiap pesanan
+  toko dan Order Manual: diproses atau berhasil memotong saldo sebesar harga Sancay,
+  gagal mengembalikannya. Kesalahan pencatatan tidak menggagalkan pesanan, hanya masuk
+  jejaknya (`supplier_failed`). 1 saldo = Rp1 tanpa rata-rata, saldo tercatat boleh minus.
+  Laba pesanan tetap dari `topup_orders`. Biaya atau bonus top up masuk laba akhir.
+  Top up tetap dicatat owner. Saldo asli dibaca lewat relay hanya saat tombol diklik.
+- **Laba akhir** = laba pesanan + selisih pencairan + selisih top up Sancay - kerugian koreksi - modal hangus.
 - **Keamanan:** tabel RLS, dibaca owner saja, ditulis hanya lewat RPC yang memeriksa
   `is_owner()`. Laporan agregat memeriksa `is_admin()`. Tanpa secret dan Edge Function.
 - **Biaya:** Supplier 2 query saat dibuka, Pesanan Luar 3, Dana 1 per tab, Laporan 1 RPC

@@ -112,7 +112,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
     semua = sup.data;
     platforms = (plat.data ?? []) as Platform[];
     pesanan = ord.data ?? [];
-    const aktif = semua.filter((x) => x.active);
+    const aktif = semua.filter((x) => x.active && !x.auto);
     tampil('awal', !aktif.length);
     tampil('f', aktif.length > 0);
     tampil('k-daftar', true);

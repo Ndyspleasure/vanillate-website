@@ -14,7 +14,8 @@ export function angka(teks: string, desimal: 0 | 2 = 0): number | null {
 }
 
 /** Modal rupiah untuk sejumlah koin, rata-rata bergerak. Null = saldo tidak cukup. */
-export function modalKoin(saldo: { coins: number; value: number }, koin: number): number | null {
+export function modalKoin(saldo: { coins: number; value: number; auto?: boolean }, koin: number): number | null {
+  if (saldo.auto) return koin > 0 ? Math.round(koin) : null; // Sancay: 1 saldo = Rp1, tanpa rata-rata
   if (koin <= 0 || koin > saldo.coins) return null;
   return koin === saldo.coins ? saldo.value : Math.min(saldo.value, Math.round((saldo.value * koin) / saldo.coins));
 }
@@ -43,7 +44,7 @@ export function gabungLaporan(sancay: any, luar: any) {
   const n = (x: unknown) => Number(x) || 0;
   const money = { ...sancay.money };
   for (const k of ['revenue', 'fee', 'cost', 'profit']) money[k] = n(money[k]) + n(l.money[k]);
-  const adjust = { payout_diff: n(l.adjust.payout_diff), correction_loss: n(l.adjust.correction_loss), cancel_loss: n(l.adjust.cancel_loss) };
+  const adjust = { payout_diff: n(l.adjust.payout_diff), topup_diff: n(l.adjust.topup_diff), correction_loss: n(l.adjust.correction_loss), cancel_loss: n(l.adjust.cancel_loss) };
   return {
     totals: {
       ...sancay.totals,
@@ -57,7 +58,7 @@ export function gabungLaporan(sancay: any, luar: any) {
     by_game: jumlahkan(sancay.by_game, l.by_game, 'game').sort((a, b) => b.revenue - a.revenue),
     by_supplier: l.by_supplier as Baris[],
     by_platform: l.by_platform as Baris[],
-    laba_akhir: money.profit + adjust.payout_diff - adjust.correction_loss - adjust.cancel_loss,
+    laba_akhir: money.profit + adjust.payout_diff + adjust.topup_diff - adjust.correction_loss - adjust.cancel_loss,
   };
 }
 

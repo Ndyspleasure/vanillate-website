@@ -1,5 +1,6 @@
 ---
-// Top Up: Supplier di luar Sancay (khusus owner). Buku saldo, bonus, dan kalibrasi.
+// Top Up: Supplier (khusus owner). Buku saldo, bonus, dan kalibrasi. Pesanan Sancay
+// dicatat database, saldo aslinya dibaca lewat relay hanya saat tombolnya diklik.
 // Aturan dan peran ditegakkan RPC di supabase/topup-supplier.sql. docs/TOPUP.md §3m.
 import AdminLayout from '@layouts/AdminLayout.astro';
 import AdminPageHeader from '@components/AdminPageHeader.astro';
@@ -13,10 +14,17 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
 ---
 
 <AdminLayout title="Top Up: Supplier" active="topup-supplier">
-  <AdminPageHeader eyebrow="Top Up" title="Supplier" description="Saldo kamu di supplier selain Sancay. Catat setiap top up dan bonus, lalu cocokkan dengan saldo asli di supplier." />
+  <AdminPageHeader eyebrow="Top Up" title="Supplier" description="Saldo kamu di setiap supplier. Catat setiap top up dan bonus, lalu cocokkan dengan saldo asli di supplier." />
   <div class="px-6 lg:px-10 py-8 max-w-4xl space-y-6">
     <p id="kunci" class={`hidden ${KOTAK} text-sm`}>Halaman ini hanya untuk owner, karena berisi modal dan saldo supplier.</p>
     <p id="pesan" class="text-sm" role="status"></p>
+
+    <section id="sambung" class={`hidden ${KOTAK} space-y-3 text-sm`}>
+      <h2 class="font-semibold text-base">Sambungkan Sancay</h2>
+      <p>Pesanan toko dan Order Manual lewat Sancay akan tercatat sendiri di sini, termasuk saldo yang kembali bila pesanan gagal. Kamu cukup mencatat top up.</p>
+      <button type="button" id="b-sambung" class={BTN}>Sambungkan Sancay</button>
+      <p id="sambung-pesan" role="status"></p>
+    </section>
 
     <div id="isi" class="hidden space-y-6">
       <div id="k-pilih"><label class={LABEL} for="supplier">Supplier</label><select id="supplier" class={`${INPUT} sm:max-w-xs`}></select></div>
@@ -45,12 +53,13 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
           <div><label class={LABEL} for="b-reason">Alasan</label><select id="b-reason" class={`${INPUT} k-alasan`}></select></div>
           <div><label class={LABEL} for="b-waktu">Waktu (WIB)</label><input id="b-waktu" type="datetime-local" class={INPUT} /></div>
           <div><label class={LABEL} for="b-note">Catatan (opsional)</label><input id="b-note" maxlength="300" class={INPUT} autocomplete="off" /></div>
-          <p class={`${KET} sm:col-span-2`}>Bonus dicatat Rp0, jadi modal pesanan berikutnya sedikit lebih murah. Laba pesanan lama tidak berubah.</p>
+          <p id="b-ket" class={`${KET} sm:col-span-2`}>Bonus dicatat Rp0, jadi modal pesanan berikutnya sedikit lebih murah. Laba pesanan lama tidak berubah.</p>
           <div class="sm:col-span-2"><button class={UTAMA}>Simpan bonus</button></div>
         </form>
 
         <form id="f-kalibrasi" class="hidden space-y-4" novalidate>
-          <div class="sm:max-w-xs"><label class={LABEL} for="k-actual">Saldo asli di supplier sekarang</label><AngkaInput id="k-actual" satuan="koin" /></div>
+          <div class="sm:max-w-xs"><label class={LABEL} for="k-actual">Saldo asli di supplier sekarang</label><AngkaInput id="k-actual" satuan="koin" />
+            <button type="button" id="k-baca" class="hidden py-2 text-sm underline disabled:opacity-60">Baca saldo Sancay sekarang</button></div>
           <p id="k-hasil" class="text-sm font-semibold" role="status"></p>
           <div id="k-lebih" class="hidden space-y-3 text-sm">
             <label class="flex items-start gap-2"><input type="radio" name="aksi" value="bonus" class="mt-1" /><span>Bonus dari supplier yang belum dicatat</span></label>
@@ -58,7 +67,8 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
             <p>Ada top up yang belum dicatat? <button type="button" id="k-ke-topup" class="underline">Catat top up itu</button> supaya modalnya ikut terhitung.</p>
           </div>
           <div id="k-kurang" class="hidden space-y-3 text-sm">
-            <p>Ada pesanan yang lupa dicatat? <a id="k-ke-luar" class="underline" href="/admin/topup/luar">Catat pesanan itu</a> lebih dulu, lalu kalibrasi lagi.</p>
+            <p id="k-kurang-auto">Pesanan dari toko dan Order Manual sudah tercatat sendiri. Selisih bisa berasal dari pesanan yang kamu buat langsung di situs Sancay, atau pesanan yang sedang dikirim. Bila ada yang sedang diproses, tunggu selesai lalu baca lagi.</p>
+            <p id="k-kurang-biasa">Ada pesanan yang lupa dicatat? <a id="k-ke-luar" class="underline" href="/admin/topup/luar">Catat pesanan itu</a> lebih dulu, lalu kalibrasi lagi.</p>
           </div>
           <div id="k-koreksi" class="hidden space-y-3 text-sm">
             <label class="flex items-start gap-2"><input type="radio" name="aksi" value="correction" class="mt-1" /><span id="k-koreksi-teks"></span></label>
@@ -72,7 +82,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
       <section>
         <h2 class="font-semibold mb-2">Riwayat</h2>
         <div id="riwayat" class="overflow-x-auto"></div>
-        <p class={KET}>Menampilkan 50 catatan terakhir. Riwayat tidak pernah diubah. Salah ketik dibatalkan dari catatan yang paling baru.</p>
+        <p class={KET}>Menampilkan 50 catatan terakhir. Riwayat tidak pernah diubah. Salah ketik dibatalkan lewat tombol Batalkan.</p>
       </section>
     </div>
 
@@ -87,7 +97,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
 <script>
   import { getSupabase } from '@/lib/supabase';
   import { esc, stateBlock } from '@/lib/admin-ui';
-  import { rp, tgl } from '@/lib/topup/admin';
+  import { adminAction, rp, tgl } from '@/lib/topup/admin';
   import { angka, dariWib, keWib, modalKoin, rapikanAngka, selisih } from '@/lib/topup/supplier';
   import { ALASAN, catat, daftarSupplier, koin, pesanSupplier, satuanKoin, type Balasan, type Supplier } from '@/lib/topup/supplier-admin';
 
@@ -125,6 +135,8 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
       inp('t-paid').focus();
     });
     el('riwayat').addEventListener('click', batalkan);
+    el('b-sambung').addEventListener('click', sambungkan);
+    el('k-baca').addEventListener('click', bacaSaldo);
     el('s-daftar').addEventListener('submit', simpanSupplier);
     buka(orderBonus ? 'bonus' : 'topup');
     void muat();
@@ -148,12 +160,13 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
     if (error) { el('pesan').textContent = error; return; }
     semua = data;
     tampil('atur', true);
+    tampil('sambung', !semua.some((x) => x.auto));
     const kotak = (x: Partial<Supplier>) => `<form data-id="${x.id ?? ''}" class="grid items-end gap-3 sm:grid-cols-[1fr_9rem_auto_auto]" novalidate>
       <label class="text-sm">${x.id ? 'Nama' : 'Supplier baru'}<input name="name" maxlength="40" value="${esc(x.name ?? '')}" placeholder="Contoh: RierBux" class="${inp('t-note').className}" /></label>
       <label class="text-sm">Nama saldo<input name="unit" maxlength="12" value="${esc(x.unit ?? '')}" placeholder="Contoh: RC" class="${inp('t-note').className}" /></label>
       <label class="flex items-center gap-2 py-2 text-sm"><input name="active" type="checkbox" ${x.active === false ? '' : 'checked'} />Aktif</label>
       <button class="rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60">${x.id ? 'Simpan' : 'Tambah'}</button></form>`;
-    el('s-daftar').innerHTML = [...semua, {}].map(kotak).join('');
+    el('s-daftar').innerHTML = [...semua.filter((x) => !x.auto), {}].map(kotak).join('');
     tampil('isi', semua.length > 0);
     el('pesan').textContent = semua.length ? '' : 'Belum ada supplier. Tambahkan yang pertama di bawah.';
     if (!semua.length) { el<HTMLDetailsElement>('atur').open = true; return; }
@@ -167,22 +180,64 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
     const x = s();
     satuanKoin(x.unit);
     const k = (a: string, b: string) => `<div><dt class="text-xs text-ink-500 dark:text-cream-300/60">${a}</dt><dd class="mt-1 font-semibold break-words">${b}</dd></div>`;
-    el('saldo').innerHTML = k('Saldo tercatat', esc(koin(x.coins, x.unit))) + k('Nilai modal', rp(x.value))
-      + k(`Modal per 1.000 ${esc(x.unit)}`, x.coins > 0 ? rp((x.value * 1000) / x.coins) : 'belum ada')
+    el('saldo').innerHTML = k('Saldo tercatat', esc(koin(x.coins, x.unit))) + (x.auto ? k('Pesanan', 'tercatat otomatis')
+      : k('Nilai modal', rp(x.value)) + k(`Modal per 1.000 ${esc(x.unit)}`, x.coins > 0 ? rp((x.value * 1000) / x.coins) : 'belum ada'))
       + k('Terakhir dicocokkan', x.checked_at ? esc(tgl(x.checked_at)) : 'belum pernah');
+    tampil('k-baca', x.auto);
+    tampil('k-kurang-auto', x.auto);
+    tampil('k-kurang-biasa', !x.auto);
+    el('b-ket').textContent = x.auto ? 'Bonus dicatat Rp0 dan menambah laba akhir di Laporan.' : 'Bonus dicatat Rp0, jadi modal pesanan berikutnya sedikit lebih murah. Laba pesanan lama tidak berubah.';
     el<HTMLAnchorElement>('k-ke-luar').href = `/admin/topup/luar?supplier=${x.id}`;
     hitung();
     void muatRiwayat();
   }
 
+  // ─── Sancay ───────────────────────────────────────────────────────────────
+  async function saldoSancay(): Promise<{ saldo?: number; error?: string }> {
+    const { data, error } = await adminAction('balance');
+    if (error) return { error };
+    if (data?.sandbox) return { error: 'Relay sedang memakai mode uji coba Sancay, jadi saldonya bukan saldo asli.' };
+    const n = Number(data?.balance ?? data?.data?.balance ?? NaN);
+    return Number.isInteger(n) && n >= 0 ? { saldo: n } : { error: 'Saldo Sancay tidak terbaca. Coba lagi.' };
+  }
+
+  async function sambungkan() {
+    const b = el<HTMLButtonElement>('b-sambung');
+    b.disabled = true;
+    el('sambung-pesan').textContent = 'Membaca saldo Sancay…';
+    const { saldo, error } = await saldoSancay();
+    const r = error ? { ok: false, error } : await catat('topup_supplier_sancay_start', { p_actual: saldo });
+    b.disabled = false;
+    if (!r.ok) { el('sambung-pesan').textContent = r.error!; return; }
+    pilih = (r as Balasan).id;
+    await muat();
+    kabar(`Sancay tersambung dengan saldo ${rp(saldo)}.`);
+  }
+
+  async function bacaSaldo() {
+    const b = el<HTMLButtonElement>('k-baca');
+    b.disabled = true;
+    kabar('Membaca saldo Sancay…');
+    const { saldo, error } = await saldoSancay();
+    // Pesanan bisa masuk selama halaman terbuka, jadi saldo tercatat dimuat ulang.
+    if (!error) await muat();
+    b.disabled = false;
+    if (error || !s().auto) return kabar(error ?? '');
+    inp('k-actual').value = rapikanAngka(String(saldo), 0);
+    aksi().forEach((x) => { x.checked = false; });
+    kabar('');
+    hitung();
+  }
+
   // ─── Riwayat ──────────────────────────────────────────────────────────────
+  const SALDO_AWAL = 'Saldo awal, dihitung dari saldo asli'; // topup_supplier_sancay_start
   const JENIS: Record<string, string> = { topup: 'Top up', order: 'Pesanan', order_return: 'Pesanan batal, saldo kembali', bonus: 'Bonus', correction: 'Koreksi', check: 'Saldo cocok', void: 'Pembatalan catatan' };
 
   async function muatRiwayat() {
     const box = el('riwayat');
     const x = s();
     const { data, error } = await getSupabase()!.from('topup_supplier_ledger')
-      .select('id,kind,coins,value,reason,note,order_id,reverses,occurred_at,topup_outside_orders(game,product)')
+      .select('id,kind,coins,value,reason,note,order_id,reverses,occurred_at,invoice,topup_outside_orders(game,product),topup_orders(game_name,product_name)')
       .eq('supplier_id', x.id).order('id', { ascending: false }).limit(50);
     if (x.id !== pilih) return; // supplier sudah diganti saat memuat
     if (error) { box.innerHTML = stateBlock('error', pesanSupplier(error)); return; }
@@ -194,9 +249,13 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
     box.innerHTML = `<table class="w-full text-sm"><thead><tr class="text-left text-xs text-ink-500 dark:text-cream-300/60"><th class="py-1 pr-3">Catatan</th><th class="pr-3 text-right">Saldo</th><th class="text-right">Nilai</th></tr></thead><tbody>
       ${rows.map((r) => {
         const o = r.topup_outside_orders;
-        const ket = [JENIS[r.kind] + (r.reason ? ` ${ALASAN[r.reason].toLowerCase()}` : ''), o ? `${o.game}, ${o.product}` : '', r.note].filter(Boolean).map(esc).join('<br>');
+        const p = r.topup_orders;
+        const ket = [JENIS[r.kind] + (r.reason ? ` ${ALASAN[r.reason].toLowerCase()}` : ''), o ? `${o.game}, ${o.product}` : '', p ? `${p.game_name}, ${p.product_name}` : '', r.note].filter(Boolean).map(esc).join('<br>')
+          + (r.invoice ? `<br><a class="inline-block py-1 font-mono text-xs underline" href="/admin/topup?q=${encodeURIComponent(r.invoice)}">${esc(r.invoice)}</a>` : '');
+        // Sancay tidak memakai rata-rata, jadi catatan mana pun bisa dibatalkan (kecuali saldo awal).
+        const bisa = x.auto ? ['topup', 'bonus', 'correction'].includes(r.kind) && !batal.has(r.id) && r.note !== SALDO_AWAL : r === akhir && r.kind !== 'order';
         return `<tr class="border-t border-ink-900/5 dark:border-cream-100/5 align-top ${batal.has(r.id) ? 'opacity-50' : ''}">
-          <td class="py-2 pr-3 break-words"><span class="text-xs text-ink-500 dark:text-cream-300/60">${esc(tgl(r.occurred_at))}</span><br>${ket}${batal.has(r.id) ? '<br>Sudah dibatalkan' : ''}${r === akhir && r.kind !== 'order' ? `<br><button type="button" data-batal="${r.id}" class="py-1 underline disabled:opacity-60">Batalkan</button>` : ''}</td>
+          <td class="py-2 pr-3 break-words"><span class="text-xs text-ink-500 dark:text-cream-300/60">${esc(tgl(r.occurred_at))}</span><br>${ket}${batal.has(r.id) ? '<br>Sudah dibatalkan' : ''}${bisa ? `<br><button type="button" data-batal="${r.id}" class="py-1 underline disabled:opacity-60">Batalkan</button>` : ''}</td>
           <td class="py-2 pr-3 text-right whitespace-nowrap">${tanda(r.coins)}${esc(koin(Math.abs(r.coins), x.unit))}</td><td class="py-2 text-right whitespace-nowrap">${tanda(r.value)}${rp(Math.abs(r.value))}</td></tr>`;
       }).join('')}</tbody></table>`;
   }

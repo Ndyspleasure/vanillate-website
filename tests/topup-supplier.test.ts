@@ -24,6 +24,7 @@ test('modal koin sama dengan hitungan database', () => {
   assert.equal(modalKoin({ coins: 151050, value: 151057 }, 27800), 27801);
   assert.equal(modalKoin({ coins: 123350, value: 123256 }, 27800), 27779);
   assert.equal(modalKoin({ coins: 100, value: 99 }, 100), 99);
+  assert.equal(modalKoin({ coins: -50, value: 9, auto: true }, 200), 200); // Sancay: 1 saldo = Rp1
   assert.equal(modalKoin({ coins: 100, value: 99 }, 101), null);
   assert.equal(modalKoin({ coins: 0, value: 0 }, 1), null);
 });
@@ -44,7 +45,7 @@ test('laporan gabungan menjumlahkan tanggal dan game yang sama', () => {
   const luar = {
     totals: { orders: 2, success: 1, cancelled: 1 },
     money: { revenue: 32000, fee: 960, cost: 27801, profit: 3239 },
-    adjust: { payout_diff: -3000, correction_loss: 100, cancel_loss: 50 },
+    adjust: { payout_diff: -3000, topup_diff: -700, correction_loss: 100, cancel_loss: 50 },
     by_day: [{ d: '2026-12-27', orders: 1, revenue: 32000, profit: 3239 }],
     by_game: [{ game: 'roblox ', orders: 1, revenue: 32000, profit: 3239 }],
     by_supplier: [{ name: 'Sancay' }], by_platform: [{ name: 'Eragim' }],
@@ -57,7 +58,7 @@ test('laporan gabungan menjumlahkan tanggal dan game yang sama', () => {
   assert.equal(g.totals.failed, 2);
   assert.equal(g.totals.credit_outstanding, 500);
   assert.deepEqual([g.money.revenue, g.money.fee, g.money.cost, g.money.profit], [82000, 1960, 67801, 12239]);
-  assert.equal(g.laba_akhir, 9000 + 3239 - 3000 - 100 - 50);
+  assert.equal(g.laba_akhir, 9000 + 3239 - 3000 - 700 - 100 - 50);
   assert.deepEqual(g.by_supplier, luar.by_supplier);
   assert.equal(sancay.by_day[1].orders, 1); // masukan tidak diubah
 });

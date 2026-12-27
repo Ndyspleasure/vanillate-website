@@ -343,16 +343,92 @@ end $$;
 reset role;
 reset request.jwt.claims;
 
+-- ─── Sancay tercatat otomatis ───────────────────────────────────────────────
+do $$
+declare
+  owner text := '{"sub":"00000000-0000-0000-0000-00000000b0a1"}'; r jsonb; s integer; v_top bigint; x public.topup_suppliers; h date := (now() at time zone 'Asia/Jakarta')::date;
+  buat text := $q$insert into public.topup_orders (invoice, lookup_key, game_slug, game_name, product_id, product_name, target, cost, price, total, pay_method, status)
+    values ($1, 'k', 'g', 'Game', 1, 'Produk', '1', $2, $2 + 100, $2 + 100, 'QR', $3)$q$;
+begin
+  delete from public.topup_orders where invoice like 'VT261227SNCY%';
+  execute buat using 'VT261227SNCY0001', 1000, 'success';
+  execute buat using 'VT261227SNCY0002', 2000, 'processing';
+  execute buat using 'VT261227SNCY0003', 3000, 'paid';
+  -- Belum disambungkan: perubahan pesanan tidak mencatat apa pun.
+  update public.topup_orders set status = 'failed' where invoice = 'VT261227SNCY0003';
+  perform pg_temp.sama('belum tersambung', (select count(*) from public.topup_supplier_ledger where invoice is not null), 0::bigint);
+
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000b0a2"}', true);
+  begin perform public.topup_supplier_sancay_start(50000); raise exception 'GAGAL: editor menyambungkan Sancay';
+  exception when insufficient_privilege then null; end;
+  perform set_config('request.jwt.claims', owner, true);
+  perform pg_temp.ok('saldo kosong', public.topup_supplier_sancay_start(null), false);
+  s := (pg_temp.ok('sambung', public.topup_supplier_sancay_start(50000))->>'id')::integer;
+  perform pg_temp.ok('sambung dua kali', public.topup_supplier_sancay_start(50000), false);
+  select * into x from public.topup_suppliers where id = s;
+  perform pg_temp.sama('saldo awal = saldo asli', x.coins, 50000::numeric(16,2));
+  perform pg_temp.sama('pesanan lama ikut tercatat', (select count(*) from public.topup_supplier_ledger where supplier_id = s and kind = 'order'),
+    (select count(*) from public.topup_orders where status in ('processing', 'success') and coalesce(cost_actual, cost) > 0));
+
+  -- Diterima memotong sekali, harga akhir berbeda dikoreksi, gagal mengembalikan.
+  execute buat using 'VT261227SNCY0004', 4000, 'paid';
+  update public.topup_orders set status = 'processing' where invoice = 'VT261227SNCY0004';
+  update public.topup_orders set status = 'success', cost_actual = 4000 where invoice = 'VT261227SNCY0004';
+  update public.topup_orders set updated_at = now() where invoice = 'VT261227SNCY0004';
+  perform pg_temp.sama('potong sekali', (select coins from public.topup_suppliers where id = s), 46000::numeric(16,2));
+  update public.topup_orders set cost_actual = 3900, status = 'success' where invoice = 'VT261227SNCY0002';
+  perform pg_temp.sama('harga akhir', (select coins from public.topup_suppliers where id = s), (46000 + 2000 - 3900)::numeric(16,2));
+  execute buat using 'VT261227SNCY0005', 5000, 'paid';
+  update public.topup_orders set status = 'processing' where invoice = 'VT261227SNCY0005';
+  update public.topup_orders set status = 'failed' where invoice = 'VT261227SNCY0005';
+  update public.topup_orders set status = 'refunded' where invoice = 'VT261227SNCY0005';
+  perform pg_temp.sama('gagal kembali sekali', (select coins from public.topup_suppliers where id = s), 44100::numeric(16,2));
+
+  -- Top up yang lupa dicatat tidak boleh menghentikan pesanan: saldo tercatat boleh minus.
+  execute buat using 'VT261227SNCY0006', 60000, 'paid';
+  update public.topup_orders set status = 'success' where invoice = 'VT261227SNCY0006';
+  perform pg_temp.sama('boleh minus', (select coins from public.topup_suppliers where id = s), (-15900)::numeric(16,2));
+  perform pg_temp.sama('pesanan tetap berhasil', (select status from public.topup_orders where invoice = 'VT261227SNCY0006'), 'success'::text);
+  v_top := (pg_temp.ok('top up Sancay', public.topup_supplier_topup(jsonb_build_object('supplier_id', s, 'paid', 100700, 'coins', 100000, 'request_id', gen_random_uuid())))->>'id')::bigint;
+  perform pg_temp.sama('biaya top up masuk laporan', (public.topup_outside_report(h, h)->'adjust'->>'topup_diff')::bigint, (-700)::bigint);
+  -- Pesanan otomatis sesudahnya tidak mengunci pembatalan salah ketik.
+  execute buat using 'VT261227SNCY0007', 100, 'paid';
+  update public.topup_orders set status = 'success' where invoice = 'VT261227SNCY0007';
+  perform pg_temp.ok('batal top up', public.topup_supplier_void(v_top, gen_random_uuid()));
+  perform pg_temp.sama('biaya batal', (public.topup_outside_report(h, h)->'adjust'->>'topup_diff')::bigint, 0::bigint);
+  perform pg_temp.ok('saldo awal tidak bisa dibatalkan', public.topup_supplier_void((select min(id) from public.topup_supplier_ledger where supplier_id = s), gen_random_uuid()), false);
+  perform pg_temp.ok('top up lagi', public.topup_supplier_topup(jsonb_build_object('supplier_id', s, 'paid', 100000, 'coins', 100000, 'request_id', gen_random_uuid())));
+  -- Selisih kurang dihitung 1 saldo = Rp1, bukan rata-rata.
+  select * into x from public.topup_suppliers where id = s;
+  r := pg_temp.ok('kalibrasi', public.topup_supplier_calibrate(jsonb_build_object('supplier_id', s, 'actual', x.coins - 250, 'expect', x.coins, 'action', 'correction', 'request_id', gen_random_uuid())));
+  perform pg_temp.sama('nilai koreksi Sancay', (select value from public.topup_supplier_ledger where id = (r->>'id')::bigint), (-250)::bigint);
+
+  perform pg_temp.ok('pesanan luar lewat Sancay', public.topup_outside_create(jsonb_build_object('supplier_id', s, 'game', 'G', 'product', 'P', 'sale', 10, 'coins', 1, 'request_id', gen_random_uuid())), false);
+  perform pg_temp.ok('ubah Sancay', public.topup_supplier_save(s, 'Lain', 'RC', false), false);
+  begin update public.topup_suppliers set coins = -1 where not auto; raise exception 'GAGAL: supplier biasa minus';
+  exception when check_violation then null; end;
+
+  -- Pencatatan yang rusak tidak boleh menggagalkan pesanan.
+  alter table public.topup_supplier_ledger add constraint tes_rusak check (invoice is distinct from 'VT261227SNCY0008');
+  execute buat using 'VT261227SNCY0008', 100, 'paid';
+  update public.topup_orders set status = 'success' where invoice = 'VT261227SNCY0008';
+  perform pg_temp.sama('pesanan selamat', (select status from public.topup_orders where invoice = 'VT261227SNCY0008'), 'success'::text);
+  perform pg_temp.sama('kegagalan dicatat', (select count(*) from public.topup_events where invoice = 'VT261227SNCY0008' and kind = 'supplier_failed'), 1::bigint);
+  alter table public.topup_supplier_ledger drop constraint tes_rusak;
+  raise notice 'LULUS: Sancay otomatis';
+end $$;
+reset request.jwt.claims;
+
 -- ─── Rollback dan pasang ulang ──────────────────────────────────────────────
 set client_min_messages = warning;
 \i supabase/topup-supplier-rollback.sql
 do $$ begin
-  if to_regclass('public.topup_suppliers') is not null or exists (select 1 from pg_proc where proname ~ '^topup_(supplier|outside|funds|payout)') then
+  if to_regclass('public.topup_suppliers') is not null or exists (select 1 from pg_proc where proname ~ '^topup_(supplier|sancay_book|sancay_track|outside|funds|payout)') then
     raise exception 'GAGAL: rollback menyisakan objek'; end if;
   if (select count(*) from public.topup_orders where invoice like 'VT261226SPLR%') <> 4 then raise exception 'GAGAL: rollback menghapus pesanan Sancay'; end if;
 end $$;
 \i supabase/topup-supplier.sql
-delete from public.topup_orders where invoice like 'VT261226SPLR%';
+delete from public.topup_orders where invoice like 'VT261226SPLR%' or invoice like 'VT261227SNCY%';
 set client_min_messages = notice;
 do $$ begin
   if to_regclass('public.topup_funds') is null then raise exception 'GAGAL: pasang ulang'; end if;

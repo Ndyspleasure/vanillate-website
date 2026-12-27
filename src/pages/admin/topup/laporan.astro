@@ -55,8 +55,8 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
         ${k('Omzet', rp(m.revenue))}${m.credit_used ? k('Dibayar dengan saldo', rp(m.credit_used)) : ''}${k('Saldo pembeli (semua)', rp(t.credit_outstanding ?? 0))}${k('Biaya pembayaran dan platform', rp(m.fee))}${k('Modal supplier', rp(m.cost))}${k('Laba akhir', rp(data.laba_akhir))}
       </div>
       ${luar.error ? `<p class="text-sm">Pesanan luar Sancay belum terhitung di laporan ini. ${esc(luar.error)}</p>` : `<section><h2 class="font-semibold mb-2">Dari laba pesanan ke laba akhir</h2>
-        <dl class="max-w-md text-sm">${[['Laba pesanan', m.profit], ['Selisih pencairan marketplace', a.payout_diff], ['Kerugian saldo supplier', -rugi], ['Laba akhir', data.laba_akhir]]
-          .map(([l, n], i) => `<div class="flex justify-between gap-4 border-t border-ink-900/5 dark:border-cream-100/5 py-1 ${i === 3 ? 'font-semibold' : ''}"><dt>${l}</dt><dd>${Number(n) < 0 ? `−${rp(-Number(n))}` : rp(n)}</dd></div>`).join('')}</dl></section>
+        <dl class="max-w-md text-sm">${[['Laba pesanan', m.profit], ['Selisih pencairan marketplace', a.payout_diff], ...(a.topup_diff ? [[a.topup_diff < 0 ? 'Biaya top up Sancay' : 'Bonus top up Sancay', a.topup_diff]] : []), ['Kerugian saldo supplier', -rugi], ['Laba akhir', data.laba_akhir]]
+          .map(([l, n], i, semua) => `<div class="flex justify-between gap-4 border-t border-ink-900/5 dark:border-cream-100/5 py-1 ${i === semua.length - 1 ? 'font-semibold' : ''}"><dt>${l}</dt><dd>${Number(n) < 0 ? `−${rp(-Number(n))}` : rp(n)}</dd></div>`).join('')}</dl></section>
       ${tabel('Per supplier', 'Supplier', data.by_supplier, 'name')}
       ${tabel('Per tempat jual', 'Tempat jual', data.by_platform, 'name')}`}
       ${tabel('Per game', 'Game', data.by_game, 'game')}
