@@ -412,17 +412,21 @@ alter table public.topup_outside_orders add column if not exists target text che
 alter table public.topup_outside_orders add column if not exists nickname text check (char_length(nickname) <= 80);
 alter table public.topup_outside_orders add column if not exists done_at timestamptz;
 alter table public.topup_outside_orders add column if not exists buyer_paid_at timestamptz; -- saat pembeli membayar di marketplace, bukan saat owner membayar supplier
+alter table public.topup_outside_orders add column if not exists supplier_paid_at timestamptz; -- untuk bukti pembelian supplier
 
 -- Pemeriksaan bersama saat mencatat dan melengkapi. Null = lolos.
 create or replace function public.topup_outside_info_error(p jsonb, p_ordered timestamptz)
 returns text language plpgsql stable set search_path = '' as $$
 declare v_done timestamptz := nullif(p->>'done_at', '')::timestamptz; v_paid timestamptz := nullif(p->>'buyer_paid_at', '')::timestamptz;
+  v_sup timestamptz := nullif(p->>'supplier_paid_at', '')::timestamptz;
 begin
   if char_length(btrim(p->>'target')) > 120 then return 'Data akun paling banyak 120 huruf.'; end if;
   if char_length(btrim(p->>'nickname')) > 80 then return 'Nama pengguna paling banyak 80 huruf.'; end if;
   if v_done > now() + interval '10 minutes' then return 'Waktu terkirim belum terjadi. Periksa tanggal dan jamnya.'; end if;
   if v_paid > now() + interval '10 minutes' then return 'Waktu dibayar pembeli belum terjadi. Periksa tanggal dan jamnya.'; end if;
   if v_paid < date_trunc('minute', p_ordered) then return 'Waktu dibayar pembeli tidak boleh sebelum waktu pesanan.'; end if;
+  if v_sup > now() + interval '10 minutes' then return 'Waktu bayar ke supplier belum terjadi. Periksa tanggal dan jamnya.'; end if;
+  if v_done < v_sup then return 'Waktu terkirim tidak boleh sebelum waktu bayar ke supplier.'; end if;
   if v_done < v_paid then return 'Waktu terkirim tidak boleh sebelum waktu dibayar pembeli.'; end if;
   if v_done < date_trunc('minute', p_ordered) then return 'Waktu terkirim tidak boleh sebelum waktu pesanan.'; end if;
   return null;
@@ -481,10 +485,10 @@ begin
 
   v_cost := case when s.direct then v_coins::bigint else public.topup_supplier_value_out(s, v_coins) end;
   insert into public.topup_outside_orders (supplier_id, supplier_ref, platform_id, platform_name, platform_ref, game, product,
-    sale, fee, coins, cost, target, nickname, done_at, buyer_paid_at, note, request_id, occurred_at, actor)
+    sale, fee, coins, cost, target, nickname, done_at, buyer_paid_at, supplier_paid_at, note, request_id, occurred_at, actor)
   values (s.id, v_sref, pf.id, pf.name, v_pref, v_game, v_product, v_sale, v_fee, v_coins, v_cost,
     nullif(btrim(p->>'target'), ''), nullif(btrim(p->>'nickname'), ''),
-    nullif(p->>'done_at', '')::timestamptz, nullif(p->>'buyer_paid_at', '')::timestamptz,
+    nullif(p->>'done_at', '')::timestamptz, nullif(p->>'buyer_paid_at', '')::timestamptz, nullif(p->>'supplier_paid_at', '')::timestamptz,
     nullif(left(btrim(p->>'note'), 300), ''), (p->>'request_id')::uuid, coalesce((p->>'occurred_at')::timestamptz, now()), auth.uid())
   returning id into v_id;
   if not s.direct then
@@ -519,6 +523,7 @@ begin
   if e is not null then return jsonb_build_object('ok', false, 'error', e); end if;
   update public.topup_outside_orders
      set target = nullif(btrim(p->>'target'), ''), nickname = nullif(btrim(p->>'nickname'), ''),
+         supplier_paid_at = nullif(p->>'supplier_paid_at', '')::timestamptz,
          occurred_at = v_at, buyer_paid_at = nullif(p->>'buyer_paid_at', '')::timestamptz, done_at = nullif(p->>'done_at', '')::timestamptz
    where id = o.id;
   return jsonb_build_object('ok', true, 'id', o.id);

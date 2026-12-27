@@ -493,6 +493,11 @@ begin
   perform pg_temp.sama('waktu pesanan', x.occurred_at, timestamptz '2026-12-27T13:17:00+07:00');
   perform pg_temp.sama('waktu dibayar', x.buyer_paid_at, timestamptz '2026-12-27T13:18:00+07:00');
   perform pg_temp.sama('uang tetap', concat_ws('|', x.cost, x.sale), '50|100');
+  perform pg_temp.ok('jam supplier', public.topup_outside_details(v_id, '{"supplier_paid_at":"2026-12-27T13:24:00+07:00","done_at":"2026-12-27T13:25:00+07:00"}'));
+  select * into x from public.topup_outside_orders where id = v_id;
+  perform pg_temp.sama('waktu bayar supplier', x.supplier_paid_at, timestamptz '2026-12-27T13:24:00+07:00');
+  perform pg_temp.ok('terkirim sebelum supplier dibayar', public.topup_outside_details(v_id, '{"supplier_paid_at":"2026-12-27T13:24:00+07:00","done_at":"2026-12-27T13:23:00+07:00"}'), false);
+  perform pg_temp.ok('supplier dibayar di masa depan', public.topup_outside_details(v_id, jsonb_build_object('supplier_paid_at', now() + interval '1 day')), false);
   perform pg_temp.ok('batal', public.topup_outside_cancel(v_id, true, null));
   perform pg_temp.ok('batal tidak bisa diubah', public.topup_outside_details(v_id, '{"target":"x"}'), false);
   perform pg_temp.ok('tidak ada', public.topup_outside_details(0, '{}'), false);

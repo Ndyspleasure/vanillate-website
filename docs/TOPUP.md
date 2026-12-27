@@ -319,6 +319,10 @@ akun tujuan, waktu, dan status. Nama toko, situs, logo, kontak, harga, cara baya
 dan email tidak boleh ditambahkan (dites). `@page` tanpa margin supaya browser
 tidak mencetak alamat halaman.
 
+**Bukti pembelian supplier** (`pembelianHtml`, pesanan luar, khusus owner): transaksi owner ke
+supplier saja (nomor supplier, yang dibayar, `supplier_paid_at`). Harga jual, marketplace, dan jam
+pembeli tidak boleh dicampur (dites), dan dokumen menyebut dibuat toko, bukan supplier.
+
 ### 3g. Cek nama akun
 
 Sancay menyediakan cek nama gratis (`GET /nickname`, tidak memotong saldo Vault).

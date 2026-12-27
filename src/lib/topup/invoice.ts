@@ -163,6 +163,25 @@ ${r.saldo ? jumlah('Dibayar dengan Saldo Vanillate', rp(r.saldo)) : ''}${r.sisa 
 /** Bukti pengiriman hanya untuk pesanan yang benar-benar terkirim. */
 export const bisaBukti = (o: { status: string }) => o.status === 'success';
 
+const GAYA_BUKTI = `${GAYA}
+.data th{text-align:left;font-weight:400;color:#57534e;width:40%}.data th,.data td{padding:11px 0;border-bottom:1px solid #d6d3d1;vertical-align:top;overflow-wrap:anywhere}.data td{font-weight:600}
+.data{margin-top:28px}.kirim{background:#0f766e;border-color:#0f766e;color:#fff;font-size:15px;padding:6px 14px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+header{align-items:center}`;
+
+/** Satu halaman bukti: judul, nomor, lencana, dan tabel data. Baris kosong tidak ditulis. */
+function halamanBukti(d: { judul: string; nomor: string; lencana: string; petunjuk: string; baris: [string, string | null | undefined][]; catatan?: string }): string {
+  const baris = d.baris.filter(([, v]) => v).map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
+  return `<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
+<title>${esc(d.judul)} ${esc(d.nomor)}</title>
+<style>${GAYA_BUKTI}</style></head><body>
+<div class="alat"><span>${esc(d.petunjuk)}</span><button type="button" id="cetak">Cetak atau simpan PDF</button></div>
+<main>
+<header><div><h1>${esc(d.judul)}</h1><p class="no">Nomor transaksi ${esc(d.nomor)}</p></div><span class="status kirim">${esc(d.lencana)}</span></header>
+<table class="data"><tbody>${baris}</tbody></table>${d.catatan ? `\n<footer><p>${esc(d.catatan)}</p></footer>` : ''}
+</main></body></html>`;
+}
+
 /**
  * Bukti pengiriman untuk marketplace yang melarang identitas toko: hanya data
  * pesanan dan status. TIDAK BOLEH memuat nama toko, situs, logo, kontak, harga,
@@ -170,21 +189,27 @@ export const bisaBukti = (o: { status: string }) => o.status === 'success';
  */
 export function buktiHtml(o: InvoiceOrder): string {
   const a = akunDanSn(o);
-  const baris = ([['Nomor pesanan', o.ref], ['Game', o.game_name], ['Produk', o.product_name], ['Jumlah', '1'], ...akunDokumen(o), ['Server atau zone', o.zone],
-    [labelNama(o), a.nama], ['Nomor seri', a.sn], ['Waktu pesanan', waktuWib(o.created_at)], ['Waktu dibayar', o.dibayar ? waktuWib(o.dibayar) : null], ['Waktu terkirim', o.done_at ? waktuWib(o.done_at) : null], ['Durasi pesanan', durasi(o.created_at, o.done_at)]] as [string, string | null | undefined][])
-    .filter(([, v]) => v).map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
-  return `<!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
-<title>Bukti pengiriman ${esc(o.invoice)}</title>
-<style>${GAYA}
-.data th{text-align:left;font-weight:400;color:#57534e;width:40%}.data th,.data td{padding:11px 0;border-bottom:1px solid #d6d3d1;vertical-align:top;overflow-wrap:anywhere}.data td{font-weight:600}
-.data{margin-top:28px}.kirim{background:#0f766e;border-color:#0f766e;color:#fff;font-size:15px;padding:6px 14px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-header{align-items:center}</style></head><body>
-<div class="alat"><span>Simpan sebagai PDF lalu kirim berkasnya. Jangan kirim tangkapan layar yang memuat bilah alamat browser.</span><button type="button" id="cetak">Cetak atau simpan PDF</button></div>
-<main>
-<header><div><h1>Bukti pengiriman</h1><p class="no">Nomor transaksi ${esc(o.invoice)}</p></div><span class="status kirim">Berhasil terkirim</span></header>
-<table class="data"><tbody>${baris}</tbody></table>
-</main></body></html>`;
+  return halamanBukti({
+    judul: 'Bukti pengiriman', nomor: o.invoice, lencana: 'Berhasil terkirim',
+    petunjuk: 'Simpan sebagai PDF lalu kirim berkasnya. Jangan kirim tangkapan layar yang memuat bilah alamat browser.',
+    baris: [['Nomor pesanan', o.ref], ['Game', o.game_name], ['Produk', o.product_name], ['Jumlah', '1'], ...akunDokumen(o), ['Server atau zone', o.zone],
+      [labelNama(o), a.nama], ['Nomor seri', a.sn], ['Waktu pesanan', waktuWib(o.created_at)], ['Waktu dibayar', o.dibayar ? waktuWib(o.dibayar) : null],
+      ['Waktu terkirim', o.done_at ? waktuWib(o.done_at) : null], ['Durasi pesanan', durasi(o.created_at, o.done_at)]],
+  });
+}
+
+/**
+ * Bukti pembelian owner ke supplier (pesanan luar). Isinya hanya transaksi itu: harga jual,
+ * marketplace, dan jam pembeli membayar adalah transaksi lain dan TIDAK BOLEH dicampur (dites).
+ */
+export function pembelianHtml(o: InvoiceOrder, b: { supplier: string; nomor: string | null; dibayar: string; pada: string | null; toko: string }): string {
+  return halamanBukti({
+    judul: 'Bukti pembelian ke supplier', nomor: o.invoice, lencana: 'Selesai',
+    petunjuk: 'Dokumen ini memuat modalmu. Simpan sebagai arsip, atau kirim hanya bila diminta bukti pembelian.',
+    baris: [['Dipesan oleh', b.toko], ['Supplier', b.supplier], ['Nomor pesanan supplier', b.nomor], ['Game', o.game_name], ['Produk', o.product_name], ['Jumlah', '1'],
+      ...akunDokumen(o), [labelNama(o), o.nickname], ['Dibayar ke supplier', b.dibayar], ['Waktu dibayar', b.pada ? waktuWib(b.pada) : null], ['Waktu terkirim', o.done_at ? waktuWib(o.done_at) : null]],
+    catatan: `Disusun ${b.toko} dari catatan pembeliannya sendiri, bukan dokumen yang diterbitkan ${b.supplier}.`,
+  });
 }
 
 /** Satu baris jejak pesanan dalam kalimat biasa (CMS saja, boleh menyebut Sancay). */
