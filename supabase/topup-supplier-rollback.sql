@@ -1,5 +1,6 @@
 -- Rollback supabase/topup-supplier.sql. MENGHAPUS catatan supplier, pesanan luar,
 -- dan dana marketplace: jalankan hanya setelah datanya diarsipkan.
+drop function if exists public.topup_outside_report(date, date);
 drop function if exists public.topup_payout_void(bigint);
 drop function if exists public.topup_payout_create(jsonb);
 drop function if exists public.topup_funds_date(text, date);

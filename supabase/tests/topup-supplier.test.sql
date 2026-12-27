@@ -271,3 +271,74 @@ begin
 end $$;
 reset role;
 reset request.jwt.claims;
+
+-- ─── Laporan ────────────────────────────────────────────────────────────────
+-- Keadaan saat ini: pesanan acuan (27 Des), satu batal hangus (27.779), pencairan selisih -3000.
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000b0a1"}';
+do $$
+declare
+  s integer := (select id from public.topup_suppliers where name = 'RierBux');
+  r jsonb; l jsonb; d jsonb; v bigint; base jsonb; hangus bigint; hari date := (now() at time zone 'Asia/Jakarta')::date;
+begin
+  r := public.topup_outside_report('2026-12-27', '2026-12-27');
+  perform pg_temp.sama('laba acuan', (r->'money'->>'profit')::bigint, 3239::bigint);
+  perform pg_temp.sama('selisih pencairan', (r->'adjust'->>'payout_diff')::bigint, (-3000)::bigint);
+
+  base := jsonb_build_object('supplier_id', s, 'game', 'Roblox', 'product', 'x', 'sale', 1000, 'coins', 100);
+  perform pg_temp.ok('malam', public.topup_outside_create(base || jsonb_build_object('occurred_at', '2026-12-26T23:30:00+07:00', 'request_id', gen_random_uuid())));
+  perform pg_temp.ok('dini hari', public.topup_outside_create(base || jsonb_build_object('occurred_at', '2026-12-27T00:30:00+07:00', 'request_id', gen_random_uuid())));
+  r := public.topup_outside_report('2026-12-26', '2026-12-27');
+  select e into d from jsonb_array_elements(r->'by_day') e where e->>'d' = '2026-12-26';
+  perform pg_temp.sama('pesanan 26 Des', (d->>'orders')::integer, 1);
+  select e into d from jsonb_array_elements(r->'by_day') e where e->>'d' = '2026-12-27';
+  perform pg_temp.sama('pesanan 27 Des', (d->>'orders')::integer, 2);
+
+  -- Kerugian: koreksi yang dibatalkan tidak dihitung, koin hangus pada tanggal batal.
+  select sum(cost) into hangus from public.topup_outside_orders where status = 'cancelled' and not coins_returned;
+  l := pg_temp.ok('koreksi', public.topup_supplier_calibrate(jsonb_build_object('supplier_id', s, 'action', 'correction', 'request_id', gen_random_uuid(),
+    'expect', (select coins from public.topup_suppliers where id = s), 'actual', (select coins - 1000 from public.topup_suppliers where id = s))));
+  v := -(select value from public.topup_supplier_ledger where id = (l->>'id')::bigint);
+  r := public.topup_outside_report(hari, hari);
+  perform pg_temp.sama('rugi koreksi', (r->'adjust'->>'correction_loss')::bigint, v);
+  perform pg_temp.sama('rugi hangus', (r->'adjust'->>'cancel_loss')::bigint, hangus);
+  perform pg_temp.ok('batal koreksi', public.topup_supplier_void((l->>'id')::bigint, gen_random_uuid()));
+  r := public.topup_outside_report(hari, hari);
+  perform pg_temp.sama('koreksi batal', (r->'adjust'->>'correction_loss')::bigint, 0::bigint);
+
+  -- Rincian gabungan sama dengan jumlah kedua laporan.
+  r := public.topup_outside_report('2026-12-20', '2027-01-20');
+  l := public.topup_report('2026-12-20', '2027-01-20');
+  perform pg_temp.sama('omzet per supplier', (select sum((e->>'revenue')::bigint) from jsonb_array_elements(r->'by_supplier') e),
+    ((l->'money'->>'revenue')::bigint + (r->'money'->>'revenue')::bigint)::numeric);
+  perform pg_temp.sama('laba per marketplace', (select sum((e->>'profit')::bigint) from jsonb_array_elements(r->'by_platform') e),
+    ((l->'money'->>'profit')::bigint + (r->'money'->>'profit')::bigint)::numeric);
+  select e into d from jsonb_array_elements(r->'by_platform') e where e->>'name' = 'Eragim';
+  perform pg_temp.sama('Eragim dari dua sumber', (d->>'orders')::integer, 2);
+
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000b0a3"}', true);
+  perform pg_temp.sama('viewer membaca laporan', (public.topup_outside_report('2026-12-27', '2026-12-27')->'totals'->>'success')::integer, 2);
+  begin perform public.topup_outside_report('2026-12-27', '2026-12-26'); raise exception 'GAGAL: rentang terbalik';
+  exception when raise_exception then if sqlerrm like 'GAGAL%' then raise; end if; end;
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000b0a4"}', true);
+  perform pg_temp.ditolak('select public.topup_outside_report(''2026-12-27'', ''2026-12-27'')');
+  raise notice 'LULUS: laporan luar';
+end $$;
+reset role;
+reset request.jwt.claims;
+
+-- ─── Rollback dan pasang ulang ──────────────────────────────────────────────
+set client_min_messages = warning;
+\i supabase/topup-supplier-rollback.sql
+do $$ begin
+  if to_regclass('public.topup_suppliers') is not null or exists (select 1 from pg_proc where proname ~ '^topup_(supplier|outside|funds|payout)') then
+    raise exception 'GAGAL: rollback menyisakan objek'; end if;
+  if (select count(*) from public.topup_orders where invoice like 'VT261226SPLR%') <> 4 then raise exception 'GAGAL: rollback menghapus pesanan Sancay'; end if;
+end $$;
+\i supabase/topup-supplier.sql
+delete from public.topup_orders where invoice like 'VT261226SPLR%';
+set client_min_messages = notice;
+do $$ begin
+  if to_regclass('public.topup_funds') is null then raise exception 'GAGAL: pasang ulang'; end if;
+  raise notice 'LULUS: rollback supplier & pasang ulang';
+end $$;
