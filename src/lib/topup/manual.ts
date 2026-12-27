@@ -14,6 +14,12 @@ export function susunPilihan(rows: { slug: string; name: string; group_name: str
   })).sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
 }
 
+/** Teks region untuk pilihan dan tombol salin: "Asia Tenggara (Nama game)". */
+export const labelRegion = (r: { label: string; name: string }) => (r.label === r.name ? r.name : `${r.label} (${r.name})`);
+
+/** Teks tombol salin region dan nominal, untuk ditempel saat menulis judul dan deskripsi produk. */
+export const teksSalin = (region: { label: string; name: string }, nominal: string) => `${labelRegion(region)}\n\n${nominal}`;
+
 export interface ProdukManual { id: number; name: string; denom_label: string | null; cost: number; price: number; price_override: number | null; in_stock: boolean }
 
 /** Harga normal toko, tanpa flash sale dan voucher. Tidak pernah di bawah modal. */

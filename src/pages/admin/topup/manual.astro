@@ -43,6 +43,10 @@ const LABEL = 'block text-sm mb-1';
         <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/60">Harus sama dengan region akun pembeli.</p></div>
       <div class="k-toko sm:col-span-2"><label class={LABEL} for="produk">Nominal</label><select id="produk" class={INPUT} disabled><option value="">Pilih game dulu</option></select></div>
       <p id="harga" class="text-xs text-ink-500 dark:text-cream-300/60 sm:col-span-2"></p>
+      <div id="k-salin" class="hidden sm:col-span-2"><div class="flex flex-wrap gap-3">
+        <button type="button" id="b-salin-region" class={BTN}>Salin region dan nominal</button>
+        <button type="button" id="b-salin-nominal" class={BTN}>Salin nominal</button>
+      </div></div>
       <div><label class={LABEL} for="target" id="l-target">ID akun</label><input id="target" maxlength="64" class={INPUT} autocomplete="off" /></div>
       <div id="k-zone" class="hidden"><label class={LABEL} for="zone" id="l-zone">Server atau zone</label><input id="zone" maxlength="32" class={INPUT} autocomplete="off" /></div>
       <div class="sm:col-span-2"><label class={LABEL} for="platform">Dijual lewat</label><select id="platform" class={INPUT}><option value="">Langsung ke pembeli, tanpa fee</option></select></div>
@@ -100,7 +104,7 @@ const LABEL = 'block text-sm mb-1';
   import { nickname, STATUS_LABEL } from '@/lib/topup/client';
   import { cleanTarget, riotError } from '../../../../supabase/functions/_shared/topup/account-id';
   import { cocokCari } from '@/lib/topup/groups';
-  import { feePlatform, hargaToko, jualMinimal, peringatan, saranHarga, susunPilihan, type PilihanGame, type Platform, type ProdukManual } from '@/lib/topup/manual';
+  import { feePlatform, hargaToko, jualMinimal, labelRegion, peringatan, saranHarga, susunPilihan, teksSalin, type PilihanGame, type Platform, type ProdukManual } from '@/lib/topup/manual';
   import { adaRegion, kesimpulan, saringSancay, uraiGame, uraiNominal, type GameSancay, type HasilCari, type ProdukPack } from '@/lib/topup/cari-pack';
   import { busyWait } from '../../../../supabase/functions/_shared/topup/logic';
 
@@ -129,6 +133,8 @@ const LABEL = 'block text-sm mb-1';
     el('b-salin').addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(el('b-salin').dataset.harga ?? ''); el('b-salin').textContent = 'Tersalin'; } catch { el('b-salin').textContent = 'Tidak bisa menyalin, ketik manual'; }
     });
+    el('b-salin-region').addEventListener('click', () => void salinProduk(true));
+    el('b-salin-nominal').addEventListener('click', () => void salinProduk(false));
     el('pf-daftar').addEventListener('submit', simpanPlatform);
     void muatPlatform();
     el('cp-f').addEventListener('submit', (ev) => { ev.preventDefault(); void cariPack(); });
@@ -172,7 +178,7 @@ const LABEL = 'block text-sm mb-1';
   function tampilRegion() {
     const list = game()?.region ?? [];
     el('region').innerHTML = (list.length > 1 ? '<option value="">Pilih region</option>' : '')
-      + list.map((r) => `<option value="${esc(r.slug)}">${esc(r.label)}${r.label === r.name ? '' : ` (${esc(r.name)})`}</option>`).join('');
+      + list.map((r) => `<option value="${esc(r.slug)}">${esc(labelRegion(r))}</option>`).join('');
     tampil('k-region', list.length > 1);
     void muatProduk();
   }
@@ -216,7 +222,26 @@ const LABEL = 'block text-sm mb-1';
     const p = khusus?.p ?? dipilih();
     el('harga').textContent = p ? `Modal ${rp(p.cost)}, harga toko ${rp(hargaToko(p))}.` : '';
     inp('terima').value = p ? String(hargaToko(p)) : '';
+    tampil('k-salin', Boolean(p));
+    teksTombolSalin();
     hitungFee();
+  }
+
+  function teksTombolSalin() {
+    el('b-salin-region').textContent = 'Salin region dan nominal';
+    el('b-salin-nominal').textContent = 'Salin nominal';
+  }
+
+  // Nominal dari Cari di semua pack memakai nama game katalog dan variannya.
+  async function salinProduk(denganRegion: boolean) {
+    const k = khusus?.p;
+    const r = k ? { label: k.variant || k.game_name, name: k.game_name } : region();
+    const p = k ?? dipilih();
+    if (!r || !p) return;
+    const nominal = p.denom_label || p.name;
+    const b = el(denganRegion ? 'b-salin-region' : 'b-salin-nominal');
+    teksTombolSalin(); // "Tersalin" hanya di tombol yang terakhir ditekan
+    try { await navigator.clipboard.writeText(denganRegion ? teksSalin(r, nominal) : nominal); b.textContent = 'Tersalin'; } catch { b.textContent = 'Tidak bisa menyalin, salin manual'; }
   }
 
   // ─── Fee platform (docs/TOPUP.md §3l) ─────────────────────────────────────
