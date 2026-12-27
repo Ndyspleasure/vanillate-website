@@ -129,3 +129,69 @@ begin
 end $$;
 reset role;
 reset request.jwt.claims;
+
+-- ─── Pesanan luar ───────────────────────────────────────────────────────────
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000b0a1"}';
+do $$
+declare
+  s integer := (select id from public.topup_suppliers where name = 'RierBux');
+  e integer := (select id from public.topup_platforms where name = 'Eragim');
+  r jsonb; a bigint; b bigint; base jsonb; o public.topup_outside_orders; x public.topup_suppliers;
+begin
+  perform pg_temp.ok('isi saldo', public.topup_supplier_topup(jsonb_build_object('supplier_id', s, 'paid', 151057, 'coins', 151050,
+    'occurred_at', '2026-12-27T13:23:00+07:00', 'request_id', gen_random_uuid())));
+  base := jsonb_build_object('supplier_id', s, 'supplier_ref', 'RB-CONTOH1', 'platform_id', e, 'platform_ref', 'ERG/TR-1',
+    'game', 'Roblox', 'product', '200 Robux', 'sale', 32000, 'fee', 960, 'coins', 27800,
+    'occurred_at', '2026-12-27T13:17:00+07:00', 'request_id', '00000000-0000-4000-8000-00000000b010');
+  r := pg_temp.ok('pesanan acuan', public.topup_outside_create(base));
+  a := (r->>'id')::bigint;
+  select * into o from public.topup_outside_orders where id = a;
+  perform pg_temp.sama('modal acuan', o.cost, 27801::bigint);
+  perform pg_temp.sama('nama platform disalin', o.platform_name, 'Eragim'::text);
+  select * into x from public.topup_suppliers where id = s;
+  perform pg_temp.sama('sisa koin', x.coins, 123250::numeric(16,2));
+  perform pg_temp.sama('sisa nilai', x.value, 123256::bigint);
+  r := pg_temp.ok('kunci sama', public.topup_outside_create(base));
+  perform pg_temp.sama('pesanan yang sama', (r->>'id')::bigint, a);
+
+  -- Bonus review tertaut ke pesanan: laba pesanan lama tetap, modal berikutnya turun.
+  perform pg_temp.ok('bonus pesanan asing', public.topup_supplier_bonus(jsonb_build_object('supplier_id', s, 'coins', 100, 'reason', 'review', 'order_id', 999999, 'request_id', gen_random_uuid())), false);
+  perform pg_temp.ok('bonus review', public.topup_supplier_bonus(jsonb_build_object('supplier_id', s, 'coins', 100, 'reason', 'review', 'order_id', a, 'request_id', gen_random_uuid())));
+  perform pg_temp.sama('modal lama tetap', (select cost from public.topup_outside_orders where id = a), 27801::bigint);
+
+  base := base - 'request_id';
+  perform pg_temp.ok('marketplace kembar', public.topup_outside_create(base || jsonb_build_object('platform_ref', ' erg/tr-1 ', 'supplier_ref', 'LAIN', 'request_id', gen_random_uuid())), false);
+  perform pg_temp.ok('supplier kembar', public.topup_outside_create(base || jsonb_build_object('platform_ref', 'ERG/TR-2', 'supplier_ref', 'rb-contoh1', 'request_id', gen_random_uuid())), false);
+  perform pg_temp.ok('koin kurang', public.topup_outside_create(base || jsonb_build_object('platform_ref', 'ERG/TR-2', 'supplier_ref', 'RB-2', 'coins', 123351, 'request_id', gen_random_uuid())), false);
+  perform pg_temp.ok('fee berlebih', public.topup_outside_create(base || jsonb_build_object('platform_ref', 'ERG/TR-2', 'supplier_ref', 'RB-2', 'fee', 32001, 'request_id', gen_random_uuid())), false);
+  perform pg_temp.ok('tanpa nomor marketplace', public.topup_outside_create(base || jsonb_build_object('platform_ref', ' ', 'supplier_ref', 'RB-2', 'request_id', gen_random_uuid())), false);
+  perform pg_temp.sama('saldo tidak tersentuh', (select coins from public.topup_suppliers where id = s), 123350::numeric(16,2));
+
+  r := pg_temp.ok('pesanan kedua', public.topup_outside_create(base || jsonb_build_object('platform_ref', 'ERG/TR-2', 'supplier_ref', 'RB-2', 'request_id', gen_random_uuid())));
+  b := (r->>'id')::bigint;
+  perform pg_temp.sama('modal setelah bonus', (select cost from public.topup_outside_orders where id = b), 27779::bigint);
+
+  -- Batal dengan koin kembali, lalu nomor yang sama boleh dipakai lagi.
+  perform pg_temp.ok('batal koin kembali', public.topup_outside_cancel(b, true, 'dibatalkan'));
+  select * into x from public.topup_suppliers where id = s;
+  perform pg_temp.sama('koin kembali', x.coins, 123350::numeric(16,2));
+  perform pg_temp.sama('nilai kembali', x.value, 123256::bigint);
+  perform pg_temp.ok('batal dua kali', public.topup_outside_cancel(b, true, null), false);
+  r := pg_temp.ok('nomor dipakai lagi', public.topup_outside_create(base || jsonb_build_object('platform_ref', 'ERG/TR-2', 'supplier_ref', 'RB-2', 'request_id', gen_random_uuid())));
+  -- Batal dengan koin hangus: saldo tetap.
+  perform pg_temp.ok('batal koin hangus', public.topup_outside_cancel((r->>'id')::bigint, false, null));
+  perform pg_temp.sama('koin hangus', (select coins from public.topup_suppliers where id = s), 95550::numeric(16,2));
+  -- Tanpa marketplace: fee selalu 0, nomor tidak wajib.
+  r := pg_temp.ok('langsung ke pembeli', public.topup_outside_create(base || jsonb_build_object('platform_id', null, 'platform_ref', null, 'supplier_ref', null, 'coins', 50, 'sale', 100, 'request_id', gen_random_uuid())));
+  perform pg_temp.sama('fee langsung', (select fee from public.topup_outside_orders where id = (r->>'id')::bigint), 0::bigint);
+  perform pg_temp.ok('batal langsung', public.topup_outside_cancel((r->>'id')::bigint, true, null));
+
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000b0a2"}', true);
+  perform pg_temp.ditolak('select public.topup_outside_create(''{}'')');
+  perform pg_temp.ditolak('select public.topup_outside_cancel(1, true, null)');
+  if exists (select 1 from public.topup_outside_orders) then raise exception 'GAGAL: editor membaca pesanan luar'; end if;
+  raise notice 'LULUS: pesanan luar';
+end $$;
+reset role;
+reset request.jwt.claims;
