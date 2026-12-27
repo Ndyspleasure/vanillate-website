@@ -67,7 +67,7 @@ const LABEL = 'block text-sm mb-1';
 
     <details id="atur-fee" class="hidden rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5">
       <summary class="cursor-pointer font-semibold">Atur fee platform</summary>
-      <p class="mt-2 text-sm text-ink-500 dark:text-cream-300/60">Isi sesuai potongan di akun seller kamu. Fee persen dihitung dari harga jual, lalu ditambah fee tetap. Tulis 0 bila tidak ada. Perubahan hanya berlaku untuk order baru.</p>
+      <p class="mt-2 text-sm text-ink-500 dark:text-cream-300/60">Isi sesuai potongan di akun seller kamu. Fee persen dihitung dari harga jual, lalu ditambah fee tetap. Tulis 0 bila tidak ada. Lama tahan adalah jumlah hari dana ditahan sebelum bisa dicairkan, dipakai di Dana Marketplace, dan boleh dikosongkan. Perubahan fee hanya berlaku untuk order baru.</p>
       <div id="pf-daftar" class="mt-4 space-y-4"></div>
       <p id="pf-pesan" class="mt-3 text-sm" role="status"></p>
     </details>
@@ -245,7 +245,8 @@ const LABEL = 'block text-sm mb-1';
   }
 
   // ─── Fee platform (docs/TOPUP.md §3l) ─────────────────────────────────────
-  let platforms: Platform[] = [];
+  let platforms: (Platform & { hold_days?: number | null })[] = [];
+  let adaTahan = false;
   /** Platform terpilih. Bagian kedua gabungan tanpa fee tetap, karena di marketplace hanya satu transaksi. */
   const platform = () => {
     const x = platforms.find((q) => String(q.id) === el<HTMLSelectElement>('platform').value);
@@ -253,18 +254,21 @@ const LABEL = 'block text-sm mb-1';
   };
 
   async function muatPlatform() {
-    const { data, error } = await getSupabase()!.from('topup_platforms').select('id,name,fee_pct,fee_flat,active').order('id');
+    const { data, error } = await getSupabase()!.from('topup_platforms').select('*').order('id');
     if (error) { el('pf-pesan').textContent = pesanError(error); return; }
     platforms = (data ?? []) as Platform[];
+    // Kolom Lama tahan ada setelah supabase/topup-supplier.sql terpasang (§3m).
+    adaTahan = platforms.some((q) => 'hold_days' in q);
     const s = el<HTMLSelectElement>('platform');
     const lama = s.value;
     s.innerHTML = '<option value="">Langsung ke pembeli, tanpa fee</option>' + platforms.filter((x) => x.active)
       .map((x) => `<option value="${x.id}" ${x.fee_pct === null ? 'disabled' : ''}>${esc(x.name)}${x.fee_pct === null ? ' (fee belum diatur)' : ''}</option>`).join('');
     if ([...s.options].some((o) => o.value === lama && !o.disabled)) s.value = lama;
-    const kotak = (x: Partial<Platform>) => `<form data-id="${x.id ?? ''}" class="grid items-end gap-3 sm:grid-cols-[1fr_7rem_8rem_auto_auto]" novalidate>
+    const kotak = (x: Partial<(typeof platforms)[number]>) => `<form data-id="${x.id ?? ''}" class="grid items-end gap-3 ${adaTahan ? 'sm:grid-cols-[1fr_5rem_7rem_7rem_auto_auto]' : 'sm:grid-cols-[1fr_7rem_8rem_auto_auto]'}" novalidate>
       <label class="text-sm">${x.id ? 'Platform' : 'Platform baru'}<input name="name" maxlength="40" value="${esc(x.name ?? '')}" class="${el('platform').className}" /></label>
       <label class="text-sm">Fee (%)<input name="pct" type="number" min="0" max="90" step="0.01" inputmode="decimal" value="${x.fee_pct ?? ''}" class="${el('platform').className}" /></label>
       <label class="text-sm">Fee tetap (Rp)<input name="flat" type="number" min="0" step="1" inputmode="numeric" value="${x.fee_flat ?? 0}" class="${el('platform').className}" /></label>
+      ${adaTahan ? `<label class="text-sm">Lama tahan (hari)<input name="tahan" type="number" min="0" max="90" step="1" inputmode="numeric" value="${x.hold_days ?? ''}" class="${el('platform').className}" /></label>` : ''}
       <label class="flex items-center gap-2 py-2 text-sm"><input name="active" type="checkbox" ${x.active === false ? '' : 'checked'} />Aktif</label>
       <button class="rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60">${x.id ? 'Simpan' : 'Tambah'}</button></form>`;
     el('pf-daftar').innerHTML = [...platforms, {}].map(kotak).join('');
@@ -281,7 +285,9 @@ const LABEL = 'block text-sm mb-1';
     if (isi('name').length < 2) return kabar('Isi nama platform.');
     if (!isi('pct') || !(pct >= 0 && pct <= 90)) return kabar('Isi fee persen dari 0 sampai 90.');
     if (!Number.isInteger(flat) || flat < 0 || flat > 1_000_000) return kabar('Fee tetap harus Rp0 sampai Rp1.000.000.');
-    const row = { name: isi('name'), fee_pct: pct, fee_flat: flat, active: (f.elements.namedItem('active') as HTMLInputElement).checked };
+    const tahan = adaTahan && isi('tahan') !== '' ? Number(isi('tahan')) : null;
+    if (tahan !== null && (!Number.isInteger(tahan) || tahan < 0 || tahan > 90)) return kabar('Lama tahan harus 0 sampai 90 hari, atau dikosongkan.');
+    const row = { name: isi('name'), fee_pct: pct, fee_flat: flat, active: (f.elements.namedItem('active') as HTMLInputElement).checked, ...(adaTahan ? { hold_days: tahan } : {}) };
     const t = getSupabase()!.from('topup_platforms');
     f.querySelector('button')!.disabled = true;
     const { data, error } = f.dataset.id
@@ -291,7 +297,7 @@ const LABEL = 'block text-sm mb-1';
     if (error) return kabar(error.code === '23505' ? 'Nama platform itu sudah ada.' : pesanError(error));
     if (!data?.length) return kabar('Fee tidak tersimpan. Hanya owner yang bisa mengubahnya.');
     await muatPlatform();
-    kabar(`Fee ${row.name} tersimpan.`);
+    kabar(`Pengaturan ${row.name} tersimpan.`);
   }
 
   function hitungFee() {

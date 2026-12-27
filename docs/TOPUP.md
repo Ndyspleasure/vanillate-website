@@ -477,6 +477,44 @@ lain dipotong fee, jadi laba harus dihitung setelah fee.
 - Pembeli tidak melihat fee (`publicOrder`). Biaya: satu SELECT kecil saat halaman dibuka.
 - Urutan pasang: `supabase/topup.sql`, Edge Function `topup-admin`, baru website.
 
+### 3m. Supplier luar, kalibrasi, dan dana marketplace
+
+Untuk pesanan yang dipenuhi lewat supplier selain Sancay (contoh RierBux).
+Keputusan pemilik 2026-12-27: lacak saldo supplier **dan** dana marketplace, bonus
+review ikut dicatat. Rancangan: `docs/superpowers/specs/2026-12-27-supplier-kalibrasi-design.md`.
+Skema `supabase/topup-supplier.sql` (dan rollback), tes `supabase/tests/topup-supplier.test.sql`.
+
+| Halaman (owner) | Isi |
+|---|---|
+| `/admin/topup/supplier` | Saldo per supplier, catat top up dan bonus, kalibrasi, riwayat |
+| `/admin/topup/luar` | Catat pesanan luar, 100 pesanan terakhir, batalkan |
+| `/admin/topup/dana` | Dana ditahan, bisa dicairkan, sudah cair |
+| `/admin/topup/laporan` | Sancay dan luar digabung (semua admin, agregat) |
+
+- **Modal rata-rata bergerak.** Modal pesanan = nilai saldo x koin terpakai / koin
+  tersisa saat itu, dibulatkan ke rupiah. Bonus bernilai Rp0, jadi menurunkan modal
+  pesanan berikutnya, bukan yang lama. Contoh: Rp151.057 = 151.050 RC, pesanan
+  27.800 RC bermodal Rp27.801.
+- **Buku `topup_supplier_ledger` hanya bisa ditambah** (trigger). Salah ketik
+  dibatalkan dari catatan terakhir yang masih berlaku. Pesanan dibatalkan di Pesanan
+  Luar, dengan saldo kembali atau hangus (menjadi kerugian).
+- **Kalibrasi** membandingkan saldo asli dengan catatan. Lebih = bonus atau koreksi Rp0.
+  Kurang = pesanan yang lupa, atau koreksi yang menjadi kerugian.
+- **Anti dobel:** `request_id` per formulir, nomor pesanan unik per marketplace dan per
+  supplier selama pesanannya tidak batal. Baris supplier dikunci, saldo tidak bisa minus.
+- **Dana marketplace** dihitung dari pesanan luar dan Order Manual yang berhasil lewat
+  platform. Bisa dicairkan = tanggal pesanan (WIB) + `topup_platforms.hold_days`, yang
+  diatur di Order Manual › Atur fee platform (Eragim 14 hari, lainnya kosong). Satu
+  pencairan berisi banyak pesanan dari satu platform, selisihnya masuk Laporan.
+- **Laba akhir** = laba pesanan + selisih pencairan - kerugian koreksi - modal hangus.
+- **Keamanan:** tabel RLS, dibaca owner saja, ditulis hanya lewat RPC yang memeriksa
+  `is_owner()`. Laporan agregat memeriksa `is_admin()`. Tanpa secret dan Edge Function.
+- **Biaya:** Supplier 2 query saat dibuka, Pesanan Luar 3, Dana 1 per tab, Laporan 1 RPC
+  tambahan per klik, simpan 1 RPC lalu muat ulang. Daftar maks. 100 baris, tanpa polling
+  dan cron. Toko publik tidak menambah query.
+- **Urutan pasang:** `supabase/topup-supplier.sql` lalu website. Sebelum SQL terpasang,
+  Laporan tetap tampil tanpa pesanan luar dan Order Manual berjalan seperti biasa.
+
 ## 4. Biaya sumber daya
 
 - **Tanpa polling latar.** Tidak ada cron yang memanggil Sancay atau Duitku.

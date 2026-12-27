@@ -1,0 +1,163 @@
+---
+// Top Up: Dana Marketplace (khusus owner). Uang hasil jualan yang masih ditahan
+// platform sampai cair, dari Order Manual dan Pesanan Luar. docs/TOPUP.md §3m.
+import AdminLayout from '@layouts/AdminLayout.astro';
+import AdminPageHeader from '@components/AdminPageHeader.astro';
+const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500 disabled:opacity-60';
+const TAB = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-4 text-left hover:bg-ink-900/5 dark:hover:bg-cream-100/5 aria-pressed:border-amber-500';
+const UTAMA = 'rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-ink-900 hover:bg-amber-400 disabled:opacity-60';
+const LABEL = 'block text-sm mb-1';
+const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5';
+---
+
+<AdminLayout title="Top Up: Dana Marketplace" active="topup-dana">
+  <AdminPageHeader eyebrow="Top Up" title="Dana Marketplace" description="Hasil jualan di marketplace yang belum masuk rekeningmu. Centang pesanan yang cair, lalu isi uang yang benar-benar diterima." />
+  <div class="px-6 lg:px-10 py-8 max-w-4xl space-y-6">
+    <p id="kunci" class={`hidden ${KOTAK} text-sm`}>Halaman ini hanya untuk owner, karena berisi pemasukan toko.</p>
+    <div id="isi" class="hidden space-y-6">
+      <div class="grid gap-3 sm:grid-cols-3" role="group" aria-label="Status dana">
+        <button type="button" data-tab="held" class={TAB}><span class="text-sm">Ditahan</span><span id="n-held" class="block mt-1 font-semibold"></span></button>
+        <button type="button" data-tab="ready" class={TAB}><span class="text-sm">Bisa dicairkan</span><span id="n-ready" class="block mt-1 font-semibold"></span></button>
+        <button type="button" data-tab="paid" class={TAB}><span class="text-sm">Sudah cair</span><span id="n-paid" class="block mt-1 font-semibold"></span></button>
+      </div>
+      <p id="pesan" class="text-sm" role="status"></p>
+      <div id="daftar"></div>
+      <form id="f" class={`hidden ${KOTAK} grid gap-4 sm:grid-cols-2`} novalidate>
+        <p id="f-ringkas" class="text-sm font-semibold sm:col-span-2" role="status"></p>
+        <div><label class={LABEL} for="received">Uang yang diterima (Rp)</label><input id="received" inputmode="numeric" class={INPUT} autocomplete="off" /></div>
+        <div><label class={LABEL} for="received_on">Tanggal diterima</label><input id="received_on" type="date" class={INPUT} /></div>
+        <div class="sm:col-span-2"><label class={LABEL} for="note">Catatan (opsional)</label><input id="note" maxlength="300" class={INPUT} autocomplete="off" /></div>
+        <p id="f-selisih" class="text-sm sm:col-span-2" role="status"></p>
+        <div class="sm:col-span-2"><button id="b-simpan" class={UTAMA}>Catat pencairan</button></div>
+      </form>
+    </div>
+  </div>
+</AdminLayout>
+
+<script>
+  import { esc, stateBlock } from '@/lib/admin-ui';
+  import { rp } from '@/lib/topup/admin';
+  import { angka, keWib } from '@/lib/topup/supplier';
+  import { baca, catat } from '@/lib/topup/supplier-admin';
+
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const inp = (id: string) => el<HTMLInputElement>(id);
+  const pesan = (t: string) => { el('pesan').textContent = t; };
+  /** "2027-01-10" menjadi "10 Jan 2027", tanpa geser zona waktu. */
+  const hari = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+  interface Baris { key: string; platform: string; ref: string | null; product: string; expected: number; sold_at: string; available_on: string | null }
+  let tab = 'ready';
+  let rows: Baris[] = [];
+  let kunci = crypto.randomUUID();
+  const dipilih = () => rows.filter((r) => el('daftar').querySelector<HTMLInputElement>(`input[data-pilih="${CSS.escape(r.key)}"]`)?.checked);
+
+  document.addEventListener('admin:ready', (e) => {
+    if ((e as CustomEvent).detail?.role !== 'owner') { el('kunci').classList.remove('hidden'); return; }
+    el('isi').classList.remove('hidden');
+    inp('received_on').value = keWib(new Date()).slice(0, 10);
+    document.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => { pesan(''); void muat(b.dataset.tab!); }));
+    el('daftar').addEventListener('change', (ev) => { if ((ev.target as HTMLElement).dataset.pilih) hitung(); });
+    el('daftar').addEventListener('submit', simpanTanggal);
+    el('daftar').addEventListener('click', batalkan);
+    el('f').addEventListener('input', hitung);
+    el('f').addEventListener('submit', cairkan);
+    void muat(tab);
+  });
+
+  async function muat(ke: string) {
+    tab = ke;
+    document.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tab === tab)));
+    const box = el('daftar');
+    box.innerHTML = stateBlock('loading', '');
+    rows = [];
+    hitung();
+    const { data, error } = await baca('topup_funds_list', { p_state: ke });
+    if (ke !== tab) return; // tab sudah diganti saat memuat
+    if (error) { box.innerHTML = stateBlock('error', error); return; }
+    const t = data.totals;
+    for (const k of ['held', 'ready']) el(`n-${k}`).textContent = `${rp(t[k].expected)} dari ${t[k].count} pesanan`;
+    el('n-paid').textContent = `${rp(t.paid.received)} dari ${t.paid.count} pesanan`;
+    if (tab === 'paid') return tampilCair(data.payouts);
+    rows = data.rows;
+    if (!rows.length) { box.innerHTML = stateBlock('empty', tab === 'held' ? 'Tidak ada dana yang ditahan.' : 'Belum ada dana yang bisa dicairkan.'); return; }
+    box.innerHTML = `<ul class="divide-y divide-ink-900/5 dark:divide-cream-100/5 text-sm">${rows.map((r) => `<li class="flex items-start gap-3 py-3">
+        <input type="checkbox" data-pilih="${esc(r.key)}" aria-label="Pilih ${esc(r.product)}" class="mt-1 h-5 w-5 shrink-0" />
+        <div class="min-w-0 flex-1 [overflow-wrap:anywhere]"><p class="font-medium">${esc(r.product)}</p>
+          <p class="text-xs text-ink-500 dark:text-cream-300/60">${esc(r.platform)}${r.ref ? ` ${esc(r.ref)}` : ''}</p>
+          <details class="mt-1"><summary class="cursor-pointer text-xs">${r.available_on ? `Bisa dicairkan ${hari(r.available_on)}` : 'Tanggal cair belum diatur'}</summary>
+            <form data-key="${esc(r.key)}" class="mt-2 flex flex-wrap items-end gap-3" novalidate>
+              <label class="text-xs">Tanggal bisa dicairkan<input type="date" value="${r.available_on ?? ''}" class="${inp('note').className} mt-1" /></label>
+              <button class="py-2 underline disabled:opacity-60">Simpan tanggal</button></form>
+            <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/60">Kosongkan untuk kembali ke hitungan otomatis.</p></details></div>
+        <p class="shrink-0 font-semibold">${rp(r.expected)}</p></li>`).join('')}</ul>
+      ${t[tab].count > rows.length ? `<p class="mt-2 text-xs text-ink-500 dark:text-cream-300/60">Menampilkan ${rows.length} pesanan pertama dari ${t[tab].count}.</p>` : ''}`;
+  }
+
+  function tampilCair(payouts: any[]) {
+    el('daftar').innerHTML = !payouts.length ? stateBlock('empty', 'Belum ada pencairan yang dicatat.')
+      : `<ul class="divide-y divide-ink-900/5 dark:divide-cream-100/5 text-sm">${payouts.map((p) => {
+        const beda = p.received - p.expected;
+        return `<li class="flex items-start gap-3 py-3"><div class="min-w-0 flex-1 [overflow-wrap:anywhere]"><p class="font-medium">${esc(p.platform)}, ${hari(p.received_on)}</p>
+          <p class="text-xs text-ink-500 dark:text-cream-300/60">${p.count} pesanan: ${(p.refs ?? []).map(esc).join(', ')}${p.note ? `<br>${esc(p.note)}` : ''}</p>
+          <button type="button" data-batal="${p.id}" class="mt-1 py-1 text-xs underline disabled:opacity-60">Batalkan pencairan</button></div>
+          <div class="shrink-0 text-right"><p class="font-semibold">${rp(p.received)}</p><p class="text-xs">${beda === 0 ? 'Sesuai perkiraan' : `${beda < 0 ? 'Kurang' : 'Lebih'} ${rp(Math.abs(beda))}`}</p></div></li>`;
+      }).join('')}</ul>`;
+  }
+
+  /** Satu pencairan hanya untuk satu platform, jadi platform lain dimatikan setelah centang pertama. */
+  function hitung() {
+    const pilih = dipilih();
+    const platform = pilih[0]?.platform;
+    for (const r of rows) {
+      const c = el('daftar').querySelector<HTMLInputElement>(`input[data-pilih="${CSS.escape(r.key)}"]`);
+      if (c) c.disabled = !!platform && r.platform !== platform;
+    }
+    el('f').classList.toggle('hidden', !pilih.length);
+    const harap = pilih.reduce((a, r) => a + r.expected, 0);
+    el('f-ringkas').textContent = pilih.length ? `${pilih.length} pesanan ${platform}, perkiraan diterima ${rp(harap)}` : '';
+    const terima = angka(inp('received').value);
+    const beda = terima === null ? null : terima - harap;
+    el('f-selisih').textContent = beda === null ? '' : beda === 0 ? 'Sesuai perkiraan.'
+      : `${beda < 0 ? 'Kurang' : 'Lebih'} ${rp(Math.abs(beda))} dari perkiraan. Selisih ini masuk Laporan${beda < 0 ? ', misalnya biaya penarikan' : ''}.`;
+  }
+
+  async function cairkan(ev: Event) {
+    ev.preventDefault();
+    const received = angka(inp('received').value);
+    if (received === null) { el('f-selisih').textContent = 'Isi uang yang diterima dengan angka, misalnya 28.040.'; return; }
+    if (!inp('received_on').value) { el('f-selisih').textContent = 'Isi tanggal uangnya diterima.'; return; }
+    const b = el<HTMLButtonElement>('b-simpan');
+    b.disabled = true;
+    const r = await catat('topup_payout_create', { p: { keys: dipilih().map((x) => x.key), received, received_on: inp('received_on').value, note: inp('note').value, request_id: kunci } });
+    b.disabled = false;
+    if (!r.ok) { el('f-selisih').textContent = r.error!; return; }
+    kunci = crypto.randomUUID();
+    inp('received').value = '';
+    inp('note').value = '';
+    await muat(tab);
+    pesan(r.repeat ? 'Pencairan ini sudah tersimpan dari percobaan sebelumnya. Periksa tab Sudah cair.' : 'Pencairan tercatat.');
+  }
+
+  async function simpanTanggal(ev: Event) {
+    ev.preventDefault();
+    const f = ev.target as HTMLFormElement;
+    const b = f.querySelector('button')!;
+    b.disabled = true;
+    const r = await catat('topup_funds_date', { p_key: f.dataset.key, p_date: f.querySelector('input')!.value || null });
+    b.disabled = false;
+    if (!r.ok) return pesan(r.error!);
+    await muat(tab);
+    pesan('Tanggal tersimpan.');
+  }
+
+  async function batalkan(ev: Event) {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-batal]');
+    if (!b || !confirm('Batalkan pencairan ini? Pesanannya kembali ke daftar dana yang belum cair.')) return;
+    b.disabled = true;
+    const r = await catat('topup_payout_void', { p_id: Number(b.dataset.batal) });
+    if (!r.ok) { b.disabled = false; return pesan(r.error!); }
+    await muat(tab);
+    pesan('Pencairan dibatalkan.');
+  }
+</script>
