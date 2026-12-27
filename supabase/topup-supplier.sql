@@ -357,9 +357,13 @@ declare o public.topup_outside_orders;
 begin
   perform public.topup_supplier_guard();
   if p_coins_returned is null then return jsonb_build_object('ok', false, 'error', 'Pilih apakah saldo supplier kembali atau hangus.'); end if;
+  perform pg_advisory_xact_lock(hashtext('topup_payout'));
   select * into o from public.topup_outside_orders where id = p_id for update;
   if o.id is null then return jsonb_build_object('ok', false, 'error', 'Pesanan tidak ditemukan.'); end if;
   if o.status <> 'success' then return jsonb_build_object('ok', false, 'error', 'Pesanan ini sudah dibatalkan.'); end if;
+  if exists (select 1 from public.topup_funds where order_id = o.id and payout_id is not null) then
+    return jsonb_build_object('ok', false, 'error', 'Dana pesanan ini sudah dicatat cair. Batalkan pencairannya dulu di Dana Marketplace.');
+  end if;
   update public.topup_outside_orders
      set status = 'cancelled', coins_returned = p_coins_returned, cancelled_at = now(),
          note = nullif(left(concat_ws('. ', note, nullif(btrim(p_note), '')), 300), '')
@@ -373,12 +377,174 @@ begin
 end;
 $$;
 
+-- ─── Dana marketplace sampai cair ───────────────────────────────────────────
+-- Lama dana ditahan per platform, dalam hari sejak pesanan. NULL = belum diatur.
+-- Eragim 14 hari dari contoh pemilik (27 Des 2026 ke 10 Jan 2027).
+do $$
+begin
+  if not exists (select 1 from information_schema.columns
+                  where table_schema = 'public' and table_name = 'topup_platforms' and column_name = 'hold_days') then
+    alter table public.topup_platforms add column hold_days smallint check (hold_days between 0 and 90);
+    update public.topup_platforms set hold_days = 14 where lower(btrim(name)) = 'eragim';
+  end if;
+end $$;
+grant insert (hold_days), update (hold_days) on public.topup_platforms to authenticated;
+create index if not exists topup_orders_manual_ok_idx on public.topup_orders (created_at) where manual and status = 'success';
+
+-- Satu pencairan = satu penarikan, bisa berisi banyak pesanan dari satu platform.
+create table if not exists public.topup_payouts (
+  id            bigint generated always as identity primary key,
+  platform_name text not null,
+  expected      bigint not null check (expected >= 0),
+  received      bigint not null check (received >= 0),
+  received_on   date not null,
+  note          text check (char_length(note) <= 300),
+  request_id    uuid not null unique,
+  voided_at     timestamptz,
+  actor         uuid,
+  created_at    timestamptz not null default now()
+);
+create index if not exists topup_payouts_date_idx on public.topup_payouts (received_on);
+
+-- Baris dibuat hanya bila tanggalnya diubah atau dananya dicairkan.
+-- key: 'L' + id pesanan luar, atau nomor invoice Order Manual Sancay.
+create table if not exists public.topup_funds (
+  key          text primary key,
+  order_id     bigint unique references public.topup_outside_orders (id),
+  invoice      text unique references public.topup_orders (invoice),
+  available_on date,
+  payout_id    bigint references public.topup_payouts (id),
+  check ((order_id is null) <> (invoice is null))
+);
+create index if not exists topup_funds_payout_idx on public.topup_funds (payout_id) where payout_id is not null;
+
+-- Semua pesanan berhasil yang dijual lewat marketplace, dari kedua sumber.
+create or replace function public.topup_funds_all()
+returns table (key text, order_id bigint, invoice text, platform text, ref text, product text, expected bigint,
+               sold_at timestamptz, available_on date, payout_id bigint)
+language sql stable security definer set search_path = '' as $$
+  with semua as (
+    select 'L' || o.id as key, o.id as order_id, null::text as invoice, o.platform_name as platform, o.platform_ref as ref,
+           o.game || ', ' || o.product as product, o.sale - o.fee as expected, o.occurred_at as sold_at, p.hold_days
+      from public.topup_outside_orders o left join public.topup_platforms p on p.id = o.platform_id
+     where o.status = 'success' and o.platform_name is not null and o.sale > o.fee
+    union all
+    select t.invoice, null, t.invoice, t.pay_name, t.manual_note, t.game_name || ', ' || t.product_name,
+           (t.total - t.fee)::bigint, t.created_at, p.hold_days
+      from public.topup_orders t left join public.topup_platforms p on lower(btrim(p.name)) = lower(btrim(t.pay_name))
+     where t.manual and t.status = 'success' and t.pay_name <> 'Pembayaran langsung' and t.total > t.fee
+  )
+  select s.key, s.order_id, s.invoice, s.platform, s.ref, s.product, s.expected, s.sold_at,
+         coalesce(f.available_on, (s.sold_at at time zone 'Asia/Jakarta')::date + s.hold_days), f.payout_id
+    from semua s left join public.topup_funds f on f.key = s.key;
+$$;
+
+create or replace function public.topup_funds_list(p_state text)
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare r jsonb; v_today date := (now() at time zone 'Asia/Jakarta')::date;
+begin
+  perform public.topup_supplier_guard();
+  if p_state not in ('held', 'ready', 'paid') then raise exception 'status dana tidak dikenal'; end if;
+  with d as materialized (
+    select a.*, case when a.payout_id is not null then 'paid' when a.available_on <= v_today then 'ready' else 'held' end as state
+      from public.topup_funds_all() a
+  )
+  select jsonb_build_object(
+    'rows', coalesce((select jsonb_agg(to_jsonb(q) - 'order_id' - 'invoice' order by q.available_on nulls last, q.sold_at, q.key) from (
+       select * from d where state = p_state order by available_on nulls last, sold_at, key limit 100) q), '[]'::jsonb),
+    'totals', (select jsonb_build_object(
+       'held', jsonb_build_object('count', count(*) filter (where state = 'held'), 'expected', coalesce(sum(expected) filter (where state = 'held'), 0)),
+       'ready', jsonb_build_object('count', count(*) filter (where state = 'ready'), 'expected', coalesce(sum(expected) filter (where state = 'ready'), 0)),
+       'paid', jsonb_build_object('count', count(*) filter (where state = 'paid'),
+          'expected', (select coalesce(sum(expected), 0) from public.topup_payouts where voided_at is null),
+          'received', (select coalesce(sum(received), 0) from public.topup_payouts where voided_at is null))) from d),
+    'payouts', case when p_state = 'paid' then coalesce((
+       select jsonb_agg(jsonb_build_object('id', y.id, 'platform', y.platform_name, 'expected', y.expected, 'received', y.received,
+                'received_on', y.received_on, 'note', y.note,
+                'count', (select count(*) from public.topup_funds f where f.payout_id = y.id),
+                'refs', (select jsonb_agg(coalesce(d.ref, d.key)) from d where d.payout_id = y.id)) order by y.received_on desc, y.id desc)
+         from (select * from public.topup_payouts where voided_at is null order by received_on desc, id desc limit 100) y), '[]'::jsonb) else '[]'::jsonb end)
+  into r;
+  return r;
+end;
+$$;
+
+-- p_date NULL = kembali ke tanggal otomatis (tanggal pesanan + lama tahan).
+create or replace function public.topup_funds_date(p_key text, p_date date)
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare a record;
+begin
+  perform public.topup_supplier_guard();
+  perform pg_advisory_xact_lock(hashtext('topup_payout'));
+  if p_date not between date '2020-01-01' and (now()::date + 730) then
+    return jsonb_build_object('ok', false, 'error', 'Tanggalnya tidak masuk akal. Periksa lagi.');
+  end if;
+  select * into a from public.topup_funds_all() x where x.key = p_key;
+  if a.key is null then return jsonb_build_object('ok', false, 'error', 'Pesanan tidak ditemukan. Muat ulang halaman.'); end if;
+  if a.payout_id is not null then return jsonb_build_object('ok', false, 'error', 'Dana pesanan ini sudah cair.'); end if;
+  insert into public.topup_funds (key, order_id, invoice, available_on) values (a.key, a.order_id, a.invoice, p_date)
+    on conflict (key) do update set available_on = excluded.available_on;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+create or replace function public.topup_payout_create(p jsonb)
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_keys text[]; v_id bigint; n integer; v_paid integer; v_platforms integer; v_platform text; v_expected bigint;
+  v_received bigint := (p->>'received')::bigint;
+  v_on date := coalesce((p->>'received_on')::date, (now() at time zone 'Asia/Jakarta')::date);
+begin
+  perform public.topup_supplier_guard();
+  if (p->>'request_id') is null then return jsonb_build_object('ok', false, 'error', 'Kunci formulir tidak ada. Muat ulang halaman.'); end if;
+  -- Satu pencairan pada satu waktu, supaya pesanan yang sama tidak cair dua kali.
+  perform pg_advisory_xact_lock(hashtext('topup_payout'));
+  select id into v_id from public.topup_payouts where request_id = (p->>'request_id')::uuid;
+  if v_id is not null then return jsonb_build_object('ok', true, 'repeat', true, 'id', v_id); end if;
+  select array_agg(distinct k) into v_keys from jsonb_array_elements_text(coalesce(p->'keys', '[]'::jsonb)) k;
+  if v_keys is null then return jsonb_build_object('ok', false, 'error', 'Pilih pesanan yang dananya cair.'); end if;
+  if v_received is null or v_received not between 0 and 10000000000 then return jsonb_build_object('ok', false, 'error', 'Isi uang yang benar-benar diterima.'); end if;
+  if v_on not between date '2020-01-01' and (now() at time zone 'Asia/Jakarta')::date then
+    return jsonb_build_object('ok', false, 'error', 'Tanggal diterima tidak boleh di masa depan.');
+  end if;
+  select count(*), count(a.payout_id), count(distinct a.platform), min(a.platform), sum(a.expected)
+    into n, v_paid, v_platforms, v_platform, v_expected
+    from public.topup_funds_all() a where a.key = any (v_keys);
+  if n <> cardinality(v_keys) then return jsonb_build_object('ok', false, 'error', 'Ada pesanan yang tidak ditemukan atau sudah dibatalkan. Muat ulang halaman.'); end if;
+  if v_paid > 0 then return jsonb_build_object('ok', false, 'error', 'Ada pesanan yang dananya sudah dicatat cair. Muat ulang halaman.'); end if;
+  if v_platforms > 1 then return jsonb_build_object('ok', false, 'error', 'Satu pencairan hanya untuk satu marketplace.'); end if;
+  insert into public.topup_payouts (platform_name, expected, received, received_on, note, request_id, actor)
+  values (v_platform, v_expected, v_received, v_on, nullif(left(btrim(p->>'note'), 300), ''), (p->>'request_id')::uuid, auth.uid())
+  returning id into v_id;
+  insert into public.topup_funds (key, order_id, invoice, payout_id)
+  select a.key, a.order_id, a.invoice, v_id from public.topup_funds_all() a where a.key = any (v_keys)
+    on conflict (key) do update set payout_id = excluded.payout_id;
+  return jsonb_build_object('ok', true, 'id', v_id, 'expected', v_expected, 'diff', v_received - v_expected);
+end;
+$$;
+
+create or replace function public.topup_payout_void(p_id bigint)
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.topup_supplier_guard();
+  perform pg_advisory_xact_lock(hashtext('topup_payout'));
+  update public.topup_payouts set voided_at = now() where id = p_id and voided_at is null;
+  if not found then return jsonb_build_object('ok', false, 'error', 'Pencairan ini tidak ditemukan atau sudah dibatalkan.'); end if;
+  update public.topup_funds set payout_id = null where payout_id = p_id;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
 -- ─── Hak akses ──────────────────────────────────────────────────────────────
 
 do $$
 declare t text; f text;
 begin
-  foreach t in array array['topup_suppliers', 'topup_supplier_ledger', 'topup_outside_orders'] loop
+  foreach t in array array['topup_suppliers', 'topup_supplier_ledger', 'topup_outside_orders', 'topup_payouts', 'topup_funds'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
     execute format('grant select on public.%I to authenticated', t);
@@ -389,13 +555,15 @@ begin
   end loop;
   foreach f in array array[
     'topup_supplier_append_only()', 'topup_supplier_post(integer, text, numeric, bigint, jsonb)',
-    'topup_supplier_value_out(public.topup_suppliers, numeric)', 'topup_supplier_guard()', 'topup_supplier_input_error(jsonb)'] loop
+    'topup_supplier_value_out(public.topup_suppliers, numeric)', 'topup_supplier_guard()', 'topup_supplier_input_error(jsonb)',
+    'topup_funds_all()'] loop
     execute format('revoke execute on function public.%s from public, anon, authenticated', f);
   end loop;
   foreach f in array array[
     'topup_supplier_save(integer, text, text, boolean)', 'topup_supplier_topup(jsonb)', 'topup_supplier_bonus(jsonb)',
     'topup_supplier_calibrate(jsonb)', 'topup_supplier_void(bigint, uuid)',
-    'topup_outside_create(jsonb)', 'topup_outside_cancel(bigint, boolean, text)'] loop
+    'topup_outside_create(jsonb)', 'topup_outside_cancel(bigint, boolean, text)',
+    'topup_funds_list(text)', 'topup_funds_date(text, date)', 'topup_payout_create(jsonb)', 'topup_payout_void(bigint)'] loop
     execute format('revoke execute on function public.%s from public, anon', f);
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;

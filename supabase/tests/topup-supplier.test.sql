@@ -10,6 +10,8 @@ reset request.jwt.claims;
 set client_min_messages = warning;
 \i supabase/topup-supplier.sql
 \i supabase/topup-supplier.sql
+-- topup.sql boleh dijalankan lagi sesudahnya tanpa mencabut hak kolom hold_days.
+\i supabase/topup.sql
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000b0a1', 'owner-supplier@contoh.id'),
   ('00000000-0000-0000-0000-00000000b0a2', 'editor-supplier@contoh.id'),
@@ -192,6 +194,80 @@ begin
   perform pg_temp.ditolak('select public.topup_outside_cancel(1, true, null)');
   if exists (select 1 from public.topup_outside_orders) then raise exception 'GAGAL: editor membaca pesanan luar'; end if;
   raise notice 'LULUS: pesanan luar';
+end $$;
+reset role;
+reset request.jwt.claims;
+
+-- ─── Dana marketplace ───────────────────────────────────────────────────────
+insert into public.topup_orders (invoice, lookup_key, game_slug, game_name, product_id, product_name, target, cost, price, fee, total,
+    pay_method, pay_name, status, manual, manual_note, paid_at, created_at) values
+  ('VT261226SPLR0001', 'k', 'g', 'Mobile Legends', 1, '86 Diamonds', '1', 20000, 25000, 750, 25000, 'MANUAL', 'Eragim', 'success', true, 'ERG/TR-S1', now(), '2026-12-26T23:30:00+07:00'),
+  ('VT261226SPLR0002', 'k', 'g', 'Mobile Legends', 1, '86 Diamonds', '1', 20000, 25000, 750, 25000, 'MANUAL', 'Eragim', 'failed', true, 'ERG/TR-S2', now(), '2026-12-26T10:00:00+07:00'),
+  ('VT261226SPLR0003', 'k', 'g', 'Mobile Legends', 1, '86 Diamonds', '1', 20000, 25000, 0, 25000, 'MANUAL', 'Pembayaran langsung', 'success', true, null, now(), '2026-12-26T10:00:00+07:00'),
+  ('VT261226SPLR0004', 'k', 'g', 'Mobile Legends', 1, '86 Diamonds', '1', 20000, 25000, 1250, 25000, 'MANUAL', 'itemku', 'success', true, 'OD1', now(), '2026-12-26T10:00:00+07:00');
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000b0a1"}';
+do $$
+declare
+  r jsonb; x jsonb; a text; n integer; pay bigint; s integer; v bigint;
+  k uuid := '00000000-0000-4000-8000-00000000b020';
+  baris jsonb;
+begin
+  perform pg_temp.sama('lama tahan Eragim', (select hold_days from public.topup_platforms where name = 'Eragim'), 14::smallint);
+  select 'L' || id into a from public.topup_outside_orders where platform_ref = 'ERG/TR-1';
+  r := public.topup_funds_list('held');
+  -- Tersisa: pesanan luar acuan, Order Manual Eragim yang sukses, dan itemku. Yang gagal dan langsung tidak ikut.
+  perform pg_temp.sama('jumlah dana', jsonb_array_length(r->'rows') + jsonb_array_length(public.topup_funds_list('ready')->'rows'), 3);
+  select e into baris from jsonb_array_elements((r->'rows') || (public.topup_funds_list('ready')->'rows')) e where e->>'key' = a;
+  perform pg_temp.sama('tanggal cair', baris->>'available_on', '2027-01-10');
+  perform pg_temp.sama('perkiraan diterima', (baris->>'expected')::bigint, 31040::bigint);
+  select e into baris from jsonb_array_elements(r->'rows') e where e->>'key' = 'VT261226SPLR0004';
+  perform pg_temp.sama('tanpa lama tahan', baris->>'available_on', null::text);
+  perform pg_temp.sama('nomor dari catatan', baris->>'ref', 'OD1');
+
+  perform pg_temp.ok('tanggal kunci asing', public.topup_funds_date('L999999', '2026-12-01'), false);
+  perform pg_temp.ok('ubah tanggal', public.topup_funds_date('VT261226SPLR0004', '2026-12-26'));
+  select e into baris from jsonb_array_elements(public.topup_funds_list('ready')->'rows') e where e->>'key' = 'VT261226SPLR0004';
+  perform pg_temp.sama('bisa dicairkan', baris->>'state', 'ready');
+  perform pg_temp.ok('tanggal kembali otomatis', public.topup_funds_date('VT261226SPLR0004', null));
+  perform pg_temp.sama('kembali belum diatur', (select count(*) from jsonb_array_elements(public.topup_funds_list('held')->'rows') e where e->>'key' = 'VT261226SPLR0004'), 1::bigint);
+
+  x := jsonb_build_object('received', 31040 + 24250 - 3000, 'received_on', '2026-12-27', 'note', 'tarik saldo');
+  perform pg_temp.ok('campuran platform', public.topup_payout_create(x || jsonb_build_object('keys', jsonb_build_array(a, 'VT261226SPLR0004'), 'request_id', gen_random_uuid())), false);
+  perform pg_temp.ok('kunci tidak dikenal', public.topup_payout_create(x || jsonb_build_object('keys', jsonb_build_array(a, 'L999999'), 'request_id', gen_random_uuid())), false);
+  perform pg_temp.ok('tanpa pesanan', public.topup_payout_create(x || jsonb_build_object('keys', '[]'::jsonb, 'request_id', gen_random_uuid())), false);
+  perform pg_temp.sama('belum ada pencairan', (select count(*) from public.topup_payouts), 0::bigint);
+  r := pg_temp.ok('cairkan dua', public.topup_payout_create(x || jsonb_build_object('keys', jsonb_build_array(a, 'VT261226SPLR0001', a), 'request_id', k)));
+  pay := (r->>'id')::bigint;
+  perform pg_temp.sama('selisih', (select received - expected from public.topup_payouts where id = pay), (-3000)::bigint);
+  r := pg_temp.ok('ulang', public.topup_payout_create(x || jsonb_build_object('keys', jsonb_build_array(a, 'VT261226SPLR0001'), 'request_id', k)));
+  perform pg_temp.sama('pencairan sama', (r->>'id')::bigint, pay);
+  perform pg_temp.ok('sudah cair', public.topup_payout_create(x || jsonb_build_object('keys', jsonb_build_array(a), 'request_id', gen_random_uuid())), false);
+  perform pg_temp.ok('tanggal setelah cair', public.topup_funds_date(a, '2026-12-01'), false);
+  r := public.topup_funds_list('paid');
+  perform pg_temp.sama('dua sudah cair', jsonb_array_length(r->'rows'), 2);
+  perform pg_temp.sama('daftar pencairan', (r->'payouts'->0->>'count')::integer, 2);
+  perform pg_temp.ok('batal pesanan cair', public.topup_outside_cancel(substr(a, 2)::bigint, true, null), false);
+
+  perform pg_temp.ok('batal pencairan', public.topup_payout_void(pay));
+  perform pg_temp.ok('batal pencairan lagi', public.topup_payout_void(pay), false);
+  perform pg_temp.sama('kembali ke daftar', jsonb_array_length(public.topup_funds_list('paid')->'rows'), 0);
+
+  -- Platform diganti nama: pesanan lama tetap memakai nama lama dan bisa dicairkan.
+  update public.topup_platforms set name = 'Eragim Baru' where name = 'Eragim';
+  select e into baris from jsonb_array_elements(public.topup_funds_list('held')->'rows' || (public.topup_funds_list('ready')->'rows')) e where e->>'key' = a;
+  perform pg_temp.sama('nama lama', baris->>'platform', 'Eragim');
+  perform pg_temp.ok('cair setelah ganti nama', public.topup_payout_create(x || jsonb_build_object('keys', jsonb_build_array(a, 'VT261226SPLR0001'), 'request_id', gen_random_uuid())));
+  update public.topup_platforms set name = 'Eragim', hold_days = 15 where name = 'Eragim Baru';
+  update public.topup_platforms set hold_days = 14 where name = 'Eragim';
+
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000b0a2"}', true);
+  perform pg_temp.ditolak('select public.topup_funds_list(''held'')');
+  perform pg_temp.ditolak('select public.topup_funds_date(''L1'', null)');
+  perform pg_temp.ditolak('select public.topup_payout_create(''{}'')');
+  perform pg_temp.ditolak('select public.topup_payout_void(1)');
+  if exists (select 1 from public.topup_payouts) or exists (select 1 from public.topup_funds) then raise exception 'GAGAL: editor membaca dana'; end if;
+  raise notice 'LULUS: dana marketplace';
 end $$;
 reset role;
 reset request.jwt.claims;

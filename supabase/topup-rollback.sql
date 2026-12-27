@@ -1,5 +1,6 @@
 -- Rollback Top Up Vanillate (supabase/topup.sql). MENGHAPUS data pesanan:
 -- jalankan hanya bila fitur dibatalkan dan data pesanan sudah diarsipkan.
+-- Bila supabase/topup-supplier.sql terpasang, jalankan topup-supplier-rollback.sql dulu.
 do $$
 begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
