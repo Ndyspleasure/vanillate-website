@@ -3,6 +3,7 @@
 // Aturan dan peran ditegakkan RPC di supabase/topup-supplier.sql. docs/TOPUP.md §3m.
 import AdminLayout from '@layouts/AdminLayout.astro';
 import AdminPageHeader from '@components/AdminPageHeader.astro';
+import AngkaInput from '@components/AngkaInput.astro';
 const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500 disabled:opacity-60';
 const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
 const UTAMA = 'rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-ink-900 hover:bg-amber-400 disabled:opacity-60';
@@ -29,9 +30,9 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
         </div>
 
         <form id="f-topup" class="grid gap-4 sm:grid-cols-2" novalidate>
-          <div><label class={LABEL} for="t-paid">Rupiah yang dibayar</label><input id="t-paid" inputmode="numeric" class={INPUT} autocomplete="off" placeholder="Contoh: 151.057" />
+          <div><label class={LABEL} for="t-paid">Rupiah yang dibayar</label><AngkaInput id="t-paid" satuan="rp" placeholder="Contoh: 151.057" />
             <p class={KET}>Total yang keluar dari rekeningmu, termasuk biaya QRIS.</p></div>
-          <div><label class={LABEL} for="t-coins">Saldo yang masuk</label><input id="t-coins" inputmode="decimal" class={INPUT} autocomplete="off" placeholder="Contoh: 151.050" />
+          <div><label class={LABEL} for="t-coins">Saldo yang masuk</label><AngkaInput id="t-coins" satuan="koin" placeholder="Contoh: 151.050" />
             <p class={KET}>Termasuk bonus top up, bila ada.</p></div>
           <div><label class={LABEL} for="t-waktu">Waktu (WIB)</label><input id="t-waktu" type="datetime-local" class={INPUT} /></div>
           <div><label class={LABEL} for="t-note">Catatan (opsional)</label><input id="t-note" maxlength="300" class={INPUT} autocomplete="off" placeholder="Misalnya nomor top up" /></div>
@@ -40,7 +41,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
 
         <form id="f-bonus" class="hidden grid gap-4 sm:grid-cols-2" novalidate>
           <p id="b-order" class="hidden text-sm sm:col-span-2"></p>
-          <div><label class={LABEL} for="b-coins">Jumlah bonus</label><input id="b-coins" inputmode="decimal" class={INPUT} autocomplete="off" placeholder="Contoh: 100" /></div>
+          <div><label class={LABEL} for="b-coins">Jumlah bonus</label><AngkaInput id="b-coins" satuan="koin" placeholder="Contoh: 100" /></div>
           <div><label class={LABEL} for="b-reason">Alasan</label><select id="b-reason" class={`${INPUT} k-alasan`}></select></div>
           <div><label class={LABEL} for="b-waktu">Waktu (WIB)</label><input id="b-waktu" type="datetime-local" class={INPUT} /></div>
           <div><label class={LABEL} for="b-note">Catatan (opsional)</label><input id="b-note" maxlength="300" class={INPUT} autocomplete="off" /></div>
@@ -49,7 +50,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
         </form>
 
         <form id="f-kalibrasi" class="hidden space-y-4" novalidate>
-          <div class="sm:max-w-xs"><label class={LABEL} for="k-actual">Saldo asli di supplier sekarang</label><input id="k-actual" inputmode="decimal" class={INPUT} autocomplete="off" /></div>
+          <div class="sm:max-w-xs"><label class={LABEL} for="k-actual">Saldo asli di supplier sekarang</label><AngkaInput id="k-actual" satuan="koin" /></div>
           <p id="k-hasil" class="text-sm font-semibold" role="status"></p>
           <div id="k-lebih" class="hidden space-y-3 text-sm">
             <label class="flex items-start gap-2"><input type="radio" name="aksi" value="bonus" class="mt-1" /><span>Bonus dari supplier yang belum dicatat</span></label>
@@ -87,8 +88,8 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
   import { getSupabase } from '@/lib/supabase';
   import { esc, stateBlock } from '@/lib/admin-ui';
   import { rp, tgl } from '@/lib/topup/admin';
-  import { angka, dariWib, keWib, modalKoin, selisih } from '@/lib/topup/supplier';
-  import { ALASAN, catat, daftarSupplier, koin, pesanSupplier, type Balasan, type Supplier } from '@/lib/topup/supplier-admin';
+  import { angka, dariWib, keWib, modalKoin, rapikanAngka, selisih } from '@/lib/topup/supplier';
+  import { ALASAN, catat, daftarSupplier, koin, pesanSupplier, satuanKoin, type Balasan, type Supplier } from '@/lib/topup/supplier-admin';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const inp = (id: string) => el<HTMLInputElement>(id);
@@ -120,7 +121,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
     el('k-ke-topup').addEventListener('click', () => {
       const beda = selisih(s().coins, angka(inp('k-actual').value, 2) ?? 0);
       buka('topup');
-      inp('t-coins').value = String(beda.koin).replace('.', ',');
+      inp('t-coins').value = rapikanAngka(String(beda.koin), 2, true);
       inp('t-paid').focus();
     });
     el('riwayat').addEventListener('click', batalkan);
@@ -164,6 +165,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
 
   function tampilSupplier() {
     const x = s();
+    satuanKoin(x.unit);
     const k = (a: string, b: string) => `<div><dt class="text-xs text-ink-500 dark:text-cream-300/60">${a}</dt><dd class="mt-1 font-semibold break-words">${b}</dd></div>`;
     el('saldo').innerHTML = k('Saldo tercatat', esc(koin(x.coins, x.unit))) + k('Nilai modal', rp(x.value))
       + k(`Modal per 1.000 ${esc(x.unit)}`, x.coins > 0 ? rp((x.value * 1000) / x.coins) : 'belum ada')
@@ -255,7 +257,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
     tampil('k-kurang', beda?.arah === 'kurang');
     tampil('k-koreksi', !!beda && beda.arah !== 'cocok');
     tampil('k-reason', dipilih === 'bonus');
-    el('k-hasil').textContent = !beda ? (inp('k-actual').value ? 'Tulis angka saja, misalnya 123.350.' : '')
+    el('k-hasil').textContent = !beda ? ''
       : beda.arah === 'cocok' ? 'Saldo cocok dengan catatan.' : `Saldo asli ${beda.arah} ${koin(beda.koin, x.unit)} dari catatan (${koin(x.coins, x.unit)}).`;
     if (beda) {
       el('k-koreksi-teks').textContent = beda.arah === 'lebih' ? 'Tidak tahu asalnya, samakan saja (nilai Rp0)'

@@ -1,0 +1,31 @@
+---
+// Kolom angka CMS Top Up: hanya menerima angka, titik ribuan otomatis, satuan tampil
+// di dalam kolom. satuan "rp" = rupiah bulat. "koin" = saldo supplier, teksnya diisi
+// halaman ke [data-satuan-koin] dan boleh memakai koma desimal. docs/TOPUP.md §3m.
+interface Props { id: string; satuan: 'rp' | 'koin'; placeholder?: string }
+const { id, satuan, placeholder } = Astro.props;
+const rp = satuan === 'rp';
+---
+
+<div class="relative">
+  <input id={id} data-angka={rp ? '0' : '2'} inputmode={rp ? 'numeric' : 'decimal'} autocomplete="off" placeholder={placeholder} aria-describedby={`${id}-satuan`}
+    class:list={['w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 py-2 text-sm outline-none focus:border-amber-500 disabled:opacity-60', rp ? 'pl-10 pr-3' : 'pl-3 pr-28']} />
+  <span id={`${id}-satuan`} data-satuan-koin={rp ? undefined : ''} class:list={['pointer-events-none absolute inset-y-0 flex items-center text-sm text-ink-500 dark:text-cream-300/60', rp ? 'left-3' : 'right-3']}>{rp ? 'Rp' : ''}</span>
+</div>
+
+<script>
+  import { rapikanAngka } from '@/lib/topup/supplier';
+
+  // Tahap capture: halaman yang menghitung saat mengetik selalu membaca isi yang sudah rapi.
+  document.addEventListener('input', (ev) => {
+    const x = ev.target as HTMLInputElement;
+    if (!x.dataset?.angka) return;
+    const kanan = x.value.slice(x.selectionStart ?? x.value.length).replace(/[^\d,]/g, '').length;
+    const tempel = ['insertFromPaste', 'insertFromDrop', 'insertReplacementText'].includes((ev as InputEvent).inputType);
+    x.value = rapikanAngka(x.value, x.dataset.angka === '2' ? 2 : 0, tempel);
+    // Kursor tetap di antara angka yang sama walau titik ribuan bergeser.
+    let i = x.value.length;
+    for (let n = kanan; i > 0 && (n > 0 || x.value[i - 1] === '.'); i--) if (x.value[i - 1] !== '.') n--;
+    x.setSelectionRange(i, i);
+  }, true);
+</script>

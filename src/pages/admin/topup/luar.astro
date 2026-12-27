@@ -3,6 +3,7 @@
 // Sancay. Modal, saldo, dan anti dobel ditegakkan topup_outside_create. docs/TOPUP.md §3m.
 import AdminLayout from '@layouts/AdminLayout.astro';
 import AdminPageHeader from '@components/AdminPageHeader.astro';
+import AngkaInput from '@components/AngkaInput.astro';
 const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500 disabled:opacity-60';
 const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
 const UTAMA = 'rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-ink-900 hover:bg-amber-400 disabled:opacity-60';
@@ -22,12 +23,12 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
       <div><label class={LABEL} for="supplier_ref">Nomor pesanan supplier (opsional)</label><input id="supplier_ref" maxlength="80" class={INPUT} autocomplete="off" /></div>
       <div><label class={LABEL} for="game">Game</label><input id="game" maxlength="80" class={INPUT} autocomplete="off" placeholder="Contoh: Roblox" /></div>
       <div><label class={LABEL} for="product">Produk</label><input id="product" maxlength="120" class={INPUT} autocomplete="off" placeholder="Contoh: 200 Robux" /></div>
-      <div><label class={LABEL} for="coins">Saldo supplier yang terpakai</label><input id="coins" inputmode="decimal" class={INPUT} autocomplete="off" placeholder="Contoh: 27.800" /></div>
+      <div><label class={LABEL} for="coins">Saldo supplier yang terpakai</label><AngkaInput id="coins" satuan="koin" placeholder="Contoh: 27.800" /></div>
       <div><label class={LABEL} for="waktu">Waktu pesanan (WIB)</label><input id="waktu" type="datetime-local" class={INPUT} /></div>
       <div><label class={LABEL} for="platform">Dijual lewat</label><select id="platform" class={INPUT}></select></div>
       <div id="k-ref"><label class={LABEL} for="platform_ref">Nomor pesanan marketplace</label><input id="platform_ref" maxlength="80" class={INPUT} autocomplete="off" /></div>
-      <div class="sm:col-start-1"><label class={LABEL} for="sale">Harga jual (Rp)</label><input id="sale" inputmode="numeric" class={INPUT} autocomplete="off" placeholder="Contoh: 32.000" /></div>
-      <div id="k-fee"><label class={LABEL} for="fee">Fee marketplace (Rp)</label><input id="fee" inputmode="numeric" class={INPUT} autocomplete="off" /><p id="fee-info" class={KET}></p></div>
+      <div class="sm:col-start-1"><label class={LABEL} for="sale">Harga jual</label><AngkaInput id="sale" satuan="rp" placeholder="Contoh: 32.000" /></div>
+      <div id="k-fee"><label class={LABEL} for="fee">Fee marketplace</label><AngkaInput id="fee" satuan="rp" /><p id="fee-info" class={KET}></p></div>
       <div class="sm:col-span-2"><label class={LABEL} for="note">Catatan (opsional)</label><input id="note" maxlength="300" class={INPUT} autocomplete="off" /></div>
       <p id="hitungan" class="text-sm font-semibold sm:col-span-2" role="status"></p>
       <div class="sm:col-span-2"><button id="b-simpan" class={UTAMA}>Simpan pesanan</button></div>
@@ -64,7 +65,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
   import { rp, tgl } from '@/lib/topup/admin';
   import { feePlatform, type Platform } from '@/lib/topup/manual';
   import { angka, dariWib, keWib, modalKoin, saringLuar } from '@/lib/topup/supplier';
-  import { catat, daftarSupplier, koin, pesanSupplier, type Supplier } from '@/lib/topup/supplier-admin';
+  import { catat, daftarSupplier, koin, pesanSupplier, satuanKoin, type Supplier } from '@/lib/topup/supplier-admin';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const inp = (id: string) => el<HTMLInputElement>(id);
@@ -131,6 +132,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
   function hitung() {
     const x = s();
     const p = pf();
+    satuanKoin(x?.unit ?? '');
     tampil('k-ref', !!p);
     tampil('k-fee', !!p);
     el('sisa').textContent = x ? `Saldo tercatat ${koin(x.coins, x.unit)}` : '';
