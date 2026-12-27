@@ -461,6 +461,38 @@ begin
 end $$;
 reset request.jwt.claims;
 
+-- ─── Data pembeli dan waktu terkirim ────────────────────────────────────────
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000b0a1"}';
+do $$
+declare s integer; v_id bigint; o jsonb; x public.topup_outside_orders;
+begin
+  s := (pg_temp.ok('supplier', public.topup_supplier_save(null, 'Data Pembeli', null, true))->>'id')::integer;
+  o := jsonb_build_object('supplier_id', s, 'game', 'Roblox', 'product', '200 Robux', 'sale', 100, 'coins', 50,
+    'occurred_at', '2026-12-27T13:24:00+07:00', 'target', ' #2615347 ', 'nickname', '', 'done_at', '2026-12-27T13:31:00+07:00');
+  perform pg_temp.ok('terkirim sebelum dipesan', public.topup_outside_create(o || jsonb_build_object('request_id', gen_random_uuid(), 'done_at', '2026-12-27T13:23:00+07:00')), false);
+  perform pg_temp.ok('terkirim di masa depan', public.topup_outside_create(o || jsonb_build_object('request_id', gen_random_uuid(), 'done_at', now() + interval '1 day')), false);
+  perform pg_temp.ok('akun terlalu panjang', public.topup_outside_create(o || jsonb_build_object('request_id', gen_random_uuid(), 'target', repeat('a', 121))), false);
+  v_id := (pg_temp.ok('pesanan', public.topup_outside_create(o || jsonb_build_object('request_id', gen_random_uuid())))->>'id')::bigint;
+  select * into x from public.topup_outside_orders where id = v_id;
+  perform pg_temp.sama('akun dirapikan', x.target, '#2615347');
+  perform pg_temp.sama('nama kosong', x.nickname, null::text);
+  perform pg_temp.sama('waktu terkirim', x.done_at, timestamptz '2026-12-27T13:31:00+07:00');
+  perform pg_temp.ok('lengkapi', public.topup_outside_details(v_id, '{"target":"ID 1, server 2","nickname":"Budi","done_at":"2026-12-27T14:00:00+07:00"}'));
+  perform pg_temp.ok('waktu salah', public.topup_outside_details(v_id, '{"done_at":"2026-12-27T13:00:00+07:00"}'), false);
+  select * into x from public.topup_outside_orders where id = v_id;
+  perform pg_temp.sama('hasil', concat_ws('|', x.target, x.nickname, x.cost, x.sale), 'ID 1, server 2|Budi|50|100');
+  perform pg_temp.ok('batal', public.topup_outside_cancel(v_id, true, null));
+  perform pg_temp.ok('batal tidak bisa diubah', public.topup_outside_details(v_id, '{"target":"x"}'), false);
+  perform pg_temp.ok('tidak ada', public.topup_outside_details(0, '{}'), false);
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000b0a3"}', true);
+  begin perform public.topup_outside_details(v_id, '{}'); raise exception 'GAGAL: viewer mengubah data pembeli';
+  exception when insufficient_privilege then null; end;
+  raise notice 'LULUS: data pembeli pesanan luar';
+end $$;
+reset role;
+reset request.jwt.claims;
+
 -- ─── Laporan per supplier ───────────────────────────────────────────────────
 do $$
 declare r jsonb; luar jsonb; sancay jsonb; e jsonb; m bigint := 0; a date := '2026-12-20'; b date := '2027-01-20'; v_adj bigint := 0; k text;
@@ -490,6 +522,28 @@ begin
   begin perform public.topup_supplier_report(a, b, null); raise exception 'GAGAL: pembeli membaca laporan';
   exception when insufficient_privilege then null; end;
   raise notice 'LULUS: laporan per supplier';
+end $$;
+reset request.jwt.claims;
+
+-- ─── Pesanan uji coba tidak masuk laporan ───────────────────────────────────
+do $$
+declare a date := '2026-12-20'; b date := '2027-01-20'; o public.topup_orders; v_laba bigint; t0 jsonb; s0 jsonb; r0 jsonb; t1 jsonb; s1 jsonb; r1 jsonb;
+begin
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000b0a3"}', true);
+  select * into o from public.topup_orders where status = 'success' and created_at between a + 1 and b limit 1;
+  perform pg_temp.sama('ada pesanan berhasil', o.invoice is not null, true);
+  v_laba := o.total + o.credit_used - o.fee - coalesce(o.cost_actual, o.cost);
+  t0 := public.topup_report(a, b); s0 := public.topup_supplier_report(a, b, null); r0 := public.topup_outside_report(a, b);
+  update public.topup_orders set sn = 'SANDBOX-ABC123' where invoice = o.invoice;
+  t1 := public.topup_report(a, b); s1 := public.topup_supplier_report(a, b, null); r1 := public.topup_outside_report(a, b);
+  perform pg_temp.sama('laporan: berhasil', (t1->'totals'->>'success')::int, (t0->'totals'->>'success')::int - 1);
+  perform pg_temp.sama('laporan: laba', (t1->'money'->>'profit')::bigint, (t0->'money'->>'profit')::bigint - v_laba);
+  perform pg_temp.sama('per supplier: berhasil', (s1->'totals'->>'success')::int, (s0->'totals'->>'success')::int - 1);
+  perform pg_temp.sama('per supplier: laba', (s1->'money'->>'profit')::bigint, (s0->'money'->>'profit')::bigint - v_laba);
+  perform pg_temp.sama('tabel supplier', (select coalesce(sum((x->>'orders')::int), 0) from jsonb_array_elements(r1->'by_supplier') x),
+    (select sum((x->>'orders')::int) from jsonb_array_elements(r0->'by_supplier') x) - 1);
+  update public.topup_orders set sn = o.sn where invoice = o.invoice;
+  raise notice 'LULUS: pesanan uji coba di luar laporan';
 end $$;
 reset request.jwt.claims;
 

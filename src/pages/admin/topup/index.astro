@@ -45,9 +45,9 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
   import { adminAction, rp, tgl } from '@/lib/topup/admin';
   import { STATUS_LABEL, STATUS_STYLE } from '@/lib/topup/client';
   import { saringPesanan } from '@/lib/topup/manual';
-  import { akunDanSn, bisaBukti, bisaCetak, jejak, rincian } from '@/lib/topup/invoice';
-  import { gabungLaporan, KOLOM_LUAR, pesananLuar, saringLuar } from '@/lib/topup/supplier';
-  import { daftarSupplier, koin, pesanSupplier } from '@/lib/topup/supplier-admin';
+  import { akunDanSn, pratinjauAkun, bisaBukti, bisaCetak, durasi, jejak, rincian } from '@/lib/topup/invoice';
+  import { dariWib, gabungLaporan, KOLOM_LUAR, keWib, pesananLuar, saringLuar } from '@/lib/topup/supplier';
+  import { catat, daftarSupplier, koin, pesanSupplier } from '@/lib/topup/supplier-admin';
   import { bukaBukti, bukaInvoice, POPUP_DIBLOKIR } from '@/lib/topup/invoice-print';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -64,6 +64,11 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     el('b-saldo').addEventListener('click', () => void saldo());
     el('tabel').addEventListener('click', klik);
     el('detail').addEventListener('click', klik);
+    el('detail').addEventListener('submit', simpanData);
+    el('detail').addEventListener('input', (ev) => {
+      const x = ev.target as HTMLInputElement;
+      if (x.name === 'target') el('d-akun-info').textContent = pratinjauAkun(x.value);
+    });
     // ?q=<invoice, ID akun, atau catatan> mengisi kolom cari (untuk penanda buku admin sendiri, tidak pernah dikirim ke pembeli).
     const q = new URLSearchParams(location.search).get('q')?.trim();
     if (q) el<HTMLInputElement>('f-cari').value = q.slice(0, 100);
@@ -136,6 +141,27 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
   const baris = (k: string, v: string | false | null | undefined) => v ? `<div class="flex justify-between gap-4 py-1.5"><dt class="shrink-0 text-ink-500 dark:text-cream-300/60">${k}</dt><dd class="text-right [overflow-wrap:anywhere]">${v}</dd></div>` : '';
   const bagian = (judul: string, isi: string) => `<section><h3 class="font-semibold">${judul}</h3><dl class="mt-1 divide-y divide-ink-900/5 dark:divide-cream-100/5 text-sm">${isi}</dl></section>`;
 
+  const isian = (nama: string, judul: string, nilai: string | null, maks = 80, tipe = 'text', contoh = '') => `<label class="block text-sm">${judul}<input name="${nama}" type="${tipe}" maxlength="${maks}" value="${esc(nilai ?? '')}" placeholder="${contoh}" autocomplete="off" class="mt-1 w-full rounded-xl border border-ink-900/15 bg-cream-100/40 px-3 py-2 text-sm outline-none focus:border-amber-500 dark:border-cream-100/15 dark:bg-ink-900/40" /></label>`;
+
+  /** Disimpan di pesanan, lalu detail dibuka ulang supaya dokumen memakai data yang tersimpan. */
+  async function simpanData(e: Event) {
+    const f = e.target as HTMLFormElement;
+    if (f.id !== 'd-data') return;
+    e.preventDefault();
+    const o = rows.find((x) => String(x.luar?.id) === f.dataset.id);
+    if (!o) return;
+    const b = f.querySelector('button')!;
+    const { done_at, ...isi } = Object.fromEntries(new FormData(f)) as Record<string, string>;
+    b.disabled = true;
+    const r = await catat('topup_outside_details', { p_id: o.luar.id, p: { ...isi, done_at: dariWib(done_at) } });
+    b.disabled = false;
+    if (!r.ok) { el('d-msg').textContent = r.error!; return; }
+    await muat();
+    await detail(o.invoice);
+    const msg = document.getElementById('d-msg');
+    if (msg) msg.textContent = 'Data pembeli tersimpan.';
+  }
+
   async function detailLuar(o: any) {
     const l = o.luar;
     const { data } = await daftarSupplier();
@@ -149,17 +175,20 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
           <span class="rounded-full px-2 py-0.5 text-xs ${gaya(o)}">${esc(label(o))}</span></div>
         <button type="button" class="${BTN}" data-tutup="1">Tutup</button></div>
       <div class="grid gap-x-10 gap-y-6 md:grid-cols-2">
-        ${bagian('Pesanan', baris('Game', esc(l.game)) + baris('Produk', esc(l.product)) + baris('Waktu pesanan', esc(tgl(l.occurred_at)))
+        ${bagian('Pesanan', baris('Game', esc(l.game)) + baris('Produk', esc(l.product)) + baris('Waktu pesanan', esc(tgl(l.occurred_at))) + baris('Waktu terkirim', l.done_at && esc(tgl(l.done_at))) + baris('Durasi pesanan', durasi(l.occurred_at, l.done_at))
           + baris('Dijual lewat', esc(l.platform_name ?? 'Langsung ke pembeli')) + baris('Nomor pesanan marketplace', esc(l.platform_ref)) + baris('Catatan', esc(l.note)))}
         ${bagian('Keuangan toko (internal)', baris('Supplier', esc(x?.name ?? 'Supplier')) + baris('Nomor pesanan supplier', esc(l.supplier_ref)) + baris(x?.direct ? 'Dibayar ke supplier' : 'Saldo terpakai', esc(koin(l.coins, x?.unit ?? '')))
           + baris('Harga jual', rp(l.sale)) + baris('Fee marketplace', rp(l.fee)) + baris('Modal', rp(l.cost))
           + (ok ? baris(laba < 0 ? 'Rugi' : 'Laba', `<b>${rp(Math.abs(laba))}</b>`) : baris('Dibatalkan', `${x?.direct ? 'uang dari' : 'saldo'} supplier ${l.coins_returned ? 'kembali' : 'hangus'}`)))}
       </div>
-      ${ok ? `<div class="space-y-3"><div class="max-w-sm"><label class="mb-1 block text-sm" for="d-akun">Username atau ID akun pembeli (opsional)</label>
-        <input id="d-akun" maxlength="80" autocomplete="off" class="w-full rounded-xl border border-ink-900/15 bg-cream-100/40 px-3 py-2 text-sm outline-none focus:border-amber-500 dark:border-cream-100/15 dark:bg-ink-900/40" />
-        <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/60">Tampil di dokumen, tidak disimpan.</p></div>
+      ${ok ? `<form id="d-data" data-id="${l.id}" class="space-y-3" novalidate><h3 class="font-semibold">Data pembeli untuk bukti kirim dan invoice</h3>
+        <p class="text-sm">Semuanya opsional. Salin dari halaman pesanan supplier, supaya buktinya lebih kuat.</p>
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">${isian('target', 'Data akun', l.target, 120, 'text', 'Contoh: server 1234, zone 5678')}${isian('nickname', 'Nama pengguna', l.nickname, 80, 'text', 'Contoh: Budi Santoso')}
+          ${isian('done_at', 'Waktu terkirim (WIB)', l.done_at ? keWib(new Date(l.done_at)) : '', 80, 'datetime-local')}</div>
+        <p id="d-akun-info" class="text-xs text-ink-500 dark:text-cream-300/60 [overflow-wrap:anywhere]">${esc(pratinjauAkun(l.target ?? ''))}</p>
+        <button class="${BTN}">Simpan data pembeli</button></form>
         <div class="flex flex-wrap gap-2"><button type="button" class="${BTN} font-semibold" data-cetak="${esc(o.invoice)}" data-jenis="bukti">Bukti kirim tanpa nama toko</button>
-        <button type="button" class="${BTN}" data-cetak="${esc(o.invoice)}">Invoice toko</button></div></div>` : ''}
+        <button type="button" class="${BTN}" data-cetak="${esc(o.invoice)}">Invoice toko</button></div>` : ''}
       <p id="d-msg" class="text-sm" role="status"></p>
       <p class="text-sm">Pembatalan dan bonus dicatat di <a class="underline" href="/admin/topup/luar">Pesanan Luar</a>.</p>`;
     box.classList.remove('hidden');
@@ -170,7 +199,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     const o = rows.find((r) => r.invoice === inv);
     if (!o) return;
     const box = el('detail');
-    if (o.luar) return void detailLuar(o);
+    if (o.luar) return detailLuar(o);
     const bolehEdit = role === 'owner' || role === 'admin';
     const { data: ev } = await adminAction('events', { invoice: inv });
     const laba = o.status === 'success' ? o.total + (o.credit_used ?? 0) - o.fee - (o.cost_actual ?? o.cost) : null;
@@ -194,7 +223,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
           + baris('Dibayar dengan saldo', r.saldo > 0 && rp(r.saldo)) + baris(`${o.paid_at ? 'Dibayar' : 'Tagihan'} dengan ${esc(o.pay_name || o.pay_method || 'pembayaran online')}`, r.sisa > 0 && rp(r.sisa))
           + baris('Dibayar pada', o.paid_at && esc(tgl(o.paid_at))))}
         ${bagian('Pengiriman', baris('Ref Sancay', esc(o.sancay_ref ?? 'belum ada')) + baris('Nomor seri', akun.sn && `<span class="font-mono">${esc(akun.sn)}</span>`)
-          + baris('Percobaan kirim', String(o.dispatch_attempts)) + baris('Selesai pada', o.done_at && esc(tgl(o.done_at)))
+          + baris('Percobaan kirim', String(o.dispatch_attempts)) + baris('Selesai pada', o.done_at && esc(tgl(o.done_at))) + baris('Durasi pesanan', o.status === 'success' && durasi(o.created_at, o.done_at))
           + baris('Kode galat', esc(o.error_code)) + baris('Catatan', o.status !== 'success' && esc(o.message)))}
         ${bagian('Keuangan toko (internal)', baris('Modal', rp(o.cost)) + baris('Dipotong Sancay', o.cost_actual !== null && rp(o.cost_actual)) + baris(o.manual ? 'Fee platform' : 'Biaya gateway', rp(o.fee))
           + baris(laba !== null && laba < 0 ? 'Rugi' : 'Laba', laba !== null && `<b>${rp(Math.abs(laba))}</b>`)
@@ -223,8 +252,9 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
       const o = rows.find((x) => x.invoice === t.dataset.cetak);
       const pesan = document.getElementById('d-msg');
       const buka = t.dataset.jenis === 'bukti' ? bukaBukti : bukaInvoice;
-      const akun = document.getElementById('d-akun') as HTMLInputElement | null;
-      if (o && !buka(o.luar ? { ...o, target: akun?.value.trim() ?? '' } : o) && pesan) pesan.textContent = POPUP_DIBLOKIR;
+      const berubah = o?.luar && [...document.querySelectorAll<HTMLInputElement>('#d-data input')].some((x) => x.value !== x.defaultValue);
+      if (berubah && pesan) { pesan.textContent = 'Simpan data pembeli dulu, supaya ikut tampil di dokumen.'; return; }
+      if (o && !buka(o) && pesan) pesan.textContent = POPUP_DIBLOKIR;
       return;
     }
     const aksi = t.dataset.aksi;

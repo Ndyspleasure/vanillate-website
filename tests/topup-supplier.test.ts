@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { angka, dariWib, gabungLaporan, invoiceLuar, keWib, modalKoin, pesananLuar, rapikanAngka, saringLuar, selisih } from '../src/lib/topup/supplier.ts';
-import { bisaBukti, bisaCetak, buktiHtml, invoiceHtml } from '../src/lib/topup/invoice.ts';
+import { barisAkun, bisaBukti, bisaCetak, buktiHtml, durasi, invoiceHtml } from '../src/lib/topup/invoice.ts';
 
 test('angka gaya Indonesia dibaca benar, isian lain ditolak', () => {
   assert.equal(angka('151.057'), 151057);
@@ -79,7 +79,7 @@ test('waktu formulir selalu WIB, apa pun zona waktu perangkat', () => {
 
 test('saringan cari Pesanan Luar aman dari tanda khusus', () => {
   assert.equal(saringLuar('  '), null);
-  assert.equal(saringLuar('ERG_1'), ['platform_ref', 'supplier_ref', 'game', 'product', 'note', 'platform_name'].map((k) => `${k}.ilike."*ERG\\\\_1*"`).join(','));
+  assert.equal(saringLuar('ERG_1'), ['platform_ref', 'supplier_ref', 'game', 'product', 'note', 'platform_name', 'target', 'nickname'].map((k) => `${k}.ilike."*ERG\\\\_1*"`).join(','));
   assert.ok(!saringLuar('a"),id.gt.0')!.includes('*a")'));
 });
 
@@ -107,7 +107,8 @@ test('angka yang ditempel dengan gaya lain tidak berubah nilainya', () => {
 });
 
 const LUAR = { id: 7, supplier_id: 1, supplier_ref: 'RB-1', platform_name: 'Eragim', platform_ref: 'ERG/TR-1', game: 'Roblox', product: '200 Robux',
-  sale: 32000, fee: 960, coins: 27800, cost: 27801, status: 'success', coins_returned: null, note: null, occurred_at: '2026-12-26T18:30:00Z' };
+  sale: 32000, fee: 960, coins: 27800, cost: 27801, status: 'success', coins_returned: null, note: null, occurred_at: '2026-12-26T18:30:00Z',
+  target: null, nickname: null, done_at: null };
 
 test('invoice pesanan luar tetap, memakai tanggal WIB, dan bisa dicari', () => {
   assert.equal(invoiceLuar(LUAR), 'VT261227L0007');
@@ -125,10 +126,46 @@ test('dokumen pesanan luar benar dan tidak membocorkan supplier, modal, atau tok
   assert.match(inv, /budi&lt;b&gt;/);
   assert.ok(!inv.includes('/topup/riwayat')); // pesanan ini tidak ada di halaman riwayat pembeli
   const bukti = buktiHtml({ ...o, target: '' });
-  assert.ok(!bukti.includes('ID akun'));
+  assert.ok(!bukti.includes('Data akun') && !bukti.includes('Nama pengguna') && !bukti.includes('Durasi'));
   for (const h of [inv, bukti]) for (const x of ['RierBux', 'RB-1', '27.801', '27.800', '960']) assert.ok(!h.includes(x), x);
   assert.ok(!/vanillate|Rp|Eragim/i.test(bukti));
   const batal = pesananLuar({ ...LUAR, status: 'cancelled', coins_returned: true });
   assert.equal(bisaCetak(batal), false);
   assert.equal(bisaBukti(batal), false);
+});
+
+test('data akun, nama pengguna, waktu terkirim, dan durasi tampil di bukti dan invoice', () => {
+  const o = pesananLuar({ ...LUAR, target: '#2615347 <b>', nickname: 'Budi S', done_at: '2026-12-26T19:35:00Z' });
+  const inv = invoiceHtml(o, { name: 'Toko', site: 'toko.id', address: '-', phone: '-', email: '-', logo: '' });
+  for (const h of [inv, buktiHtml(o)]) {
+    for (const x of ['Data akun', '#2615347 &lt;b&gt;', 'Nama pengguna', 'Budi S', 'ERG/TR-1', '27 Desember 2026 pukul 02.35 WIB', 'Durasi pesanan', '1 jam 5 menit']) assert.ok(h.includes(x), x);
+    for (const x of ['#2615347 <b>', 'ID akun', 'Nama akun', 'zone']) assert.ok(!h.includes(x), x);
+  }
+  assert.ok(!/vanillate|Rp|Eragim|RierBux/i.test(buktiHtml(o)));
+});
+
+test('durasi dihitung dari menit yang tampil di dokumen', () => {
+  const a = '2026-12-26T18:30:50Z';
+  assert.equal(durasi(a, '2026-12-26T18:30:59Z'), 'kurang dari 1 menit');
+  assert.equal(durasi(a, '2026-12-26T18:36:01Z'), '6 menit');
+  assert.equal(durasi(a, '2026-12-26T19:30:00Z'), '1 jam');
+  assert.equal(durasi(a, '2026-12-28T21:31:00Z'), '2 hari 3 jam');
+  assert.equal(durasi(a, '2026-12-26T18:00:00Z'), null);
+  assert.equal(durasi(a, null), null);
+});
+
+test('data akun berlabel dipecah menjadi baris sendiri', () => {
+  assert.deepEqual(barisAkun('server 1234, zone 5678'), [['Server', '1234'], ['Zone', '5678']]);
+  assert.deepEqual(barisAkun('ID 99; Server ID: 12, tag #ABC'), [['ID', '99'], ['Server ID', '12'], ['Tag', '#ABC']]);
+  assert.deepEqual(barisAkun('username budi_01, kode teman: 77 88'), [['Username', 'budi_01'], ['Kode teman', '77 88']]);
+  assert.deepEqual(barisAkun('#2615347, server Asia'), [['Data akun', '#2615347'], ['Server', 'Asia']]);
+  // Tanpa label yang dikenal, isinya tampil utuh.
+  for (const x of ['#2615347', 'Budi Santoso', 'Budi, Jr', 'zone', 'https://contoh.id/u/1', 'zonerider 7']) assert.deepEqual(barisAkun(x), [['Data akun', x]], x);
+  assert.deepEqual(barisAkun('  '), []);
+  assert.deepEqual(barisAkun(null), []);
+  const o = pesananLuar({ ...LUAR, target: 'server 1234, <i>: zone 5678' });
+  for (const h of [buktiHtml(o), invoiceHtml(o, { name: 'T', site: 't', address: '-', phone: '-', email: '-', logo: '' })]) {
+    assert.match(h, />Server<\/(th|dt)><(td|dd)>1234</);
+    assert.ok(!h.includes('<i>'));
+  }
 });

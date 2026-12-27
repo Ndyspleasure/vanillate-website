@@ -13,6 +13,8 @@ export interface InvoiceOrder {
   created_at: string; paid_at?: string | null; done_at?: string | null;
   /** Pesanan luar Sancay: tidak bisa dibuka pembeli di /topup/riwayat. */
   tanpaRiwayat?: boolean;
+  /** Nomor pesanan di marketplace (pesanan luar). Nama marketplace tidak ikut. */
+  ref?: string | null;
 }
 export interface Seller { name: string; site: string; address: string; phone: string; email: string; logo: string }
 
@@ -21,6 +23,45 @@ const rp = (n: unknown) => `Rp${Math.round(Number(n) || 0).toLocaleString('id-ID
 /** "23 Desember 2026 pukul 20.21 WIB" */
 export const waktuWib = (iso: string | null | undefined): string =>
   iso ? `${new Date(iso).toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Asia/Jakarta' })} WIB` : 'belum ada';
+
+/** Lama pesanan, dihitung per menit supaya cocok dengan jam yang tertulis di dokumen. Null = belum bisa dihitung. */
+export function durasi(dari: string | null | undefined, sampai: string | null | undefined): string | null {
+  if (!dari || !sampai) return null;
+  const n = Math.floor(Date.parse(sampai) / 60_000) - Math.floor(Date.parse(dari) / 60_000);
+  if (!(n >= 0)) return null;
+  if (n === 0) return 'kurang dari 1 menit';
+  const [h, j, m] = [Math.floor(n / 1440), Math.floor((n % 1440) / 60), n % 60];
+  return [h && `${h} hari`, j && `${j} jam`, !h && m && `${m} menit`].filter(Boolean).join(' ');
+}
+
+const LABEL_AKUN = /^((?:user|player|server|zone|riot|game|akun)[ -]?id|id|uid|username|user|nickname|nick|server|zone|zona|tag|region|email|level)\s+(.+)$/i;
+const rapikanLabel = (t: string) => { const x = t.trim().replace(/\s+/g, ' '); return (x[0].toUpperCase() + x.slice(1)).replace(/\b(u?id)\b/gi, (m) => m.toUpperCase()); };
+
+/**
+ * "server 1234, zone 5678" menjadi satu baris per data. Label umum boleh tanpa titik dua,
+ * label lain ditulis "kode teman: 77". Bagian tanpa label tampil sebagai Data akun.
+ */
+export function barisAkun(teks: string | null | undefined): [string, string][] {
+  const berlabel: [string, string][] = [];
+  const polos: string[] = [];
+  for (const b of (teks ?? '').split(/[,;|\n]/).map((x) => x.trim()).filter(Boolean)) {
+    const m = /^(\p{L}[\p{L}\p{N} -]{0,29}?)\s*[:=]\s*(?!\/\/)(\S.*)$/u.exec(b) ?? LABEL_AKUN.exec(b);
+    if (m) berlabel.push([rapikanLabel(m[1]), m[2]]);
+    else polos.push(b);
+  }
+  if (!berlabel.length) return polos.length ? [['Data akun', teks!.trim()]] : [];
+  return [...(polos.length ? [['Data akun', polos.join(', ')] as [string, string]] : []), ...berlabel];
+}
+
+/** Keterangan di bawah kolom Data akun: cara menulis, atau hasilnya di dokumen. */
+export const pratinjauAkun = (teks: string): string => {
+  const b = barisAkun(teks);
+  return b.length ? `Di dokumen: ${b.map(([k, v]) => `${k} = ${v}`).join(' | ')}` : 'Pisahkan dengan koma, tiap data menjadi baris sendiri. Label lain memakai titik dua, contoh kode teman: 77.';
+};
+
+// Sebutan akun berbeda di tiap game, jadi pesanan luar memakai label yang ditulis owner.
+const akunDokumen = (o: InvoiceOrder): [string, string][] => (o.tanpaRiwayat ? barisAkun(o.target) : [['ID akun', o.target]]);
+const labelNama = (o: InvoiceOrder) => (o.tanpaRiwayat ? 'Nama pengguna' : 'Nama akun');
 
 /**
  * Distributor mengirim nama akun di kolom SN ("IGN: Nama"). Dipisah di sini
@@ -102,8 +143,8 @@ ${GAYA}</style></head><body>
   <div class="judul"><h1>Invoice</h1><p class="no">${esc(o.invoice)}</p><span class="status">${esc(STATUS_DOKUMEN[o.status] ?? o.status)}</span></div>
 </header>
 <div class="dua">
-  <section><h2>Akun tujuan</h2>${dl([['Game', o.game_name], ['ID akun', o.target], ['Server atau zone', o.zone], ['Nama akun', a.nama], ['Pembeli', email]])}</section>
-  <section><h2>Waktu</h2>${dl([['Dipesan', waktuWib(o.created_at)], ['Dibayar', o.paid_at ? waktuWib(o.paid_at) : null], ['Terkirim', o.status === 'success' && o.done_at ? waktuWib(o.done_at) : null]])}</section>
+  <section><h2>Akun tujuan</h2>${dl([['Game', o.game_name], ...akunDokumen(o), ['Server atau zone', o.zone], [labelNama(o), a.nama], ['Pembeli', email], ['Nomor pesanan', o.ref]])}</section>
+  <section><h2>Waktu</h2>${dl([['Dipesan', waktuWib(o.created_at)], ['Dibayar', o.paid_at ? waktuWib(o.paid_at) : null], ['Terkirim', o.status === 'success' && o.done_at ? waktuWib(o.done_at) : null], ['Durasi pesanan', o.status === 'success' ? durasi(o.created_at, o.done_at) : null]])}</section>
 </div>
 <table class="barang"><thead><tr><th>Produk</th><th>Jumlah</th><th>Harga</th></tr></thead>
 <tbody><tr><td><b>${esc(o.product_name)}</b><small>Top up ${esc(o.game_name)}</small>${a.sn ? `<small>Nomor seri: ${esc(a.sn)}</small>` : ''}</td><td>1</td><td>${rp(r.harga)}</td></tr></tbody></table>
@@ -126,8 +167,8 @@ export const bisaBukti = (o: { status: string }) => o.status === 'success';
  */
 export function buktiHtml(o: InvoiceOrder): string {
   const a = akunDanSn(o);
-  const baris = ([['Game', o.game_name], ['Produk', o.product_name], ['Jumlah', '1'], ['ID akun', o.target], ['Server atau zone', o.zone],
-    ['Nama akun', a.nama], ['Nomor seri', a.sn], ['Waktu pesanan', waktuWib(o.created_at)], ['Waktu terkirim', o.done_at ? waktuWib(o.done_at) : null]] as [string, string | null | undefined][])
+  const baris = ([['Nomor pesanan', o.ref], ['Game', o.game_name], ['Produk', o.product_name], ['Jumlah', '1'], ...akunDokumen(o), ['Server atau zone', o.zone],
+    [labelNama(o), a.nama], ['Nomor seri', a.sn], ['Waktu pesanan', waktuWib(o.created_at)], ['Waktu terkirim', o.done_at ? waktuWib(o.done_at) : null], ['Durasi pesanan', durasi(o.created_at, o.done_at)]] as [string, string | null | undefined][])
     .filter(([, v]) => v).map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
   return `<!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">

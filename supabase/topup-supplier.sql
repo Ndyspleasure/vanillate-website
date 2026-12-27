@@ -407,6 +407,24 @@ begin
   end if;
 end $$;
 
+-- Data akun (ID, username, server, zone, atau tag, bebas per game) dan nama pengguna untuk bukti kirim dan invoice, semuanya opsional. Hanya dibaca owner (RLS).
+alter table public.topup_outside_orders add column if not exists target text check (char_length(target) <= 120);
+alter table public.topup_outside_orders add column if not exists nickname text check (char_length(nickname) <= 80);
+alter table public.topup_outside_orders add column if not exists done_at timestamptz;
+
+-- Pemeriksaan bersama saat mencatat dan melengkapi. Null = lolos.
+create or replace function public.topup_outside_info_error(p jsonb, p_ordered timestamptz)
+returns text language plpgsql stable set search_path = '' as $$
+declare v_done timestamptz := nullif(p->>'done_at', '')::timestamptz;
+begin
+  if char_length(btrim(p->>'target')) > 120 then return 'Data akun paling banyak 120 huruf.'; end if;
+  if char_length(btrim(p->>'nickname')) > 80 then return 'Nama pengguna paling banyak 80 huruf.'; end if;
+  if v_done > now() + interval '10 minutes' then return 'Waktu terkirim belum terjadi. Periksa tanggal dan jamnya.'; end if;
+  if v_done < date_trunc('minute', p_ordered) then return 'Waktu terkirim tidak boleh sebelum waktu pesanan.'; end if;
+  return null;
+end;
+$$;
+
 create or replace function public.topup_outside_create(p jsonb)
 returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -422,6 +440,7 @@ declare
 begin
   perform public.topup_supplier_guard();
   e := public.topup_supplier_input_error(p);
+  e := coalesce(e, public.topup_outside_info_error(p, coalesce((p->>'occurred_at')::timestamptz, now())));
   if e is not null then return jsonb_build_object('ok', false, 'error', e); end if;
   select * into s from public.topup_suppliers where id = (p->>'supplier_id')::integer for update;
   if s.id is null or not s.active then return jsonb_build_object('ok', false, 'error', 'Supplier tidak aktif. Muat ulang halaman.'); end if;
@@ -458,8 +477,10 @@ begin
 
   v_cost := case when s.direct then v_coins::bigint else public.topup_supplier_value_out(s, v_coins) end;
   insert into public.topup_outside_orders (supplier_id, supplier_ref, platform_id, platform_name, platform_ref, game, product,
-    sale, fee, coins, cost, note, request_id, occurred_at, actor)
+    sale, fee, coins, cost, target, nickname, done_at, note, request_id, occurred_at, actor)
   values (s.id, v_sref, pf.id, pf.name, v_pref, v_game, v_product, v_sale, v_fee, v_coins, v_cost,
+    nullif(btrim(p->>'target'), ''), nullif(btrim(p->>'nickname'), ''),
+    nullif(p->>'done_at', '')::timestamptz,
     nullif(left(btrim(p->>'note'), 300), ''), (p->>'request_id')::uuid, coalesce((p->>'occurred_at')::timestamptz, now()), auth.uid())
   returning id into v_id;
   if not s.direct then
@@ -470,6 +491,26 @@ begin
 -- Dua supplier bisa dicatat bersamaan untuk nomor marketplace yang sama: indeks unik yang memutuskan.
 exception when unique_violation then
   return jsonb_build_object('ok', false, 'error', 'Pesanan ini sudah tercatat. Muat ulang halaman untuk melihatnya.');
+end;
+$$;
+
+-- Melengkapi data pembeli dan waktu terkirim. Uang, saldo, dan nomor invoice tidak ikut berubah.
+create or replace function public.topup_outside_details(p_id bigint, p jsonb)
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare o public.topup_outside_orders; e text;
+begin
+  perform public.topup_supplier_guard();
+  select * into o from public.topup_outside_orders where id = p_id for update;
+  if o.id is null then return jsonb_build_object('ok', false, 'error', 'Pesanan tidak ditemukan.'); end if;
+  if o.status <> 'success' then return jsonb_build_object('ok', false, 'error', 'Pesanan ini sudah dibatalkan.'); end if;
+  e := public.topup_outside_info_error(p, o.occurred_at);
+  if e is not null then return jsonb_build_object('ok', false, 'error', e); end if;
+  update public.topup_outside_orders
+     set target = nullif(btrim(p->>'target'), ''), nickname = nullif(btrim(p->>'nickname'), ''),
+         done_at = nullif(p->>'done_at', '')::timestamptz
+   where id = o.id;
+  return jsonb_build_object('ok', true, 'id', o.id);
 end;
 $$;
 
@@ -723,6 +764,7 @@ begin
     select 'Sancay', case when not manual then 'Toko' when pay_name = 'Pembayaran langsung' then 'Langsung ke pembeli' else coalesce(pay_name, 'Toko') end,
            total + credit_used, total + credit_used - fee - coalesce(cost_actual, cost)
       from public.topup_orders where status = 'success' and created_at >= v_from and created_at < v_to
+       and coalesce(sn, '') not like 'SANDBOX-%'  -- simulasi Sancay, bukan penjualan
   )
   select jsonb_build_object(
     'suppliers', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name) order by name) from public.topup_suppliers where not auto), '[]'::jsonb),
@@ -778,6 +820,7 @@ begin
     select game_name, case when not manual then 'Toko' when pay_name = 'Pembayaran langsung' then 'Langsung ke pembeli' else coalesce(pay_name, 'Toko') end,
            status, total + credit_used, fee, coalesce(cost_actual, cost), created_at
       from public.topup_orders where v_sancay and created_at >= v_from and created_at < v_to
+       and coalesce(sn, '') not like 'SANDBOX-%'  -- simulasi Sancay, bukan penjualan
   ), ok as (
     select *, revenue - fee - cost as profit, (at at time zone 'Asia/Jakarta')::date as d from o where status = 'success'
   ), buku as (
@@ -827,14 +870,14 @@ begin
   grant all on public.topup_platform_names to service_role;
   foreach f in array array[
     'topup_supplier_append_only()', 'topup_supplier_post(integer, text, numeric, bigint, jsonb)',
-    'topup_supplier_value_out(public.topup_suppliers, numeric)', 'topup_supplier_guard()', 'topup_supplier_input_error(jsonb)',
+    'topup_supplier_value_out(public.topup_suppliers, numeric)', 'topup_supplier_guard()', 'topup_supplier_input_error(jsonb)', 'topup_outside_info_error(jsonb, timestamptz)',
     'topup_sancay_book(text)', 'topup_sancay_track()', 'topup_funds_all()', 'topup_platform_name_keep()'] loop
     execute format('revoke execute on function public.%s from public, anon, authenticated', f);
   end loop;
   foreach f in array array[
     'topup_supplier_save(integer, text, text, boolean)', 'topup_supplier_topup(jsonb)', 'topup_supplier_bonus(jsonb)',
     'topup_supplier_calibrate(jsonb)', 'topup_supplier_void(bigint, uuid)', 'topup_supplier_sancay_start(bigint)',
-    'topup_outside_create(jsonb)', 'topup_outside_cancel(bigint, boolean, text)',
+    'topup_outside_create(jsonb)', 'topup_outside_cancel(bigint, boolean, text)', 'topup_outside_details(bigint, jsonb)',
     'topup_funds_list(text, text)', 'topup_funds_date(text, date)', 'topup_payout_create(jsonb)', 'topup_payout_void(bigint)', 'topup_outside_report(date, date)',
     'topup_supplier_report(date, date, integer)'] loop
     execute format('revoke execute on function public.%s from public, anon', f);
