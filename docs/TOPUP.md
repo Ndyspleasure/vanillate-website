@@ -404,6 +404,9 @@ dikirim ke Sancay. Tidak ada tagihan, jadi tidak ada biaya payment gateway.
   wajib dipilih sendiri bila lebih dari satu, Indonesia paling depan, dan ikut
   tampil di ringkasan. Game yang salah atau belum punya label diperbaiki di
   `/admin/topup/grup`.
+- **Salin region dan nominal:** tombol di bawah pilihan nominal menyalin teks
+  region, baris kosong, lalu nama nominal (tanpa harga modal), untuk menulis judul
+  dan deskripsi produk. Tanpa query.
 - Biaya: tanpa polling. Satu order = satu baca saldo Vault, satu cek harga, dan
   beberapa query kecil. Daftar game satu SELECT ringan saat halaman dibuka
   (empat kolom teks), pencarian di browser.

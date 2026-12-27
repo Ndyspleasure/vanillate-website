@@ -4,7 +4,7 @@ import { parseManual, publicOrder } from '../supabase/functions/_shared/topup/lo
 import { cancelManual, manualOrder, type IO } from '../supabase/functions/_shared/topup/service.ts';
 import { finalMail } from '../supabase/functions/_shared/topup/mail.ts';
 import { cocokCari } from '../src/lib/topup/groups.ts';
-import { feePlatform, hargaToko, jualMinimal, peringatan, saranHarga, saringPesanan, susunPilihan } from '../src/lib/topup/manual.ts';
+import { feePlatform, hargaToko, jualMinimal, peringatan, saranHarga, saringPesanan, susunPilihan, teksSalin } from '../src/lib/topup/manual.ts';
 
 const RID = '11111111-2222-4333-8444-555555555555';
 const BODY = { product_id: 3312, target: '123', zone: '22', received: 23000, expect_cost: 21500, request_id: RID };
@@ -164,4 +164,9 @@ test('pilihan game: region digabung per grup, Indonesia di depan, game lepas tet
     ['Free Fire', [['ff', 'Indonesia'], ['ff-br', 'Brasil']]],
   ]);
   assert.ok(cocokCari(p[1].cari, 'ff indonesia'));
+});
+
+test('teksSalin: region lalu nominal, tanpa harga modal', () => {
+  assert.equal(teksSalin({ label: 'Asia Tenggara', name: 'Haikyu!! Fly High (SEA)' }, 'Recruit Ticket x1'), 'Asia Tenggara (Haikyu!! Fly High (SEA))\n\nRecruit Ticket x1');
+  assert.equal(teksSalin({ label: 'Free Fire', name: 'Free Fire' }, '5 Diamond'), 'Free Fire\n\n5 Diamond');
 });
