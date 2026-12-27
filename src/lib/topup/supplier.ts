@@ -1,0 +1,60 @@
+// Supplier luar Sancay: hitungan di browser (murni, dites). Aturan yang mengikat
+// ada di database (supabase/topup-supplier.sql). docs/TOPUP.md §3m.
+
+/**
+ * Angka gaya Indonesia: titik = ribuan, koma = desimal, "Rp" boleh. Null bila
+ * kosong, minus, atau penulisannya ambigu (misalnya "27800.50").
+ */
+export function angka(teks: string, desimal: 0 | 2 = 0): number | null {
+  const m = /^(\d+|\d{1,3}(?:\.\d{3})+)(?:,(\d{1,2}))?$/.exec(teks.replace(/^\s*rp\.?/i, '').replace(/\s/g, ''));
+  if (!m || (m[2] && !desimal)) return null;
+  return Number(`${m[1].replace(/\./g, '')}.${m[2] ?? 0}`);
+}
+
+/** Modal rupiah untuk sejumlah koin, rata-rata bergerak. Null = saldo tidak cukup. */
+export function modalKoin(saldo: { coins: number; value: number }, koin: number): number | null {
+  if (koin <= 0 || koin > saldo.coins) return null;
+  return koin === saldo.coins ? saldo.value : Math.min(saldo.value, Math.round((saldo.value * koin) / saldo.coins));
+}
+
+export function selisih(tercatat: number, asli: number): { arah: 'cocok' | 'lebih' | 'kurang'; koin: number } {
+  const d = Math.round((asli - tercatat) * 100) / 100;
+  return { arah: d === 0 ? 'cocok' : d > 0 ? 'lebih' : 'kurang', koin: Math.abs(d) };
+}
+
+type Baris = { orders: number; revenue: number; profit: number } & Record<string, any>;
+
+function jumlahkan(a: Baris[], b: Baris[], kunci: string): Baris[] {
+  const peta = new Map<string, Baris>();
+  for (const r of [...a, ...b]) {
+    const k = String(r[kunci]).trim().toLowerCase();
+    const x = peta.get(k);
+    if (!x) peta.set(k, { ...r });
+    else { x.orders += r.orders; x.revenue += r.revenue; x.profit += r.profit; }
+  }
+  return [...peta.values()];
+}
+
+/** Gabungan topup_report (Sancay) dan topup_outside_report. `luar` null = belum bisa dimuat. */
+export function gabungLaporan(sancay: any, luar: any) {
+  const l = luar ?? { totals: {}, money: {}, adjust: {}, by_day: [], by_game: [], by_supplier: [], by_platform: [] };
+  const n = (x: unknown) => Number(x) || 0;
+  const money = { ...sancay.money };
+  for (const k of ['revenue', 'fee', 'cost', 'profit']) money[k] = n(money[k]) + n(l.money[k]);
+  const adjust = { payout_diff: n(l.adjust.payout_diff), correction_loss: n(l.adjust.correction_loss), cancel_loss: n(l.adjust.cancel_loss) };
+  return {
+    totals: {
+      ...sancay.totals,
+      orders: n(sancay.totals.orders) + n(l.totals.orders),
+      success: n(sancay.totals.success) + n(l.totals.success),
+      failed: n(sancay.totals.failed) + n(l.totals.cancelled),
+    },
+    money,
+    adjust,
+    by_day: jumlahkan(sancay.by_day, l.by_day, 'd').sort((a, b) => (a.d < b.d ? -1 : 1)),
+    by_game: jumlahkan(sancay.by_game, l.by_game, 'game').sort((a, b) => b.revenue - a.revenue),
+    by_supplier: l.by_supplier as Baris[],
+    by_platform: l.by_platform as Baris[],
+    laba_akhir: money.profit + adjust.payout_diff - adjust.correction_loss - adjust.cancel_loss,
+  };
+}

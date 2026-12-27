@@ -1,0 +1,68 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { angka, gabungLaporan, modalKoin, selisih } from '../src/lib/topup/supplier.ts';
+
+test('angka gaya Indonesia dibaca benar, isian lain ditolak', () => {
+  assert.equal(angka('151.057'), 151057);
+  assert.equal(angka('Rp 151.057'), 151057);
+  assert.equal(angka('1.151.057'), 1151057);
+  assert.equal(angka('151057'), 151057);
+  assert.equal(angka('0'), 0);
+  assert.equal(angka('27.800,50', 2), 27800.5);
+  assert.equal(angka('27800,5', 2), 27800.5);
+  assert.equal(angka('27.800,50'), null);
+  // Titik yang bukan pemisah ribuan ambigu, jadi ditolak daripada salah baca.
+  assert.equal(angka('27800.50', 2), null);
+  assert.equal(angka('1.5'), null);
+  assert.equal(angka('-5'), null);
+  assert.equal(angka(''), null);
+  assert.equal(angka('abc'), null);
+});
+
+test('modal koin sama dengan hitungan database', () => {
+  assert.equal(modalKoin({ coins: 151050, value: 151057 }, 27800), 27801);
+  assert.equal(modalKoin({ coins: 123350, value: 123256 }, 27800), 27779);
+  assert.equal(modalKoin({ coins: 100, value: 99 }, 100), 99);
+  assert.equal(modalKoin({ coins: 100, value: 99 }, 101), null);
+  assert.equal(modalKoin({ coins: 0, value: 0 }, 1), null);
+});
+
+test('selisih kalibrasi', () => {
+  assert.deepEqual(selisih(123250, 123350), { arah: 'lebih', koin: 100 });
+  assert.deepEqual(selisih(123350, 123250), { arah: 'kurang', koin: 100 });
+  assert.deepEqual(selisih(0.3, 0.1 + 0.2), { arah: 'cocok', koin: 0 });
+});
+
+test('laporan gabungan menjumlahkan tanggal dan game yang sama', () => {
+  const sancay = {
+    totals: { orders: 3, success: 2, failed: 1, need_refund: 0, credit_outstanding: 500 },
+    money: { revenue: 50000, fee: 1000, cost: 40000, profit: 9000, credit_used: 0 },
+    by_day: [{ d: '2026-12-26', orders: 1, revenue: 20000, profit: 4000 }, { d: '2026-12-27', orders: 1, revenue: 30000, profit: 5000 }],
+    by_game: [{ game: 'Roblox', orders: 1, revenue: 30000, profit: 5000 }, { game: 'Mobile Legends', orders: 1, revenue: 20000, profit: 4000 }],
+  };
+  const luar = {
+    totals: { orders: 2, success: 1, cancelled: 1 },
+    money: { revenue: 32000, fee: 960, cost: 27801, profit: 3239 },
+    adjust: { payout_diff: -3000, correction_loss: 100, cancel_loss: 50 },
+    by_day: [{ d: '2026-12-27', orders: 1, revenue: 32000, profit: 3239 }],
+    by_game: [{ game: 'roblox ', orders: 1, revenue: 32000, profit: 3239 }],
+    by_supplier: [{ name: 'Sancay' }], by_platform: [{ name: 'Eragim' }],
+  };
+  const g = gabungLaporan(sancay, luar);
+  assert.deepEqual(g.by_day, [{ d: '2026-12-26', orders: 1, revenue: 20000, profit: 4000 }, { d: '2026-12-27', orders: 2, revenue: 62000, profit: 8239 }]);
+  assert.deepEqual(g.by_game[0], { game: 'Roblox', orders: 2, revenue: 62000, profit: 8239 });
+  assert.equal(g.totals.orders, 5);
+  assert.equal(g.totals.success, 3);
+  assert.equal(g.totals.failed, 2);
+  assert.equal(g.totals.credit_outstanding, 500);
+  assert.deepEqual([g.money.revenue, g.money.fee, g.money.cost, g.money.profit], [82000, 1960, 67801, 12239]);
+  assert.equal(g.laba_akhir, 9000 + 3239 - 3000 - 100 - 50);
+  assert.deepEqual(g.by_supplier, luar.by_supplier);
+  assert.equal(sancay.by_day[1].orders, 1); // masukan tidak diubah
+});
+
+test('laporan luar belum tersedia: angka Sancay tetap utuh', () => {
+  const g = gabungLaporan({ totals: { orders: 1, success: 1, failed: 0 }, money: { revenue: 10, fee: 0, cost: 5, profit: 5 }, by_day: [], by_game: [] }, null);
+  assert.equal(g.laba_akhir, 5);
+  assert.deepEqual(g.by_supplier, []);
+});
