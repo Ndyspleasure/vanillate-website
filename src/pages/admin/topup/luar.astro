@@ -36,8 +36,12 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
 
     <section id="k-daftar" class="hidden">
       <h2 class="font-semibold mb-2">Pesanan terakhir</h2>
+      <form id="f-cari" class="mb-4 flex flex-wrap items-end gap-3" role="search">
+        <div class="min-w-0 flex-1 sm:max-w-sm"><label class={LABEL} for="cari">Nomor pesanan, game, produk, marketplace, atau catatan</label><input id="cari" type="search" maxlength="100" class={INPUT} autocomplete="off" /></div>
+        <button class={BTN}>Cari</button>
+      </form>
       <div id="daftar" class="overflow-x-auto"></div>
-      <p class={KET}>Menampilkan 100 pesanan terakhir.</p>
+      <p class={KET}>Menampilkan paling banyak 100 pesanan terbaru. Pesanan yang lebih lama dibuka lewat Cari.</p>
     </section>
 
     <dialog id="dlg" aria-labelledby="d-judul" class="w-[min(32rem,calc(100vw-2rem))] rounded-2xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-50 dark:bg-ink-950 text-ink-900 dark:text-cream-100 p-0 backdrop:bg-black/50">
@@ -59,7 +63,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
   import { esc, stateBlock } from '@/lib/admin-ui';
   import { rp, tgl } from '@/lib/topup/admin';
   import { feePlatform, type Platform } from '@/lib/topup/manual';
-  import { angka, dariWib, keWib, modalKoin } from '@/lib/topup/supplier';
+  import { angka, dariWib, keWib, modalKoin, saringLuar } from '@/lib/topup/supplier';
   import { catat, daftarSupplier, koin, pesanSupplier, type Supplier } from '@/lib/topup/supplier-admin';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -81,11 +85,12 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
     if ((e as CustomEvent).detail?.role !== 'owner') return tampil('kunci', true);
     inp('waktu').value = keWib(new Date());
     el('f').addEventListener('input', (ev) => {
-      if (ev.target === el('fee')) feeDiubah = inp('fee').value !== '';
+      if (ev.target === el('fee')) feeDiubah = true;
       if (ev.target === el('platform')) feeDiubah = false;
       hitung();
     });
     el('f').addEventListener('submit', simpan);
+    el('f-cari').addEventListener('submit', (ev) => { ev.preventDefault(); void muat(); });
     el('daftar').addEventListener('click', bukaBatal);
     el('d-f').addEventListener('submit', simpanBatal);
     el('d-tutup').addEventListener('click', () => el<HTMLDialogElement>('dlg').close());
@@ -94,10 +99,12 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
 
   async function muat(awal?: string | null) {
     const sb = getSupabase()!;
+    const saring = saringLuar(inp('cari').value);
+    const q = sb.from('topup_outside_orders').select('id,supplier_id,supplier_ref,platform_name,platform_ref,game,product,sale,fee,coins,cost,status,coins_returned,note,occurred_at');
     const [sup, plat, ord] = await Promise.all([
       daftarSupplier(),
       sb.from('topup_platforms').select('id,name,fee_pct,fee_flat,active').eq('active', true).order('id'),
-      sb.from('topup_outside_orders').select('id,supplier_id,supplier_ref,platform_name,platform_ref,game,product,sale,fee,coins,cost,status,coins_returned,note,occurred_at').order('occurred_at', { ascending: false }).limit(100),
+      (saring ? q.or(saring) : q).order('occurred_at', { ascending: false }).limit(100),
     ]);
     const salah = sup.error ?? (plat.error || ord.error ? pesanSupplier((plat.error ?? ord.error)!) : null);
     if (salah) return pesan(salah);
@@ -129,7 +136,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
     el('sisa').textContent = x ? `Saldo tercatat ${koin(x.coins, x.unit)}` : '';
     const sale = angka(inp('sale').value);
     if (p && !feeDiubah) inp('fee').value = sale === null || p.fee_pct === null ? '' : feePlatform(sale, p).toLocaleString('id-ID');
-    el('fee-info').textContent = !p ? '' : p.fee_pct === null ? 'Fee platform ini belum diatur di Order Manual. Isi sesuai potongan sebenarnya.' : 'Dihitung otomatis. Ubah bila potongannya berbeda.';
+    el('fee-info').textContent = !p ? '' : p.fee_pct === null ? 'Fee platform ini belum diatur di Order Manual. Isi sesuai potongan sebenarnya.' : 'Dihitung otomatis. Ubah bila potongannya berbeda, tulis 0 bila tidak ada.';
     const pakai = angka(inp('coins').value, 2);
     const cost = x && pakai ? modalKoin(x, pakai) : null;
     const fee = p ? angka(inp('fee').value) : 0;
@@ -161,6 +168,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
     if (!r.ok) return pesan(r.error!);
     kunci = crypto.randomUUID();
     feeDiubah = false;
+    inp('cari').value = ''; // supaya pesanan baru tampil di daftar
     for (const id of ['supplier_ref', 'platform_ref', 'product', 'coins', 'sale', 'fee', 'note']) inp(id).value = '';
     inp('waktu').value = keWib(new Date());
     await muat();
@@ -169,7 +177,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
 
   function tampilDaftar() {
     const box = el('daftar');
-    if (!pesanan.length) { box.innerHTML = stateBlock('empty', 'Belum ada pesanan luar.'); return; }
+    if (!pesanan.length) { box.innerHTML = stateBlock('empty', inp('cari').value.trim() ? 'Tidak ada pesanan yang cocok.' : 'Belum ada pesanan luar.'); return; }
     box.innerHTML = `<table class="w-full text-sm"><thead><tr class="text-left text-xs text-ink-500 dark:text-cream-300/60"><th class="py-1 pr-3">Pesanan</th><th class="pr-3 text-right">Jual</th><th class="pr-3 text-right">Modal</th><th class="text-right">Laba</th></tr></thead><tbody>
       ${pesanan.map((o) => {
         const x = semua.find((q) => q.id === o.supplier_id);

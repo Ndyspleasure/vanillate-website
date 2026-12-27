@@ -40,7 +40,7 @@ set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000b0a1"}';
 do $$
 declare
   s integer; r jsonb; v_topup bigint; v_bonus bigint; v_kor bigint; x public.topup_suppliers;
-  k uuid := '00000000-0000-4000-8000-00000000b001';
+  k uuid := '00000000-0000-4000-8000-00000000b001'; k2 uuid := gen_random_uuid();
 begin
   s := (pg_temp.ok('simpan supplier', public.topup_supplier_save(null, 'RierBux', 'RC', true))->>'id')::integer;
   perform pg_temp.ok('nama kembar', public.topup_supplier_save(null, ' rierbux ', 'RC', true), false);
@@ -74,7 +74,9 @@ begin
 
   -- Pembatalan: hanya catatan terakhir yang masih berlaku
   perform pg_temp.ok('batal bukan terakhir', public.topup_supplier_void(v_topup, gen_random_uuid()), false);
-  perform pg_temp.ok('batal koreksi', public.topup_supplier_void(v_kor, gen_random_uuid()));
+  perform pg_temp.ok('batal koreksi', public.topup_supplier_void(v_kor, k2));
+  perform pg_temp.sama('ulangan batal', (public.topup_supplier_void(v_kor, k2)->>'repeat')::boolean, true);
+  perform pg_temp.ok('kunci batal dipakai catatan lain', public.topup_supplier_void(v_bonus, k2), false);
   select * into x from public.topup_suppliers where id = s;
   perform pg_temp.sama('koin setelah batal', x.coins, 151150::numeric(16,2));
   perform pg_temp.sama('nilai setelah batal', x.value, 151057::bigint);
@@ -253,10 +255,24 @@ begin
   perform pg_temp.ok('batal pencairan lagi', public.topup_payout_void(pay), false);
   perform pg_temp.sama('kembali ke daftar', jsonb_array_length(public.topup_funds_list('paid')->'rows'), 0);
 
-  -- Platform diganti nama: pesanan lama tetap memakai nama lama dan bisa dicairkan.
+  -- Pencarian: pesanan di luar 100 baris pertama tetap terjangkau.
+  r := public.topup_funds_list('held', 'od1');
+  perform pg_temp.sama('cari nomor', r->'rows'->0->>'key', 'VT261226SPLR0004');
+  perform pg_temp.sama('jumlah cocok', (r->>'match')::integer, 1);
+  perform pg_temp.sama('cari platform', (public.topup_funds_list('held', 'ITEMKU')->>'match')::integer, 1);
+  perform pg_temp.sama('tanda khusus dicari apa adanya', (public.topup_funds_list('held', '%')->>'match')::integer, 0);
+
+  -- Platform diganti nama: tanggal cair tetap, pesanan lama dan baru bisa cair bersama.
   update public.topup_platforms set name = 'Eragim Baru' where name = 'Eragim';
   select e into baris from jsonb_array_elements(public.topup_funds_list('held')->'rows' || (public.topup_funds_list('ready')->'rows')) e where e->>'key' = a;
-  perform pg_temp.sama('nama lama', baris->>'platform', 'Eragim');
+  perform pg_temp.sama('nama terbaru', baris->>'platform', 'Eragim Baru');
+  select e into baris from jsonb_array_elements(public.topup_funds_list('held')->'rows' || (public.topup_funds_list('ready')->'rows')) e where e->>'key' = 'VT261226SPLR0001';
+  perform pg_temp.sama('Order Manual ikut nama terbaru', baris->>'platform', 'Eragim Baru');
+  perform pg_temp.sama('tanggal cair Order Manual tetap', baris->>'available_on', '2027-01-09');
+  begin
+    insert into public.topup_platforms (name, fee_pct, fee_flat, active) values ('eragim', 1, 0, true);
+    raise exception 'GAGAL: nama lama dipakai platform lain';
+  exception when unique_violation then null; end;
   perform pg_temp.ok('cair setelah ganti nama', public.topup_payout_create(x || jsonb_build_object('keys', jsonb_build_array(a, 'VT261226SPLR0001'), 'request_id', gen_random_uuid())));
   update public.topup_platforms set name = 'Eragim', hold_days = 15 where name = 'Eragim Baru';
   update public.topup_platforms set hold_days = 14 where name = 'Eragim';

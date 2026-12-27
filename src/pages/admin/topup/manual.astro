@@ -294,7 +294,7 @@ const LABEL = 'block text-sm mb-1';
       ? await t.update({ ...row, updated_at: new Date().toISOString() }).eq('id', Number(f.dataset.id)).select('id')
       : await t.insert(row).select('id');
     f.querySelector('button')!.disabled = false;
-    if (error) return kabar(error.code === '23505' ? 'Nama platform itu sudah ada.' : pesanError(error));
+    if (error) return kabar(error.code === '23505' ? 'Nama itu sudah dipakai atau pernah dipakai platform lain.' : pesanError(error));
     if (!data?.length) return kabar('Fee tidak tersimpan. Hanya owner yang bisa mengubahnya.');
     await muatPlatform();
     kabar(`Pengaturan ${row.name} tersimpan.`);

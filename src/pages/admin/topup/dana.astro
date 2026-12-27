@@ -6,6 +6,7 @@ import AdminPageHeader from '@components/AdminPageHeader.astro';
 const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500 disabled:opacity-60';
 const TAB = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-4 text-left hover:bg-ink-900/5 dark:hover:bg-cream-100/5 aria-pressed:border-amber-500';
 const UTAMA = 'rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-ink-900 hover:bg-amber-400 disabled:opacity-60';
+const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
 const LABEL = 'block text-sm mb-1';
 const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5';
 ---
@@ -20,6 +21,10 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
         <button type="button" data-tab="ready" class={TAB}><span class="text-sm">Bisa dicairkan</span><span id="n-ready" class="block mt-1 font-semibold"></span></button>
         <button type="button" data-tab="paid" class={TAB}><span class="text-sm">Sudah cair</span><span id="n-paid" class="block mt-1 font-semibold"></span></button>
       </div>
+      <form id="f-cari" class=" flex flex-wrap items-end gap-3" role="search">
+        <div class="min-w-0 flex-1 sm:max-w-sm"><label class={LABEL} for="cari">Marketplace, nomor pesanan, atau produk</label><input id="cari" type="search" maxlength="100" class={INPUT} autocomplete="off" /></div>
+        <button class={BTN}>Cari</button>
+      </form>
       <p id="pesan" class="text-sm" role="status"></p>
       <div id="daftar"></div>
       <form id="f" class={`hidden ${KOTAK} grid gap-4 sm:grid-cols-2`} novalidate>
@@ -48,6 +53,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
 
   interface Baris { key: string; platform: string; ref: string | null; product: string; expected: number; sold_at: string; available_on: string | null }
   let tab = 'ready';
+  let urut = 0;
   let rows: Baris[] = [];
   let kunci = crypto.randomUUID();
   const dipilih = () => rows.filter((r) => el('daftar').querySelector<HTMLInputElement>(`input[data-pilih="${CSS.escape(r.key)}"]`)?.checked);
@@ -57,6 +63,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
     el('isi').classList.remove('hidden');
     inp('received_on').value = keWib(new Date()).slice(0, 10);
     document.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => { pesan(''); void muat(b.dataset.tab!); }));
+    el('f-cari').addEventListener('submit', (ev) => { ev.preventDefault(); pesan(''); void muat(tab); });
     el('daftar').addEventListener('change', (ev) => { if ((ev.target as HTMLElement).dataset.pilih) hitung(); });
     el('daftar').addEventListener('submit', simpanTanggal);
     el('daftar').addEventListener('click', batalkan);
@@ -67,19 +74,22 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
 
   async function muat(ke: string) {
     tab = ke;
+    const ini = ++urut;
+    const cari = inp('cari').value.trim();
     document.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tab === tab)));
     const box = el('daftar');
     box.innerHTML = stateBlock('loading', '');
     rows = [];
     hitung();
-    const { data, error } = await baca('topup_funds_list', { p_state: ke });
-    if (ke !== tab) return; // tab sudah diganti saat memuat
+    const { data, error } = await baca('topup_funds_list', { p_state: ke, p_search: cari || null });
+    if (ini !== urut) return; // tab atau pencarian sudah diganti saat memuat
     if (error) { box.innerHTML = stateBlock('error', error); return; }
     const t = data.totals;
     for (const k of ['held', 'ready']) el(`n-${k}`).textContent = `${rp(t[k].expected)} dari ${t[k].count} pesanan`;
     el('n-paid').textContent = `${rp(t.paid.received)} dari ${t.paid.count} pesanan`;
     if (tab === 'paid') return tampilCair(data.payouts);
     rows = data.rows;
+    if (!rows.length && cari) { box.innerHTML = stateBlock('empty', 'Tidak ada pesanan yang cocok di status ini.'); return; }
     if (!rows.length) { box.innerHTML = stateBlock('empty', tab === 'held' ? 'Tidak ada dana yang ditahan.' : 'Belum ada dana yang bisa dicairkan.'); return; }
     box.innerHTML = `<ul class="divide-y divide-ink-900/5 dark:divide-cream-100/5 text-sm">${rows.map((r) => `<li class="flex items-start gap-3 py-3">
         <input type="checkbox" data-pilih="${esc(r.key)}" aria-label="Pilih ${esc(r.product)}" class="mt-1 h-5 w-5 shrink-0" />
@@ -91,11 +101,11 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
               <button class="py-2 underline disabled:opacity-60">Simpan tanggal</button></form>
             <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/60">Kosongkan untuk kembali ke hitungan otomatis.</p></details></div>
         <p class="shrink-0 font-semibold">${rp(r.expected)}</p></li>`).join('')}</ul>
-      ${t[tab].count > rows.length ? `<p class="mt-2 text-xs text-ink-500 dark:text-cream-300/60">Menampilkan ${rows.length} pesanan pertama dari ${t[tab].count}.</p>` : ''}`;
+      ${data.match > rows.length ? `<p class="mt-2 text-xs text-ink-500 dark:text-cream-300/60">Menampilkan ${rows.length} pesanan pertama dari ${data.match}. Yang lain dibuka lewat Cari.</p>` : ''}`;
   }
 
   function tampilCair(payouts: any[]) {
-    el('daftar').innerHTML = !payouts.length ? stateBlock('empty', 'Belum ada pencairan yang dicatat.')
+    el('daftar').innerHTML = !payouts.length ? stateBlock('empty', inp('cari').value.trim() ? 'Tidak ada pencairan yang cocok.' : 'Belum ada pencairan yang dicatat.')
       : `<ul class="divide-y divide-ink-900/5 dark:divide-cream-100/5 text-sm">${payouts.map((p) => {
         const beda = p.received - p.expected;
         return `<li class="flex items-start gap-3 py-3"><div class="min-w-0 flex-1 [overflow-wrap:anywhere]"><p class="font-medium">${esc(p.platform)}, ${hari(p.received_on)}</p>

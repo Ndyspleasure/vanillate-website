@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { angka, dariWib, gabungLaporan, keWib, modalKoin, selisih } from '../src/lib/topup/supplier.ts';
+import { angka, dariWib, gabungLaporan, keWib, modalKoin, saringLuar, selisih } from '../src/lib/topup/supplier.ts';
 
 test('angka gaya Indonesia dibaca benar, isian lain ditolak', () => {
   assert.equal(angka('151.057'), 151057);
@@ -72,4 +72,10 @@ test('waktu formulir selalu WIB, apa pun zona waktu perangkat', () => {
   assert.equal(dariWib('2026-12-27T00:30'), '2026-12-27T00:30:00+07:00');
   assert.equal(new Date(dariWib('2026-12-27T00:30')!).toISOString(), '2026-12-26T17:30:00.000Z');
   assert.equal(dariWib(''), null);
+});
+
+test('saringan cari Pesanan Luar aman dari tanda khusus', () => {
+  assert.equal(saringLuar('  '), null);
+  assert.equal(saringLuar('ERG_1'), ['platform_ref', 'supplier_ref', 'game', 'product', 'note', 'platform_name'].map((k) => `${k}.ilike."*ERG\\\\_1*"`).join(','));
+  assert.ok(!saringLuar('a"),id.gt.0')!.includes('*a")'));
 });

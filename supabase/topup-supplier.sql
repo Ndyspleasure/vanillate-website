@@ -229,7 +229,12 @@ begin
   if l.id is null then return jsonb_build_object('ok', false, 'error', 'Catatan tidak ditemukan.'); end if;
   perform 1 from public.topup_suppliers where id = l.supplier_id for update;
   select id into v_id from public.topup_supplier_ledger where request_id = p_request;
-  if v_id is not null then return jsonb_build_object('ok', true, 'repeat', true, 'id', v_id); end if;
+  if v_id is not null then
+    if exists (select 1 from public.topup_supplier_ledger where id = v_id and reverses = l.id) then
+      return jsonb_build_object('ok', true, 'repeat', true, 'id', v_id);
+    end if;
+    return jsonb_build_object('ok', false, 'error', 'Kunci formulir sudah dipakai catatan lain. Muat ulang halaman.');
+  end if;
   if l.kind not in ('topup', 'bonus', 'correction') then
     return jsonb_build_object('ok', false, 'error', 'Catatan ini tidak bisa dibatalkan di sini. Pesanan dibatalkan lewat Pesanan Luar.');
   end if;
@@ -391,6 +396,33 @@ end $$;
 grant insert (hold_days), update (hold_days) on public.topup_platforms to authenticated;
 create index if not exists topup_orders_manual_ok_idx on public.topup_orders (created_at) where manual and status = 'success';
 
+-- Setiap nama yang pernah dipakai platform. Order Manual Sancay hanya menyimpan
+-- nama, jadi tabel ini menjaga lama tahan dan pencairannya setelah platform diganti
+-- nama. Nama lama tidak bisa dipakai platform lain.
+create table if not exists public.topup_platform_names (
+  name_key    text primary key,
+  platform_id integer not null references public.topup_platforms (id) on delete cascade
+);
+insert into public.topup_platform_names (name_key, platform_id)
+  select lower(btrim(name)), id from public.topup_platforms on conflict (name_key) do nothing;
+create or replace function public.topup_platform_name_keep()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.topup_platform_names (name_key, platform_id) values (lower(btrim(new.name)), new.id) on conflict (name_key) do nothing;
+  if not exists (select 1 from public.topup_platform_names where name_key = lower(btrim(new.name)) and platform_id = new.id) then
+    raise exception 'nama ini pernah dipakai platform lain' using errcode = '23505';
+  end if;
+  return null;
+end;
+$$;
+do $$
+begin
+  if not exists (select 1 from pg_trigger where tgname = 'topup_platform_name_keep' and tgrelid = 'public.topup_platforms'::regclass) then
+    create trigger topup_platform_name_keep after insert or update of name on public.topup_platforms
+      for each row execute function public.topup_platform_name_keep();
+  end if;
+end $$;
+
 -- Satu pencairan = satu penarikan, bisa berisi banyak pesanan dari satu platform.
 create table if not exists public.topup_payouts (
   id            bigint generated always as identity primary key,
@@ -424,14 +456,16 @@ returns table (key text, order_id bigint, invoice text, platform text, ref text,
                sold_at timestamptz, available_on date, payout_id bigint)
 language sql stable security definer set search_path = '' as $$
   with semua as (
-    select 'L' || o.id as key, o.id as order_id, null::text as invoice, o.platform_name as platform, o.platform_ref as ref,
+    select 'L' || o.id as key, o.id as order_id, null::text as invoice, coalesce(p.name, o.platform_name) as platform, o.platform_ref as ref,
            o.game || ', ' || o.product as product, o.sale - o.fee as expected, o.occurred_at as sold_at, p.hold_days
       from public.topup_outside_orders o left join public.topup_platforms p on p.id = o.platform_id
      where o.status = 'success' and o.platform_name is not null and o.sale > o.fee
     union all
-    select t.invoice, null, t.invoice, t.pay_name, t.manual_note, t.game_name || ', ' || t.product_name,
+    select t.invoice, null, t.invoice, coalesce(p.name, t.pay_name), t.manual_note, t.game_name || ', ' || t.product_name,
            (t.total - t.fee)::bigint, t.created_at, p.hold_days
-      from public.topup_orders t left join public.topup_platforms p on lower(btrim(p.name)) = lower(btrim(t.pay_name))
+      from public.topup_orders t
+      left join public.topup_platform_names n on n.name_key = lower(btrim(t.pay_name))
+      left join public.topup_platforms p on p.id = n.platform_id
      where t.manual and t.status = 'success' and t.pay_name <> 'Pembayaran langsung' and t.total > t.fee
   )
   select s.key, s.order_id, s.invoice, s.platform, s.ref, s.product, s.expected, s.sold_at,
@@ -439,20 +473,26 @@ language sql stable security definer set search_path = '' as $$
     from semua s left join public.topup_funds f on f.key = s.key;
 $$;
 
-create or replace function public.topup_funds_list(p_state text)
+-- p_search: sebagian nama platform, nomor pesanan, atau produk, supaya data di luar
+-- 100 baris pertama tetap terjangkau. Total tidak ikut disaring.
+create or replace function public.topup_funds_list(p_state text, p_search text default null)
 returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
-declare r jsonb; v_today date := (now() at time zone 'Asia/Jakarta')::date;
+declare r jsonb; v_cari text := lower(left(btrim(coalesce(p_search, '')), 100)); v_today date := (now() at time zone 'Asia/Jakarta')::date;
 begin
   perform public.topup_supplier_guard();
   if p_state not in ('held', 'ready', 'paid') then raise exception 'status dana tidak dikenal'; end if;
   with d as materialized (
     select a.*, case when a.payout_id is not null then 'paid' when a.available_on <= v_today then 'ready' else 'held' end as state
       from public.topup_funds_all() a
+  ), cocok as materialized (
+    select * from d where state = p_state
+      and (v_cari = '' or strpos(lower(concat_ws(' ', platform, ref, invoice, product)), v_cari) > 0)
   )
   select jsonb_build_object(
+    'match', (select count(*) from cocok),
     'rows', coalesce((select jsonb_agg(to_jsonb(q) - 'order_id' - 'invoice' order by q.available_on nulls last, q.sold_at, q.key) from (
-       select * from d where state = p_state order by available_on nulls last, sold_at, key limit 100) q), '[]'::jsonb),
+       select * from cocok order by available_on nulls last, sold_at, key limit 100) q), '[]'::jsonb),
     'totals', (select jsonb_build_object(
        'held', jsonb_build_object('count', count(*) filter (where state = 'held'), 'expected', coalesce(sum(expected) filter (where state = 'held'), 0)),
        'ready', jsonb_build_object('count', count(*) filter (where state = 'ready'), 'expected', coalesce(sum(expected) filter (where state = 'ready'), 0)),
@@ -464,7 +504,8 @@ begin
                 'received_on', y.received_on, 'note', y.note,
                 'count', (select count(*) from public.topup_funds f where f.payout_id = y.id),
                 'refs', (select jsonb_agg(coalesce(d.ref, d.key)) from d where d.payout_id = y.id)) order by y.received_on desc, y.id desc)
-         from (select * from public.topup_payouts where voided_at is null order by received_on desc, id desc limit 100) y), '[]'::jsonb) else '[]'::jsonb end)
+         from (select * from public.topup_payouts o where voided_at is null
+                 and (v_cari = '' or exists (select 1 from cocok c where c.payout_id = o.id)) order by received_on desc, id desc limit 100) y), '[]'::jsonb) else '[]'::jsonb end)
   into r;
   return r;
 end;
@@ -604,17 +645,21 @@ begin
       execute format('create policy %I on public.%I for select to authenticated using (public.is_owner())', 'owner baca ' || t, t);
     end if;
   end loop;
+  -- Hanya dibaca fungsi di berkas ini.
+  alter table public.topup_platform_names enable row level security;
+  revoke all on public.topup_platform_names from anon, authenticated;
+  grant all on public.topup_platform_names to service_role;
   foreach f in array array[
     'topup_supplier_append_only()', 'topup_supplier_post(integer, text, numeric, bigint, jsonb)',
     'topup_supplier_value_out(public.topup_suppliers, numeric)', 'topup_supplier_guard()', 'topup_supplier_input_error(jsonb)',
-    'topup_funds_all()'] loop
+    'topup_funds_all()', 'topup_platform_name_keep()'] loop
     execute format('revoke execute on function public.%s from public, anon, authenticated', f);
   end loop;
   foreach f in array array[
     'topup_supplier_save(integer, text, text, boolean)', 'topup_supplier_topup(jsonb)', 'topup_supplier_bonus(jsonb)',
     'topup_supplier_calibrate(jsonb)', 'topup_supplier_void(bigint, uuid)',
     'topup_outside_create(jsonb)', 'topup_outside_cancel(bigint, boolean, text)',
-    'topup_funds_list(text)', 'topup_funds_date(text, date)', 'topup_payout_create(jsonb)', 'topup_payout_void(bigint)', 'topup_outside_report(date, date)'] loop
+    'topup_funds_list(text, text)', 'topup_funds_date(text, date)', 'topup_payout_create(jsonb)', 'topup_payout_void(bigint)', 'topup_outside_report(date, date)'] loop
     execute format('revoke execute on function public.%s from public, anon', f);
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;

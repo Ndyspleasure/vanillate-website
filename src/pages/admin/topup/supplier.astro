@@ -111,7 +111,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
     orderBonus = Number(q.get('bonus')) || null;
     document.querySelectorAll('.k-alasan').forEach((x) => { x.innerHTML = Object.entries(ALASAN).map(([k, v]) => `<option value="${k}">${v}</option>`).join(''); });
     document.querySelectorAll<HTMLElement>('[data-buka]').forEach((b) => b.addEventListener('click', () => buka(b.dataset.buka!)));
-    el('supplier').addEventListener('change', () => { pilih = Number(el<HTMLSelectElement>('supplier').value); orderBonus = null; tampilSupplier(); });
+    el('supplier').addEventListener('change', () => { pilih = Number(el<HTMLSelectElement>('supplier').value); orderBonus = null; tampil('b-order', false); tampilSupplier(); });
     el('f-topup').addEventListener('submit', simpanTopup);
     el('f-bonus').addEventListener('submit', simpanBonus);
     el('f-kalibrasi').addEventListener('submit', simpanKalibrasi);
@@ -203,9 +203,10 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
     const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-batal]');
     if (!b || !confirm('Batalkan catatan ini? Saldo dan nilainya kembali seperti sebelum dicatat.')) return;
     b.disabled = true;
-    const r = await catat('topup_supplier_void', { p_ledger: Number(b.dataset.batal), p_request: kunciForm('batal') });
+    const k = `batal-${b.dataset.batal}`;
+    const r = await catat('topup_supplier_void', { p_ledger: Number(b.dataset.batal), p_request: kunciForm(k) });
     if (!r.ok) { b.disabled = false; return kabar(r.error!); }
-    delete kunci.batal;
+    delete kunci[k];
     kabar('Catatan dibatalkan.');
     await muat();
   }

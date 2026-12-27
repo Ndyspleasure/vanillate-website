@@ -1,6 +1,8 @@
 // Supplier luar Sancay: hitungan di browser (murni, dites). Aturan yang mengikat
 // ada di database (supabase/topup-supplier.sql). docs/TOPUP.md §3m.
 
+import { ilikeBerisi } from './manual.ts';
+
 /**
  * Angka gaya Indonesia: titik = ribuan, koma = desimal, "Rp" boleh. Null bila
  * kosong, minus, atau penulisannya ambigu (misalnya "27800.50").
@@ -63,3 +65,9 @@ export function gabungLaporan(sancay: any, luar: any) {
 export const keWib = (d: Date) => new Date(d.getTime() + 7 * 3600_000).toISOString().slice(0, 16);
 /** Kebalikan `keWib`: waktu berzona untuk database. Null bila kosong. */
 export const dariWib = (v: string): string | null => (v ? `${v}:00+07:00` : null);
+
+/** Saringan `or` PostgREST untuk kolom cari Pesanan Luar. Null = tampilkan yang terbaru. */
+export function saringLuar(teks: string): string | null {
+  const t = teks.trim().slice(0, 100);
+  return t ? ['platform_ref', 'supplier_ref', 'game', 'product', 'note', 'platform_name'].map((k) => `${k}.ilike.${ilikeBerisi(t)}`).join(',') : null;
+}

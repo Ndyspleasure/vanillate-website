@@ -53,6 +53,10 @@ export function saranHarga(o: { cost: number; toko: number; jual: number; fee: n
   return { harga, laba: harga - (tarif ? feePlatform(harga, tarif) : o.fee) - o.cost };
 }
 
+const kutip = (v: string) => `"${v.replace(/[\\"]/g, '\\$&')}"`;
+/** Nilai `ilike` PostgREST: mengandung teks ini apa adanya. */
+export const ilikeBerisi = (t: string) => kutip(`*${t.replace(/[\\%_]/g, '\\$&').replace(/\*/g, '_')}*`);
+
 /**
  * Saringan PostgREST (`or`) untuk kolom cari Pesanan: nomor invoice atau ID akun
  * persis, atau sebagian catatan owner (misalnya nomor pesanan di marketplace).
@@ -62,9 +66,7 @@ export function saranHarga(o: { cost: number; toko: number; jual: number; fee: n
 export function saringPesanan(teks: string): string | null {
   const t = teks.trim().slice(0, 100);
   if (!t) return null;
-  const kutip = (v: string) => `"${v.replace(/[\\"]/g, '\\$&')}"`;
-  const pola = t.replace(/[\\%_]/g, '\\$&').replace(/\*/g, '_');
-  return `invoice.eq.${kutip(t.toUpperCase())},target.eq.${kutip(t)},manual_note.ilike.${kutip(`*${pola}*`)}`;
+  return `invoice.eq.${kutip(t.toUpperCase())},target.eq.${kutip(t)},manual_note.ilike.${ilikeBerisi(t)}`;
 }
 
 export type CekNama = 'cocok' | 'tidak_ditemukan' | 'tidak_ada' | 'gagal';

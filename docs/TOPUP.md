@@ -506,11 +506,13 @@ Skema `supabase/topup-supplier.sql` (dan rollback), tes `supabase/tests/topup-su
   platform. Bisa dicairkan = tanggal pesanan (WIB) + `topup_platforms.hold_days`, yang
   diatur di Order Manual › Atur fee platform (Eragim 14 hari, lainnya kosong). Satu
   pencairan berisi banyak pesanan dari satu platform, selisihnya masuk Laporan.
+  `topup_platform_names` mengingat nama lama, jadi mengganti nama platform tidak
+  memutus dana Order Manual, dan nama lama tidak bisa dipakai platform lain.
 - **Laba akhir** = laba pesanan + selisih pencairan - kerugian koreksi - modal hangus.
 - **Keamanan:** tabel RLS, dibaca owner saja, ditulis hanya lewat RPC yang memeriksa
   `is_owner()`. Laporan agregat memeriksa `is_admin()`. Tanpa secret dan Edge Function.
 - **Biaya:** Supplier 2 query saat dibuka, Pesanan Luar 3, Dana 1 per tab, Laporan 1 RPC
-  tambahan per klik, simpan 1 RPC lalu muat ulang. Daftar maks. 100 baris, tanpa polling
+  tambahan per klik, simpan 1 RPC lalu muat ulang. Daftar maks. 100 baris, yang lebih lama lewat Cari, tanpa polling
   dan cron. Toko publik tidak menambah query.
 - **Urutan pasang:** `supabase/topup-supplier.sql` lalu website. Sebelum SQL terpasang,
   Laporan tetap tampil tanpa pesanan luar dan Order Manual berjalan seperti biasa.
