@@ -73,14 +73,15 @@ export function saringLuar(teks: string): string | null {
   const t = teks.trim().slice(0, 100);
   if (!t) return null;
   const id = /^VT\d{6}L(\d{4,9})$/i.exec(t)?.[1];
-  return ['platform_ref', 'supplier_ref', 'game', 'product', 'note', 'platform_name'].map((k) => `${k}.ilike.${ilikeBerisi(t)}`).join(',') + (id ? `,id.eq.${Number(id)}` : '');
+  return ['platform_ref', 'supplier_ref', 'game', 'product', 'note', 'platform_name', 'target', 'nickname', 'buyer'].map((k) => `${k}.ilike.${ilikeBerisi(t)}`).join(',') + (id ? `,id.eq.${Number(id)}` : '');
 }
 
-export const KOLOM_LUAR = 'id,supplier_id,supplier_ref,platform_name,platform_ref,game,product,sale,fee,coins,cost,status,coins_returned,note,occurred_at';
+export const KOLOM_LUAR = 'id,supplier_id,supplier_ref,platform_name,platform_ref,game,product,sale,fee,coins,cost,status,coins_returned,note,occurred_at,target,zone,nickname,buyer,done_at';
 export interface PesananLuar {
   id: number; supplier_id: number; supplier_ref: string | null; platform_name: string | null; platform_ref: string | null;
   game: string; product: string; sale: number; fee: number; coins: number; cost: number;
   status: string; coins_returned: boolean | null; note: string | null; occurred_at: string;
+  target: string | null; zone: string | null; nickname: string | null; buyer: string | null; done_at: string | null;
 }
 
 /** Nomor invoice pesanan luar: tanggal WIB dan id. Keduanya tidak pernah berubah, jadi tidak perlu disimpan. */
@@ -91,7 +92,8 @@ export const invoiceLuar = (o: Pick<PesananLuar, 'id' | 'occurred_at'>): string 
 export function pesananLuar(o: PesananLuar) {
   const ok = o.status === 'success';
   return {
-    luar: o, invoice: invoiceLuar(o), status: o.status, game_name: o.game, product_name: o.product, target: '',
+    luar: o, invoice: invoiceLuar(o), status: o.status, game_name: o.game, product_name: o.product, target: o.target ?? '',
+    zone: o.zone, nickname: o.nickname, pembeli: o.buyer, ref: o.platform_ref, done_at: o.done_at,
     price: o.sale, total: o.sale, pay_name: o.platform_name ?? 'Pembayaran langsung',
     created_at: o.occurred_at, paid_at: ok ? o.occurred_at : null, tanpaRiwayat: true,
   };
