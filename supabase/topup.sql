@@ -2472,6 +2472,8 @@ $$;
 -- jumlah, p.words = potongan nama nominal. Satu game yang cocok membawa seluruh
 -- keluarga Gabung Pack-nya. Saran gabungan selalu dari satu keluarga dan satu
 -- satuan, jadi region dan isian akunnya sama. Hanya pemenang dedupe yang tampil.
+-- Tanpa nominal: hanya daftar game per pack beserta jumlah nominalnya (n). Isi satu
+-- game diambil dengan p.slug (maks. 300 nominal termurah, total = jumlah semuanya).
 create or replace function public.topup_admin_deep_search(p jsonb)
 returns jsonb
 language plpgsql
@@ -2482,21 +2484,23 @@ as $$
 declare
   v_num bigint := case when p->>'num' ~ '^[0-9]{1,9}$' then (p->>'num')::bigint end;
   v_words text[] := coalesce((select array_agg(x) from jsonb_array_elements_text(p->'words') x), '{}');
+  v_slug text := nullif(p->>'slug', '');
   v_roots text[];
   v_games jsonb;
   v_total integer;
   v_out jsonb;
 begin
   if not public.is_admin() then raise exception 'khusus admin' using errcode = '42501'; end if;
-  if coalesce(jsonb_array_length(p->'games'), 0) = 0 or (v_num is null and v_words = '{}') then
-    raise exception 'isi nama game dan nominal';
+  if v_slug is null and coalesce(jsonb_array_length(p->'games'), 0) = 0 then
+    raise exception 'isi nama game';
   end if;
   select array_agg(distinct r.slug) into v_roots
     from public.topup_games g
     join public.topup_games r on r.slug = coalesce(g.merge_into, g.slug)
    cross join lateral (select ' ' || regexp_replace(lower(concat_ws(' ', g.name, r.group_name, r.variant_label)), '[^a-z0-9]+', ' ', 'g') || ' ' as t) n
    where coalesce(r.category, '') not in ('Game Keys', 'Software') and r.sancay_pack is distinct from '10'
-     and not exists (select 1 from jsonb_array_elements(p->'games') grp
+     and (v_slug is null or g.slug = v_slug)
+     and not exists (select 1 from jsonb_array_elements(case when v_slug is null then p->'games' else '[]'::jsonb end) grp
                       where not exists (select 1 from jsonb_array_elements_text(grp) a where strpos(n.t, a) > 0));
   select count(*), coalesce(jsonb_agg(jsonb_build_object('slug', g.slug, 'name', g.name, 'pack', g.sancay_pack,
                                                         'root', coalesce(g.merge_into, g.slug), 'synced_at', g.synced_at) order by g.slug), '[]'::jsonb)
@@ -2504,6 +2508,21 @@ begin
     from public.topup_games g where coalesce(g.merge_into, g.slug) = any (v_roots);
   if v_total > 300 then
     return jsonb_build_object('too_many', v_total, 'games', '[]'::jsonb, 'exact', '[]'::jsonb, 'near', '[]'::jsonb, 'combos', '[]'::jsonb);
+  end if;
+
+  if v_slug is null and v_num is null and v_words = '{}' then
+    select coalesce(jsonb_agg(jsonb_build_object('slug', g.slug, 'name', g.name, 'pack', g.sancay_pack, 'root', r.slug,
+             'synced_at', g.synced_at, 'root_active', r.active, 'variant', r.variant_label,
+             'n', c.n, 'n_stock', c.n_stock, 'min_cost', c.min_cost) order by g.slug), '[]'::jsonb)
+      into v_games
+      from public.topup_games g
+      join public.topup_games r on r.slug = coalesce(g.merge_into, g.slug)
+     cross join lateral (select count(*) as n, count(*) filter (where p1.in_stock) as n_stock,
+                                min(p1.cost) filter (where p1.in_stock) as min_cost
+                           from public.topup_products p1
+                          where p1.game_slug = g.slug and p1.active and not p1.gone and p1.dup_of is null) c
+     where r.slug = any (v_roots);
+    return jsonb_build_object('games', v_games, 'exact', '[]'::jsonb, 'near', '[]'::jsonb, 'combos', '[]'::jsonb);
   end if;
 
   with b as materialized (
@@ -2521,12 +2540,14 @@ begin
                                              '^([a-z][a-z0-9 .''-]*):([0-9]{1,9})$') as m) k
      cross join lateral (select ' ' || regexp_replace(regexp_replace(lower(concat_ws(' ', nullif(p1.denom_label, ''), p1.name, k.m[1])),
                                              '([0-9])[.,](?=[0-9]{3}([^0-9]|$))', '\1', 'g'), '[^a-z0-9]+', ' ', 'g') || ' ' as t) l
-     where r.slug = any (v_roots) and p1.active and not p1.gone and p1.dup_of is null
+     where r.slug = any (v_roots) and (v_slug is null or g.slug = v_slug)
+       and p1.active and not p1.gone and p1.dup_of is null
        and not exists (select 1 from unnest(v_words) w where strpos(l.t, w) = 0)
   ), ex as (
     -- Nama yang tidak terbaca pasti tetap ditampilkan bila memuat angkanya, dengan yakin = false.
     select * from b where v_num is null or amount = v_num or (amount is null and strpos(t, ' ' || v_num || ' ') > 0)
-     order by in_stock desc, (amount is null and v_num is not null), cost, id limit 60
+     order by in_stock desc, (amount is null and v_num is not null), cost, id
+     limit case when v_slug is null then 60 else 300 end
   ), dekat as (
     select distinct on (root, unit, amount > v_num) * from b
      where in_stock and amount <> v_num and amount between v_num / 3 and v_num * 3
@@ -2543,6 +2564,7 @@ begin
     select * from gab order by active desc, cost limit 10
   )
   select jsonb_build_object(
+    'total', (select count(*) from b),
     'exact', coalesce((select jsonb_agg(j order by in_stock desc, (amount is null and v_num is not null), cost, id) from ex), '[]'::jsonb),
     'near', coalesce((select jsonb_agg(j order by active desc, abs(amount - v_num), cost, id) from dekat12), '[]'::jsonb),
     'combos', coalesce((select jsonb_agg(j order by active desc, cost) from gab10), '[]'::jsonb))

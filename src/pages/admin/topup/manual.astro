@@ -17,11 +17,11 @@ const LABEL = 'block text-sm mb-1';
     <section id="cari-pack" class="hidden rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 space-y-4">
       <div>
         <h2 class="font-semibold">Cari di semua pack</h2>
-        <p class="mt-1 text-sm text-ink-500 dark:text-cream-300/60">Untuk nominal yang tidak ada di toko. Game yang disembunyikan ikut dicari dan bisa dipesan di sini, tetapi tetap tidak tampil di toko.</p>
+        <p class="mt-1 text-sm text-ink-500 dark:text-cream-300/60">Untuk nominal yang tidak ada di toko. Kosongkan nominal untuk melihat semua produk per pack. Game yang disembunyikan ikut dicari dan bisa dipesan di sini, tetapi tetap tidak tampil di toko.</p>
       </div>
       <form id="cp-f" class="grid gap-4 sm:grid-cols-2" novalidate>
         <div><label class={LABEL} for="cp-game">Nama game</label><input id="cp-game" maxlength="60" class={INPUT} autocomplete="off" placeholder="Contoh: free fire indonesia" /></div>
-        <div><label class={LABEL} for="cp-nominal">Nominal</label><input id="cp-nominal" maxlength="60" class={INPUT} autocomplete="off" placeholder="Contoh: 8 diamond" /></div>
+        <div><label class={LABEL} for="cp-nominal">Nominal (opsional)</label><input id="cp-nominal" maxlength="60" class={INPUT} autocomplete="off" placeholder="Contoh: 8 diamond" /></div>
         <div class="flex flex-wrap gap-3 sm:col-span-2">
           <button id="cp-cari" class={BTN}>Cari</button>
           <button type="button" id="cp-langsung" class={`${BTN} hidden`}>Cek langsung ke Sancay</button>
@@ -105,7 +105,7 @@ const LABEL = 'block text-sm mb-1';
   import { cleanTarget, riotError } from '../../../../supabase/functions/_shared/topup/account-id';
   import { cocokCari } from '@/lib/topup/groups';
   import { feePlatform, hargaToko, jualMinimal, labelRegion, peringatan, saranHarga, susunPilihan, teksSalin, type PilihanGame, type Platform, type ProdukManual } from '@/lib/topup/manual';
-  import { adaRegion, kesimpulan, saringSancay, uraiGame, uraiNominal, type GameSancay, type HasilCari, type ProdukPack } from '@/lib/topup/cari-pack';
+  import { adaRegion, kesimpulan, saringSancay, susunPack, uraiGame, uraiNominal, type GamePack, type GameSancay, type HasilCari, type ProdukPack } from '@/lib/topup/cari-pack';
   import { busyWait } from '../../../../supabase/functions/_shared/topup/logic';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -469,6 +469,8 @@ const LABEL = 'block text-sm mb-1';
   let hasilCari: HasilCari | null = null;
   let dicari = { game: '', nominal: '' };
   let baru = new Set<string>();
+  /** Nominal game yang sudah dibuka dari daftar per pack, supaya buka tutup tidak query ulang. */
+  let bukaan = new Map<string, { isi: ProdukPack[]; total: number }>();
   let berhenti = false;
   const pesanCp = (t: string) => { el('cp-pesan').textContent = t; };
   const label = (p: ProdukPack) => p.denom_label || p.name;
@@ -505,6 +507,7 @@ const LABEL = 'block text-sm mb-1';
       return false;
     }
     hasilCari = data as HasilCari;
+    bukaan = new Map();
     return true;
   }
 
@@ -514,7 +517,7 @@ const LABEL = 'block text-sm mb-1';
     el('cp-hasil').innerHTML = '';
     tampil('cp-langsung', false);
     if (!uraiGame(dicari.game).q) return pesanCp('Isi nama game.');
-    if (n.num === null && !n.kata.length) return pesanCp('Isi nominal yang dicari.');
+    if (n.num === null && !n.kata.length) dicari.nominal = ''; // daftar per pack
     baru = new Set();
     const b = el<HTMLButtonElement>('cp-cari');
     b.disabled = true;
@@ -579,23 +582,62 @@ const LABEL = 'block text-sm mb-1';
     tampil('cp-henti', false);
   }
 
+  const KECIL = 'shrink-0 rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-3 py-1.5 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
+  const catatan = (p: ProdukPack) => catatanPack(p).map((t) => `<p class="text-xs text-rose-700 dark:text-rose-400">${esc(t)}</p>`).join('');
+
+  /** Pencarian tanpa nominal: produk dikelompokkan per pack, nominal dimuat saat dibuka. */
+  function gambarPack(): string {
+    return susunPack(hasilCari!.games as GamePack[]).map(({ pack, games }) => `<div><h3 class="text-sm font-semibold">${pack ? `Pack ${esc(pack)}` : 'Tanpa nomor pack'} (${games.length})</h3><ul class="divide-y divide-ink-900/5 dark:divide-cream-100/5">${games.map((g) => {
+      const ket = [g.variant, `${g.n} nominal`, g.min_cost === null ? 'stok habis' : `modal mulai ${rp(g.min_cost)}`, g.root_active ? 'dijual di toko' : 'tersembunyi dari toko', baru.has(g.slug) && 'baru ditemukan', g.synced_at && `dicek ${tgl(g.synced_at)}`].filter(Boolean).map((x) => esc(String(x))).join(', ');
+      return `<li class="py-3"><div class="flex items-start justify-between gap-4"><div class="min-w-0 text-sm [overflow-wrap:anywhere]"><p class="font-medium">${esc(g.name)}</p><p class="text-xs text-ink-500 dark:text-cream-300/60">${ket}</p></div><button type="button" data-buka="${esc(g.slug)}" aria-expanded="false" aria-label="Lihat nominal ${esc(g.name)}" class="${KECIL}">Lihat nominal</button></div><div data-isi class="hidden"></div></li>`;
+    }).join('')}</ul></div>`).join('');
+  }
+
+  async function bukaGame(b: HTMLButtonElement) {
+    const slug = b.dataset.buka!;
+    const kotak = b.closest('li')!.querySelector<HTMLElement>('[data-isi]')!;
+    const buka = b.getAttribute('aria-expanded') !== 'true';
+    if (buka && !bukaan.has(slug)) {
+      b.disabled = true;
+      b.textContent = 'Memuat…';
+      const simpan = bukaan;
+      const { data, error } = await getSupabase()!.rpc('topup_admin_deep_search', { p: { slug } });
+      b.disabled = false;
+      b.textContent = 'Lihat nominal';
+      if (error) return pesanCp(pesanError(error));
+      simpan.set(slug, { isi: data.exact, total: data.total });
+      if (simpan !== bukaan) return; // pencarian lain sudah menggantikan daftar ini
+    }
+    if (buka) {
+      const { isi, total } = bukaan.get(slug)!;
+      kotak.innerHTML = (isi.length ? catatan(isi[0]) : '<p class="text-sm">Belum ada nominal yang bisa dijual.</p>')
+        + `<ul class="divide-y divide-ink-900/5 dark:divide-cream-100/5">${isi.map((p, i) => `<li class="flex items-center justify-between gap-4 py-2"><p class="min-w-0 text-sm [overflow-wrap:anywhere]">${esc(label(p))}, modal ${rp(p.cost)}</p><button type="button" data-jenis="game" data-slug="${esc(slug)}" data-i="${i}" ${p.in_stock ? '' : 'disabled'} class="${KECIL}">${p.in_stock ? 'Pilih' : 'Stok habis'}</button></li>`).join('')}</ul>`
+        + (total > isi.length ? `<p class="text-xs text-ink-500 dark:text-cream-300/60">Menampilkan ${isi.length} dari ${total} nominal. Isi kolom Nominal untuk mencari yang lain.</p>` : '');
+    }
+    kotak.className = buka ? 'mt-3 max-h-96 overflow-y-auto rounded-xl border border-ink-900/10 dark:border-cream-100/10 px-4 py-2' : 'hidden';
+    b.setAttribute('aria-expanded', String(buka));
+    b.textContent = buka ? 'Tutup' : 'Lihat nominal';
+  }
+
   function gambarHasil(gagal: string[] = []) {
     const h = hasilCari!;
-    const tombol = (jenis: string, i: number, mati = false) => `<button type="button" data-jenis="${jenis}" data-i="${i}" ${mati ? 'disabled' : ''} class="shrink-0 rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-3 py-1.5 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60">${mati ? 'Stok habis' : 'Pilih'}</button>`;
+    const tombol = (jenis: string, i: number, mati = false) => `<button type="button" data-jenis="${jenis}" data-i="${i}" ${mati ? 'disabled' : ''} class="${KECIL}">${mati ? 'Stok habis' : 'Pilih'}</button>`;
     const asal = (p: ProdukPack) => [p.game_name, p.variant, p.pack && `pack ${p.pack}`, p.root_active ? 'dijual di toko' : 'tersembunyi dari toko', baru.has(p.game_slug) && 'baru ditemukan', `dicek ${tgl(p.synced_at)}`].filter(Boolean).map((x) => esc(String(x))).join(', ');
-    const baris = (p: ProdukPack, jenis: string, i: number) => `<li class="flex items-start justify-between gap-4 py-3"><div class="min-w-0 text-sm [overflow-wrap:anywhere]"><p class="font-medium">${esc(label(p))}, modal ${rp(p.cost)}</p><p class="text-xs text-ink-500 dark:text-cream-300/60">${asal(p)}</p>${catatanPack(p).map((t) => `<p class="text-xs text-rose-700 dark:text-rose-400">${esc(t)}</p>`).join('')}</div>${tombol(jenis, i, !p.in_stock)}</li>`;
+    const baris = (p: ProdukPack, jenis: string, i: number) => `<li class="flex items-start justify-between gap-4 py-3"><div class="min-w-0 text-sm [overflow-wrap:anywhere]"><p class="font-medium">${esc(label(p))}, modal ${rp(p.cost)}</p><p class="text-xs text-ink-500 dark:text-cream-300/60">${asal(p)}</p>${catatan(p)}</div>${tombol(jenis, i, !p.in_stock)}</li>`;
     const blok = (judul: string, isi: string[], ket = '') => (isi.length ? `<div><h3 class="text-sm font-semibold">${judul}</h3>${ket ? `<p class="text-xs text-ink-500 dark:text-cream-300/60">${ket}</p>` : ''}<ul class="divide-y divide-ink-900/5 dark:divide-cream-100/5">${isi.join('')}</ul></div>` : '');
-    el('cp-hasil').innerHTML = blok('Nominal yang dicari', h.exact.map((p, i) => baris(p, 'exact', i)))
-      + blok('Saran gabungan', h.combos.map(([a, b], i) => `<li class="flex items-start justify-between gap-4 py-3"><div class="min-w-0 text-sm [overflow-wrap:anywhere]"><p class="font-medium">${esc(label(a))} + ${esc(label(b))}, modal ${rp(a.cost + b.cost)}</p><p class="text-xs text-ink-500 dark:text-cream-300/60">${asal(a)}</p>${catatanPack(a).map((t) => `<p class="text-xs text-rose-700 dark:text-rose-400">${esc(t)}</p>`).join('')}</div>${tombol('combos', i)}</li>`), 'Dikirim sebagai dua order terpisah. Satu bagian bisa berhasil sementara yang lain gagal.')
+    el('cp-hasil').innerHTML = (dicari.nominal ? '' : gambarPack()) + blok('Nominal yang dicari', h.exact.map((p, i) => baris(p, 'exact', i)))
+      + blok('Saran gabungan', h.combos.map(([a, b], i) => `<li class="flex items-start justify-between gap-4 py-3"><div class="min-w-0 text-sm [overflow-wrap:anywhere]"><p class="font-medium">${esc(label(a))} + ${esc(label(b))}, modal ${rp(a.cost + b.cost)}</p><p class="text-xs text-ink-500 dark:text-cream-300/60">${asal(a)}</p>${catatan(a)}</div>${tombol('combos', i)}</li>`), 'Dikirim sebagai dua order terpisah. Satu bagian bisa berhasil sementara yang lain gagal.')
       + blok('Nominal terdekat', h.near.map((p, i) => baris(p, 'near', i)), 'Jumlahnya berbeda dari yang dicari. Tanyakan pembeli dulu.')
       + (gagal.length ? `<div class="text-sm text-rose-700 dark:text-rose-400"><p>Belum berhasil dicek:</p><ul class="list-disc pl-5">${gagal.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '');
   }
 
   function pilihHasil(ev: Event) {
+    const buka = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-buka]');
+    if (buka) return void bukaGame(buka);
     const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-jenis]');
     if (!b || !hasilCari) return;
     const i = Number(b.dataset.i);
-    const daftar = b.dataset.jenis === 'combos' ? hasilCari.combos[i] : [b.dataset.jenis === 'near' ? hasilCari.near[i] : hasilCari.exact[i]];
+    const daftar = b.dataset.jenis === 'combos' ? hasilCari.combos[i] : b.dataset.jenis === 'game' ? [bukaan.get(b.dataset.slug!)!.isi[i]] : [b.dataset.jenis === 'near' ? hasilCari.near[i] : hasilCari.exact[i]];
     pakaiKhusus({ p: daftar[0], sisa: daftar.slice(1), bagian: 1, total: daftar.length });
     pesan('');
     el('k-terpilih').scrollIntoView({ behavior: 'smooth', block: 'center' });

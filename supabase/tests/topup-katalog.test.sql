@@ -451,6 +451,17 @@ begin
   if jsonb_array_length(r->'combos') <> 0 then raise exception 'GAGAL: gabungan padahal nominal persis ada'; end if;
   r := public.topup_admin_deep_search('{"games":[[" caripack"]],"num":null,"words":[" spesial"]}');
   if r #>> '{exact,0,id}' <> '970023' then raise exception 'GAGAL: cari nominal berupa teks'; end if;
+  -- Tanpa nominal: daftar game per pack. Pemenang dedupe 12 Diamond ada di cp-id.
+  r := public.topup_admin_deep_search('{"games":[[" caripack"]],"num":null,"words":[]}');
+  if (select jsonb_object_agg(x->>'slug', x->'n') from jsonb_array_elements(r->'games') x) <> '{"cp-id":2,"cp-id2":1,"cp-ph":2}'
+     or jsonb_array_length(r->'exact') <> 0 or (r #>> '{games,0,min_cost}')::integer <> 500 then
+    raise exception 'GAGAL: daftar pack tanpa nominal (%)', r; end if;
+  -- Isi satu game: hanya nominal game itu, termurah dulu, bukan seluruh keluarganya.
+  r := public.topup_admin_deep_search('{"slug":"cp-id"}');
+  if (select jsonb_agg(x->'id' order by o) from jsonb_array_elements(r->'exact') with ordinality t(x, o)) <> '[970005,970012]'
+     or (r->>'total')::integer <> 2 or jsonb_array_length(r->'near') <> 0 or jsonb_array_length(r->'combos') <> 0 then
+    raise exception 'GAGAL: isi satu game (%)', r; end if;
+  if jsonb_array_length(public.topup_admin_deep_search('{"slug":"cp-key"}')->'exact') <> 0 then raise exception 'GAGAL: Game Keys terbuka lewat slug'; end if;
   begin
     perform public.topup_admin_deep_search('{"games":[],"num":8}');
     raise exception 'GAGAL: pencarian tanpa nama game diterima';
