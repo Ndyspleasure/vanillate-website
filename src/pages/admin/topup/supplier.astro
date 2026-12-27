@@ -1,0 +1,293 @@
+---
+// Top Up: Supplier di luar Sancay (khusus owner). Buku saldo, bonus, dan kalibrasi.
+// Aturan dan peran ditegakkan RPC di supabase/topup-supplier.sql. docs/TOPUP.md §3m.
+import AdminLayout from '@layouts/AdminLayout.astro';
+import AdminPageHeader from '@components/AdminPageHeader.astro';
+const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500 disabled:opacity-60';
+const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
+const UTAMA = 'rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-ink-900 hover:bg-amber-400 disabled:opacity-60';
+const LABEL = 'block text-sm mb-1';
+const KET = 'mt-1 text-xs text-ink-500 dark:text-cream-300/60';
+const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5';
+---
+
+<AdminLayout title="Top Up: Supplier" active="topup-supplier">
+  <AdminPageHeader eyebrow="Top Up" title="Supplier" description="Saldo kamu di supplier selain Sancay. Catat setiap top up dan bonus, lalu cocokkan dengan saldo asli di supplier." />
+  <div class="px-6 lg:px-10 py-8 max-w-4xl space-y-6">
+    <p id="kunci" class={`hidden ${KOTAK} text-sm`}>Halaman ini hanya untuk owner, karena berisi modal dan saldo supplier.</p>
+    <p id="pesan" class="text-sm" role="status"></p>
+
+    <div id="isi" class="hidden space-y-6">
+      <div id="k-pilih"><label class={LABEL} for="supplier">Supplier</label><select id="supplier" class={`${INPUT} sm:max-w-xs`}></select></div>
+      <dl id="saldo" class={`${KOTAK} grid gap-4 grid-cols-2 sm:grid-cols-4 text-sm`}></dl>
+
+      <section class={`${KOTAK} space-y-4`}>
+        <div class="flex flex-wrap gap-3" role="group" aria-label="Pilih yang dicatat">
+          <button type="button" data-buka="topup" class={`${BTN} aria-pressed:border-amber-500`}>Catat top up</button>
+          <button type="button" data-buka="bonus" class={`${BTN} aria-pressed:border-amber-500`}>Catat bonus</button>
+          <button type="button" data-buka="kalibrasi" class={`${BTN} aria-pressed:border-amber-500`}>Kalibrasi</button>
+        </div>
+
+        <form id="f-topup" class="grid gap-4 sm:grid-cols-2" novalidate>
+          <div><label class={LABEL} for="t-paid">Rupiah yang dibayar</label><input id="t-paid" inputmode="numeric" class={INPUT} autocomplete="off" placeholder="Contoh: 151.057" />
+            <p class={KET}>Total yang keluar dari rekeningmu, termasuk biaya QRIS.</p></div>
+          <div><label class={LABEL} for="t-coins">Saldo yang masuk</label><input id="t-coins" inputmode="decimal" class={INPUT} autocomplete="off" placeholder="Contoh: 151.050" />
+            <p class={KET}>Termasuk bonus top up, bila ada.</p></div>
+          <div><label class={LABEL} for="t-waktu">Waktu (WIB)</label><input id="t-waktu" type="datetime-local" class={INPUT} /></div>
+          <div><label class={LABEL} for="t-note">Catatan (opsional)</label><input id="t-note" maxlength="300" class={INPUT} autocomplete="off" placeholder="Misalnya nomor top up" /></div>
+          <div class="sm:col-span-2"><button class={UTAMA}>Simpan top up</button></div>
+        </form>
+
+        <form id="f-bonus" class="hidden grid gap-4 sm:grid-cols-2" novalidate>
+          <p id="b-order" class="hidden text-sm sm:col-span-2"></p>
+          <div><label class={LABEL} for="b-coins">Jumlah bonus</label><input id="b-coins" inputmode="decimal" class={INPUT} autocomplete="off" placeholder="Contoh: 100" /></div>
+          <div><label class={LABEL} for="b-reason">Alasan</label><select id="b-reason" class={`${INPUT} k-alasan`}></select></div>
+          <div><label class={LABEL} for="b-waktu">Waktu (WIB)</label><input id="b-waktu" type="datetime-local" class={INPUT} /></div>
+          <div><label class={LABEL} for="b-note">Catatan (opsional)</label><input id="b-note" maxlength="300" class={INPUT} autocomplete="off" /></div>
+          <p class={`${KET} sm:col-span-2`}>Bonus dicatat Rp0, jadi modal pesanan berikutnya sedikit lebih murah. Laba pesanan lama tidak berubah.</p>
+          <div class="sm:col-span-2"><button class={UTAMA}>Simpan bonus</button></div>
+        </form>
+
+        <form id="f-kalibrasi" class="hidden space-y-4" novalidate>
+          <div class="sm:max-w-xs"><label class={LABEL} for="k-actual">Saldo asli di supplier sekarang</label><input id="k-actual" inputmode="decimal" class={INPUT} autocomplete="off" /></div>
+          <p id="k-hasil" class="text-sm font-semibold" role="status"></p>
+          <div id="k-lebih" class="hidden space-y-3 text-sm">
+            <label class="flex items-start gap-2"><input type="radio" name="aksi" value="bonus" class="mt-1" /><span>Bonus dari supplier yang belum dicatat</span></label>
+            <select id="k-reason" aria-label="Alasan bonus" class={`${INPUT} k-alasan hidden sm:max-w-xs`}></select>
+            <p>Ada top up yang belum dicatat? <button type="button" id="k-ke-topup" class="underline">Catat top up itu</button> supaya modalnya ikut terhitung.</p>
+          </div>
+          <div id="k-kurang" class="hidden space-y-3 text-sm">
+            <p>Ada pesanan yang lupa dicatat? <a id="k-ke-luar" class="underline" href="/admin/topup/luar">Catat pesanan itu</a> lebih dulu, lalu kalibrasi lagi.</p>
+          </div>
+          <div id="k-koreksi" class="hidden space-y-3 text-sm">
+            <label class="flex items-start gap-2"><input type="radio" name="aksi" value="correction" class="mt-1" /><span id="k-koreksi-teks"></span></label>
+            <div class="sm:max-w-md"><label class={LABEL} for="k-note">Catatan (opsional)</label><input id="k-note" maxlength="300" class={INPUT} autocomplete="off" /></div>
+          </div>
+          <button id="k-simpan" class={UTAMA} disabled>Simpan kalibrasi</button>
+        </form>
+        <p id="f-pesan" class="text-sm" role="status"></p>
+      </section>
+
+      <section>
+        <h2 class="font-semibold mb-2">Riwayat</h2>
+        <div id="riwayat" class="overflow-x-auto"></div>
+        <p class={KET}>Menampilkan 50 catatan terakhir. Riwayat tidak pernah diubah. Salah ketik dibatalkan dari catatan yang paling baru.</p>
+      </section>
+    </div>
+
+    <details id="atur" class={`hidden ${KOTAK}`}>
+      <summary class="cursor-pointer font-semibold">Atur supplier</summary>
+      <div id="s-daftar" class="mt-4 space-y-4"></div>
+      <p id="s-pesan" class="mt-3 text-sm" role="status"></p>
+    </details>
+  </div>
+</AdminLayout>
+
+<script>
+  import { getSupabase } from '@/lib/supabase';
+  import { esc, stateBlock } from '@/lib/admin-ui';
+  import { rp, tgl } from '@/lib/topup/admin';
+  import { angka, dariWib, keWib, modalKoin, selisih } from '@/lib/topup/supplier';
+  import { ALASAN, catat, daftarSupplier, koin, pesanSupplier, type Balasan, type Supplier } from '@/lib/topup/supplier-admin';
+
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const inp = (id: string) => el<HTMLInputElement>(id);
+  const tampil = (id: string, ya: boolean) => el(id).classList.toggle('hidden', !ya);
+  const kabar = (t: string) => { el('f-pesan').textContent = t; };
+  const FORM = ['topup', 'bonus', 'kalibrasi'];
+
+  let semua: Supplier[] = [];
+  let pilih = 0;
+  let orderBonus: number | null = null;
+  // Kunci formulir: tetap sama sampai tersimpan, jadi klik ulang tidak mencatat dua kali.
+  const kunci: Record<string, string> = {};
+  const kunciForm = (f: string) => (kunci[f] ??= crypto.randomUUID());
+  const s = () => semua.find((x) => x.id === pilih)!;
+
+  document.addEventListener('admin:ready', (e) => {
+    if ((e as CustomEvent).detail?.role !== 'owner') return tampil('kunci', true);
+    const q = new URLSearchParams(location.search);
+    pilih = Number(q.get('supplier')) || 0;
+    orderBonus = Number(q.get('bonus')) || null;
+    document.querySelectorAll('.k-alasan').forEach((x) => { x.innerHTML = Object.entries(ALASAN).map(([k, v]) => `<option value="${k}">${v}</option>`).join(''); });
+    document.querySelectorAll<HTMLElement>('[data-buka]').forEach((b) => b.addEventListener('click', () => buka(b.dataset.buka!)));
+    el('supplier').addEventListener('change', () => { pilih = Number(el<HTMLSelectElement>('supplier').value); orderBonus = null; tampil('b-order', false); tampilSupplier(); });
+    el('f-topup').addEventListener('submit', simpanTopup);
+    el('f-bonus').addEventListener('submit', simpanBonus);
+    el('f-kalibrasi').addEventListener('submit', simpanKalibrasi);
+    el('f-kalibrasi').addEventListener('change', hitung);
+    inp('k-actual').addEventListener('input', () => { aksi().forEach((x) => { x.checked = false; }); hitung(); });
+    el('k-ke-topup').addEventListener('click', () => {
+      const beda = selisih(s().coins, angka(inp('k-actual').value, 2) ?? 0);
+      buka('topup');
+      inp('t-coins').value = String(beda.koin).replace('.', ',');
+      inp('t-paid').focus();
+    });
+    el('riwayat').addEventListener('click', batalkan);
+    el('s-daftar').addEventListener('submit', simpanSupplier);
+    buka(orderBonus ? 'bonus' : 'topup');
+    void muat();
+  });
+
+  const aksi = () => [...document.querySelectorAll<HTMLInputElement>('input[name="aksi"]')];
+
+  function buka(nama: string) {
+    for (const f of FORM) tampil(`f-${f}`, f === nama);
+    document.querySelectorAll<HTMLElement>('[data-buka]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.buka === nama)));
+    const kini = keWib(new Date());
+    inp('t-waktu').value = kini;
+    inp('b-waktu').value = kini;
+    tampil('b-order', nama === 'bonus' && !!orderBonus);
+    el('b-order').textContent = orderBonus ? `Bonus ini akan ditautkan ke pesanan luar nomor ${orderBonus}.` : '';
+    kabar('');
+  }
+
+  async function muat() {
+    const { data, error } = await daftarSupplier();
+    if (error) { el('pesan').textContent = error; return; }
+    semua = data;
+    tampil('atur', true);
+    const kotak = (x: Partial<Supplier>) => `<form data-id="${x.id ?? ''}" class="grid items-end gap-3 sm:grid-cols-[1fr_9rem_auto_auto]" novalidate>
+      <label class="text-sm">${x.id ? 'Nama' : 'Supplier baru'}<input name="name" maxlength="40" value="${esc(x.name ?? '')}" placeholder="Contoh: RierBux" class="${inp('t-note').className}" /></label>
+      <label class="text-sm">Nama saldo<input name="unit" maxlength="12" value="${esc(x.unit ?? '')}" placeholder="Contoh: RC" class="${inp('t-note').className}" /></label>
+      <label class="flex items-center gap-2 py-2 text-sm"><input name="active" type="checkbox" ${x.active === false ? '' : 'checked'} />Aktif</label>
+      <button class="rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60">${x.id ? 'Simpan' : 'Tambah'}</button></form>`;
+    el('s-daftar').innerHTML = [...semua, {}].map(kotak).join('');
+    tampil('isi', semua.length > 0);
+    el('pesan').textContent = semua.length ? '' : 'Belum ada supplier. Tambahkan yang pertama di bawah.';
+    if (!semua.length) { el<HTMLDetailsElement>('atur').open = true; return; }
+    if (!semua.some((x) => x.id === pilih)) pilih = (semua.find((x) => x.active) ?? semua[0]).id;
+    el('supplier').innerHTML = semua.map((x) => `<option value="${x.id}">${esc(x.name)}${x.active ? '' : ' (tidak aktif)'}</option>`).join('');
+    el<HTMLSelectElement>('supplier').value = String(pilih);
+    tampilSupplier();
+  }
+
+  function tampilSupplier() {
+    const x = s();
+    const k = (a: string, b: string) => `<div><dt class="text-xs text-ink-500 dark:text-cream-300/60">${a}</dt><dd class="mt-1 font-semibold break-words">${b}</dd></div>`;
+    el('saldo').innerHTML = k('Saldo tercatat', esc(koin(x.coins, x.unit))) + k('Nilai modal', rp(x.value))
+      + k(`Modal per 1.000 ${esc(x.unit)}`, x.coins > 0 ? rp((x.value * 1000) / x.coins) : 'belum ada')
+      + k('Terakhir dicocokkan', x.checked_at ? esc(tgl(x.checked_at)) : 'belum pernah');
+    el<HTMLAnchorElement>('k-ke-luar').href = `/admin/topup/luar?supplier=${x.id}`;
+    hitung();
+    void muatRiwayat();
+  }
+
+  // ─── Riwayat ──────────────────────────────────────────────────────────────
+  const JENIS: Record<string, string> = { topup: 'Top up', order: 'Pesanan', order_return: 'Pesanan batal, saldo kembali', bonus: 'Bonus', correction: 'Koreksi', check: 'Saldo cocok', void: 'Pembatalan catatan' };
+
+  async function muatRiwayat() {
+    const box = el('riwayat');
+    const x = s();
+    const { data, error } = await getSupabase()!.from('topup_supplier_ledger')
+      .select('id,kind,coins,value,reason,note,order_id,reverses,occurred_at,topup_outside_orders(game,product)')
+      .eq('supplier_id', x.id).order('id', { ascending: false }).limit(50);
+    if (x.id !== pilih) return; // supplier sudah diganti saat memuat
+    if (error) { box.innerHTML = stateBlock('error', pesanSupplier(error)); return; }
+    const rows = (data ?? []) as any[];
+    if (!rows.length) { box.innerHTML = stateBlock('empty', 'Belum ada catatan. Mulai dengan mencatat top up.'); return; }
+    const batal = new Set(rows.map((r) => r.reverses).filter(Boolean));
+    const akhir = rows.find((r) => ['topup', 'bonus', 'correction', 'order'].includes(r.kind) && !batal.has(r.id));
+    const tanda = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '');
+    box.innerHTML = `<table class="w-full text-sm"><thead><tr class="text-left text-xs text-ink-500 dark:text-cream-300/60"><th class="py-1 pr-3">Catatan</th><th class="pr-3 text-right">Saldo</th><th class="text-right">Nilai</th></tr></thead><tbody>
+      ${rows.map((r) => {
+        const o = r.topup_outside_orders;
+        const ket = [JENIS[r.kind] + (r.reason ? ` ${ALASAN[r.reason].toLowerCase()}` : ''), o ? `${o.game}, ${o.product}` : '', r.note].filter(Boolean).map(esc).join('<br>');
+        return `<tr class="border-t border-ink-900/5 dark:border-cream-100/5 align-top ${batal.has(r.id) ? 'opacity-50' : ''}">
+          <td class="py-2 pr-3 break-words"><span class="text-xs text-ink-500 dark:text-cream-300/60">${esc(tgl(r.occurred_at))}</span><br>${ket}${batal.has(r.id) ? '<br>Sudah dibatalkan' : ''}${r === akhir && r.kind !== 'order' ? `<br><button type="button" data-batal="${r.id}" class="py-1 underline disabled:opacity-60">Batalkan</button>` : ''}</td>
+          <td class="py-2 pr-3 text-right whitespace-nowrap">${tanda(r.coins)}${esc(koin(Math.abs(r.coins), x.unit))}</td><td class="py-2 text-right whitespace-nowrap">${tanda(r.value)}${rp(Math.abs(r.value))}</td></tr>`;
+      }).join('')}</tbody></table>`;
+  }
+
+  async function batalkan(ev: Event) {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-batal]');
+    if (!b || !confirm('Batalkan catatan ini? Saldo dan nilainya kembali seperti sebelum dicatat.')) return;
+    b.disabled = true;
+    const k = `batal-${b.dataset.batal}`;
+    const r = await catat('topup_supplier_void', { p_ledger: Number(b.dataset.batal), p_request: kunciForm(k) });
+    if (!r.ok) { b.disabled = false; return kabar(r.error!); }
+    delete kunci[k];
+    kabar('Catatan dibatalkan.');
+    await muat();
+  }
+
+  // ─── Formulir ─────────────────────────────────────────────────────────────
+  async function kirim(form: string, fn: string, isi: Record<string, unknown>, sukses: string): Promise<Balasan> {
+    const b = el(`f-${form}`).querySelector<HTMLButtonElement>('button:not([type="button"])')!;
+    b.disabled = true;
+    kabar('Menyimpan…');
+    const r = await catat(fn, { p: { ...isi, supplier_id: pilih, request_id: kunciForm(form) } });
+    b.disabled = false;
+    if (r.ok) {
+      delete kunci[form];
+      el<HTMLFormElement>(`f-${form}`).reset();
+      orderBonus = null;
+      buka(form);
+      await muat();
+      kabar(r.repeat ? 'Catatan ini sudah tersimpan dari percobaan sebelumnya. Periksa Riwayat.' : sukses);
+    } else kabar(r.error!);
+    return r;
+  }
+
+  function simpanTopup(ev: Event) {
+    ev.preventDefault();
+    const paid = angka(inp('t-paid').value);
+    const coins = angka(inp('t-coins').value, 2);
+    if (paid === null) return kabar('Isi rupiah yang dibayar dengan angka, misalnya 151.057.');
+    if (!coins) return kabar('Isi saldo yang masuk dengan angka, misalnya 151.050.');
+    void kirim('topup', 'topup_supplier_topup', { paid, coins, occurred_at: dariWib(inp('t-waktu').value), note: inp('t-note').value }, 'Top up tersimpan.');
+  }
+
+  function simpanBonus(ev: Event) {
+    ev.preventDefault();
+    const coins = angka(inp('b-coins').value, 2);
+    if (!coins) return kabar('Isi jumlah bonus dengan angka, misalnya 100.');
+    void kirim('bonus', 'topup_supplier_bonus', { coins, reason: el<HTMLSelectElement>('b-reason').value, order_id: orderBonus, occurred_at: dariWib(inp('b-waktu').value), note: inp('b-note').value }, 'Bonus tersimpan.');
+  }
+
+  /** Selisih dan pilihan yang sah, dihitung sebelum menyimpan. */
+  function hitung() {
+    const x = s();
+    const asli = angka(inp('k-actual').value, 2);
+    const beda = asli === null ? null : selisih(x.coins, asli);
+    const dipilih = aksi().find((a) => a.checked)?.value;
+    tampil('k-lebih', beda?.arah === 'lebih');
+    tampil('k-kurang', beda?.arah === 'kurang');
+    tampil('k-koreksi', !!beda && beda.arah !== 'cocok');
+    tampil('k-reason', dipilih === 'bonus');
+    el('k-hasil').textContent = !beda ? (inp('k-actual').value ? 'Tulis angka saja, misalnya 123.350.' : '')
+      : beda.arah === 'cocok' ? 'Saldo cocok dengan catatan.' : `Saldo asli ${beda.arah} ${koin(beda.koin, x.unit)} dari catatan (${koin(x.coins, x.unit)}).`;
+    if (beda) {
+      el('k-koreksi-teks').textContent = beda.arah === 'lebih' ? 'Tidak tahu asalnya, samakan saja (nilai Rp0)'
+        : `Tidak ketemu penyebabnya, catat sebagai kerugian ${rp(modalKoin(x, beda.koin) ?? 0)}`;
+    }
+    el<HTMLButtonElement>('k-simpan').disabled = !beda || (beda.arah !== 'cocok' && !dipilih);
+    el('k-simpan').textContent = beda?.arah === 'cocok' ? 'Tandai cocok' : 'Simpan kalibrasi';
+  }
+
+  async function simpanKalibrasi(ev: Event) {
+    ev.preventDefault();
+    const actual = angka(inp('k-actual').value, 2);
+    if (actual === null) return kabar('Isi saldo asli dengan angka.');
+    const action = selisih(s().coins, actual).arah === 'cocok' ? 'check' : aksi().find((a) => a.checked)?.value;
+    if (!action) return kabar('Pilih penyebab selisihnya.');
+    const r = await kirim('kalibrasi', 'topup_supplier_calibrate', { actual, expect: s().coins, action, reason: el<HTMLSelectElement>('k-reason').value, note: inp('k-note').value },
+      action === 'check' ? 'Saldo ditandai cocok.' : 'Kalibrasi tersimpan. Saldo sekarang sama dengan supplier.');
+    if (r.stale) { await muat(); kabar(r.error!); }
+    hitung();
+  }
+
+  async function simpanSupplier(ev: Event) {
+    ev.preventDefault();
+    const f = ev.target as HTMLFormElement;
+    const isi = (n: string) => f.elements.namedItem(n) as HTMLInputElement;
+    const b = f.querySelector('button')!;
+    b.disabled = true;
+    const r = await catat('topup_supplier_save', { p_id: f.dataset.id ? Number(f.dataset.id) : null, p_name: isi('name').value, p_unit: isi('unit').value, p_active: isi('active').checked });
+    b.disabled = false;
+    if (!r.ok) { el('s-pesan').textContent = r.error!; return; }
+    if (!f.dataset.id) pilih = r.id;
+    await muat();
+    el('s-pesan').textContent = 'Supplier tersimpan.';
+  }
+</script>

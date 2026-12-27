@@ -56,6 +56,10 @@ test('jejak konsisten: bot per produk, komunikasi terpusat, konten di satu grup'
   assert.equal(jejak(adminMenu, 'partnership-broadcast')[0].key, 'grup-komunikasi');
   assert.equal(jejak(adminMenu, 'produk')[0].key, 'grup-konten');
   assert.deepEqual(jejak(adminMenu, 'topup-katalog').map((n) => n.key), ['grup-topup', 'topup-katalog']);
+  for (const [key, h] of [['topup-supplier', '/admin/topup/supplier'], ['topup-luar', '/admin/topup/luar'], ['topup-dana', '/admin/topup/dana']]) {
+    assert.deepEqual(jejak(adminMenu, key).map((n) => n.key), ['grup-topup', key]);
+    assert.equal(jejak(adminMenu, key).at(-1)?.href, h);
+  }
   assert.deepEqual(jejak(adminMenu, 'tidak-ada'), []);
   assert.deepEqual(jejak(adminMenu, undefined), []);
 });

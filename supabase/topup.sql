@@ -1491,6 +1491,14 @@ grant select on public.topup_platforms to authenticated;
 grant insert (name, fee_pct, fee_flat, active), update (name, fee_pct, fee_flat, active, updated_at)
   on public.topup_platforms to authenticated;
 grant all on public.topup_platforms to service_role;
+-- Kolom lama tahan dana milik supabase/topup-supplier.sql (§3m): haknya ikut tercabut di atas.
+do $$
+begin
+  if exists (select 1 from information_schema.columns
+              where table_schema = 'public' and table_name = 'topup_platforms' and column_name = 'hold_days') then
+    execute 'grant insert (hold_days), update (hold_days) on public.topup_platforms to authenticated';
+  end if;
+end $$;
 drop policy if exists "admin baca topup_platforms" on public.topup_platforms;
 create policy "admin baca topup_platforms" on public.topup_platforms for select to authenticated using (public.is_admin());
 drop policy if exists "owner tambah topup_platforms" on public.topup_platforms;

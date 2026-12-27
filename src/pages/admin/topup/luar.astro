@@ -1,0 +1,217 @@
+---
+// Top Up: Pesanan Luar (khusus owner). Pesanan yang dipenuhi lewat supplier selain
+// Sancay. Modal, saldo, dan anti dobel ditegakkan topup_outside_create. docs/TOPUP.md §3m.
+import AdminLayout from '@layouts/AdminLayout.astro';
+import AdminPageHeader from '@components/AdminPageHeader.astro';
+const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500 disabled:opacity-60';
+const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
+const UTAMA = 'rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-ink-900 hover:bg-amber-400 disabled:opacity-60';
+const LABEL = 'block text-sm mb-1';
+const KET = 'mt-1 text-xs text-ink-500 dark:text-cream-300/60';
+const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5';
+---
+
+<AdminLayout title="Top Up: Pesanan Luar" active="topup-luar">
+  <AdminPageHeader eyebrow="Top Up" title="Pesanan Luar" description="Catat pesanan yang kamu penuhi lewat supplier selain Sancay. Saldo supplier berkurang dan labanya masuk Laporan." />
+  <div class="px-6 lg:px-10 py-8 max-w-4xl space-y-6">
+    <p id="kunci" class={`hidden ${KOTAK} text-sm`}>Halaman ini hanya untuk owner, karena berisi modal dan saldo supplier.</p>
+    <p id="awal" class="hidden text-sm">Belum ada supplier aktif. <a class="underline" href="/admin/topup/supplier">Tambahkan supplier dan catat top up</a> lebih dulu.</p>
+
+    <form id="f" class={`hidden ${KOTAK} grid gap-4 sm:grid-cols-2`} novalidate>
+      <div><label class={LABEL} for="supplier">Supplier</label><select id="supplier" class={INPUT}></select><p id="sisa" class={KET}></p></div>
+      <div><label class={LABEL} for="supplier_ref">Nomor pesanan supplier (opsional)</label><input id="supplier_ref" maxlength="80" class={INPUT} autocomplete="off" /></div>
+      <div><label class={LABEL} for="game">Game</label><input id="game" maxlength="80" class={INPUT} autocomplete="off" placeholder="Contoh: Roblox" /></div>
+      <div><label class={LABEL} for="product">Produk</label><input id="product" maxlength="120" class={INPUT} autocomplete="off" placeholder="Contoh: 200 Robux" /></div>
+      <div><label class={LABEL} for="coins">Saldo supplier yang terpakai</label><input id="coins" inputmode="decimal" class={INPUT} autocomplete="off" placeholder="Contoh: 27.800" /></div>
+      <div><label class={LABEL} for="waktu">Waktu pesanan (WIB)</label><input id="waktu" type="datetime-local" class={INPUT} /></div>
+      <div><label class={LABEL} for="platform">Dijual lewat</label><select id="platform" class={INPUT}></select></div>
+      <div id="k-ref"><label class={LABEL} for="platform_ref">Nomor pesanan marketplace</label><input id="platform_ref" maxlength="80" class={INPUT} autocomplete="off" /></div>
+      <div class="sm:col-start-1"><label class={LABEL} for="sale">Harga jual (Rp)</label><input id="sale" inputmode="numeric" class={INPUT} autocomplete="off" placeholder="Contoh: 32.000" /></div>
+      <div id="k-fee"><label class={LABEL} for="fee">Fee marketplace (Rp)</label><input id="fee" inputmode="numeric" class={INPUT} autocomplete="off" /><p id="fee-info" class={KET}></p></div>
+      <div class="sm:col-span-2"><label class={LABEL} for="note">Catatan (opsional)</label><input id="note" maxlength="300" class={INPUT} autocomplete="off" /></div>
+      <p id="hitungan" class="text-sm font-semibold sm:col-span-2" role="status"></p>
+      <div class="sm:col-span-2"><button id="b-simpan" class={UTAMA}>Simpan pesanan</button></div>
+    </form>
+    <p id="pesan" class="text-sm" role="status"></p>
+
+    <section id="k-daftar" class="hidden">
+      <h2 class="font-semibold mb-2">Pesanan terakhir</h2>
+      <form id="f-cari" class="mb-4 flex flex-wrap items-end gap-3" role="search">
+        <div class="min-w-0 flex-1 sm:max-w-sm"><label class={LABEL} for="cari">Nomor pesanan, game, produk, marketplace, atau catatan</label><input id="cari" type="search" maxlength="100" class={INPUT} autocomplete="off" /></div>
+        <button class={BTN}>Cari</button>
+      </form>
+      <div id="daftar" class="overflow-x-auto"></div>
+      <p class={KET}>Menampilkan paling banyak 100 pesanan terbaru. Pesanan yang lebih lama dibuka lewat Cari.</p>
+    </section>
+
+    <dialog id="dlg" aria-labelledby="d-judul" class="w-[min(32rem,calc(100vw-2rem))] rounded-2xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-50 dark:bg-ink-950 text-ink-900 dark:text-cream-100 p-0 backdrop:bg-black/50">
+      <form id="d-f" class="p-5 space-y-4 text-sm" novalidate>
+        <h2 id="d-judul" class="font-semibold text-base">Batalkan pesanan</h2>
+        <p id="d-isi"></p>
+        <label class="flex items-start gap-2"><input type="radio" name="kembali" value="ya" class="mt-1" /><span>Supplier mengembalikan saldonya</span></label>
+        <label class="flex items-start gap-2"><input type="radio" name="kembali" value="tidak" class="mt-1" /><span id="d-hangus"></span></label>
+        <div><label class={LABEL} for="d-note">Catatan (opsional)</label><input id="d-note" maxlength="200" class={INPUT} autocomplete="off" /></div>
+        <p id="d-pesan" role="status"></p>
+        <div class="flex flex-wrap gap-3"><button class={UTAMA}>Batalkan pesanan</button><button type="button" id="d-tutup" class={BTN}>Tutup</button></div>
+      </form>
+    </dialog>
+  </div>
+</AdminLayout>
+
+<script>
+  import { getSupabase } from '@/lib/supabase';
+  import { esc, stateBlock } from '@/lib/admin-ui';
+  import { rp, tgl } from '@/lib/topup/admin';
+  import { feePlatform, type Platform } from '@/lib/topup/manual';
+  import { angka, dariWib, keWib, modalKoin, saringLuar } from '@/lib/topup/supplier';
+  import { catat, daftarSupplier, koin, pesanSupplier, type Supplier } from '@/lib/topup/supplier-admin';
+
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const inp = (id: string) => el<HTMLInputElement>(id);
+  const tampil = (id: string, ya: boolean) => el(id).classList.toggle('hidden', !ya);
+  const pesan = (t: string) => { el('pesan').textContent = t; };
+
+  let semua: Supplier[] = [];
+  let platforms: Platform[] = [];
+  let pesanan: any[] = [];
+  let batal: any = null;
+  let feeDiubah = false;
+  // Kunci formulir: tetap sama sampai tersimpan, jadi klik ulang tidak mencatat dua kali.
+  let kunci = crypto.randomUUID();
+  const s = () => semua.find((x) => String(x.id) === el<HTMLSelectElement>('supplier').value);
+  const pf = () => platforms.find((x) => String(x.id) === el<HTMLSelectElement>('platform').value);
+
+  document.addEventListener('admin:ready', (e) => {
+    if ((e as CustomEvent).detail?.role !== 'owner') return tampil('kunci', true);
+    inp('waktu').value = keWib(new Date());
+    el('f').addEventListener('input', (ev) => {
+      if (ev.target === el('fee')) feeDiubah = true;
+      if (ev.target === el('platform')) feeDiubah = false;
+      hitung();
+    });
+    el('f').addEventListener('submit', simpan);
+    el('f-cari').addEventListener('submit', (ev) => { ev.preventDefault(); void muat(); });
+    el('daftar').addEventListener('click', bukaBatal);
+    el('d-f').addEventListener('submit', simpanBatal);
+    el('d-tutup').addEventListener('click', () => el<HTMLDialogElement>('dlg').close());
+    void muat(new URLSearchParams(location.search).get('supplier'));
+  });
+
+  async function muat(awal?: string | null) {
+    const sb = getSupabase()!;
+    const saring = saringLuar(inp('cari').value);
+    const q = sb.from('topup_outside_orders').select('id,supplier_id,supplier_ref,platform_name,platform_ref,game,product,sale,fee,coins,cost,status,coins_returned,note,occurred_at');
+    const [sup, plat, ord] = await Promise.all([
+      daftarSupplier(),
+      sb.from('topup_platforms').select('id,name,fee_pct,fee_flat,active').eq('active', true).order('id'),
+      (saring ? q.or(saring) : q).order('occurred_at', { ascending: false }).limit(100),
+    ]);
+    const salah = sup.error ?? (plat.error || ord.error ? pesanSupplier((plat.error ?? ord.error)!) : null);
+    if (salah) return pesan(salah);
+    semua = sup.data;
+    platforms = (plat.data ?? []) as Platform[];
+    pesanan = ord.data ?? [];
+    const aktif = semua.filter((x) => x.active);
+    tampil('awal', !aktif.length);
+    tampil('f', aktif.length > 0);
+    tampil('k-daftar', true);
+    isiPilihan('supplier', aktif.map((x) => [String(x.id), x.name]), awal);
+    isiPilihan('platform', [...platforms.map((x) => [String(x.id), x.name] as [string, string]), ['', 'Langsung ke pembeli, tanpa fee']]);
+    tampilDaftar();
+    hitung();
+  }
+
+  function isiPilihan(id: string, opsi: [string, string][], awal?: string | null) {
+    const x = el<HTMLSelectElement>(id);
+    const lama = awal ?? (x.options.length ? x.value : opsi[0]?.[0]);
+    x.innerHTML = opsi.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('');
+    if (opsi.some(([v]) => v === lama)) x.value = lama!;
+  }
+
+  function hitung() {
+    const x = s();
+    const p = pf();
+    tampil('k-ref', !!p);
+    tampil('k-fee', !!p);
+    el('sisa').textContent = x ? `Saldo tercatat ${koin(x.coins, x.unit)}` : '';
+    const sale = angka(inp('sale').value);
+    if (p && !feeDiubah) inp('fee').value = sale === null || p.fee_pct === null ? '' : feePlatform(sale, p).toLocaleString('id-ID');
+    el('fee-info').textContent = !p ? '' : p.fee_pct === null ? 'Fee platform ini belum diatur di Order Manual. Isi sesuai potongan sebenarnya.' : 'Dihitung otomatis. Ubah bila potongannya berbeda, tulis 0 bila tidak ada.';
+    const pakai = angka(inp('coins').value, 2);
+    const cost = x && pakai ? modalKoin(x, pakai) : null;
+    const fee = p ? angka(inp('fee').value) : 0;
+    const box = el('hitungan');
+    box.textContent = x && pakai && cost === null ? `Saldo ${x.name} yang tercatat tidak cukup. Catat top up yang belum masuk atau lakukan Kalibrasi dulu.`
+      : cost === null ? '' : sale === null || fee === null ? `Modal ${rp(cost)}`
+      : `Modal ${rp(cost)}. ${sale - fee - cost < 0 ? `Rugi ${rp(cost + fee - sale)}` : `Laba ${rp(sale - fee - cost)}`}`;
+  }
+
+  async function simpan(ev: Event) {
+    ev.preventDefault();
+    const p = pf();
+    const coins = angka(inp('coins').value, 2);
+    const sale = angka(inp('sale').value);
+    const fee = p ? angka(inp('fee').value) : 0;
+    if (!inp('game').value.trim() || !inp('product').value.trim()) return pesan('Isi nama game dan produknya.');
+    if (!coins) return pesan('Isi saldo supplier yang terpakai dengan angka, misalnya 27.800.');
+    if (p && !inp('platform_ref').value.trim()) return pesan('Isi nomor pesanan marketplace, supaya tidak tercatat dua kali.');
+    if (sale === null) return pesan('Isi harga jual dengan angka. Tulis 0 bila gratis.');
+    if (fee === null || fee > sale) return pesan('Isi fee marketplace, dari 0 sampai sebesar harga jual.');
+    const b = el<HTMLButtonElement>('b-simpan');
+    b.disabled = true;
+    pesan('Menyimpan…');
+    const r = await catat('topup_outside_create', { p: {
+      supplier_id: s()!.id, supplier_ref: inp('supplier_ref').value, platform_id: p?.id ?? null, platform_ref: p ? inp('platform_ref').value : null,
+      game: inp('game').value, product: inp('product').value, sale, fee, coins, occurred_at: dariWib(inp('waktu').value), note: inp('note').value, request_id: kunci,
+    } });
+    b.disabled = false;
+    if (!r.ok) return pesan(r.error!);
+    kunci = crypto.randomUUID();
+    feeDiubah = false;
+    inp('cari').value = ''; // supaya pesanan baru tampil di daftar
+    for (const id of ['supplier_ref', 'platform_ref', 'product', 'coins', 'sale', 'fee', 'note']) inp(id).value = '';
+    inp('waktu').value = keWib(new Date());
+    await muat();
+    pesan(r.repeat ? 'Pesanan ini sudah tersimpan dari percobaan sebelumnya. Periksa daftar di bawah.' : `Pesanan tersimpan dengan modal ${rp(r.cost)}.`);
+  }
+
+  function tampilDaftar() {
+    const box = el('daftar');
+    if (!pesanan.length) { box.innerHTML = stateBlock('empty', inp('cari').value.trim() ? 'Tidak ada pesanan yang cocok.' : 'Belum ada pesanan luar.'); return; }
+    box.innerHTML = `<table class="w-full text-sm"><thead><tr class="text-left text-xs text-ink-500 dark:text-cream-300/60"><th class="py-1 pr-3">Pesanan</th><th class="pr-3 text-right">Jual</th><th class="pr-3 text-right">Modal</th><th class="text-right">Laba</th></tr></thead><tbody>
+      ${pesanan.map((o) => {
+        const x = semua.find((q) => q.id === o.supplier_id);
+        const ok = o.status === 'success';
+        const ket = [`${o.game}, ${o.product}`, `${o.platform_name ?? 'Langsung ke pembeli'}${o.platform_ref ? ` ${o.platform_ref}` : ''}`, `${x?.name ?? 'Supplier'}${o.supplier_ref ? ` ${o.supplier_ref}` : ''}, ${koin(o.coins, x?.unit ?? '')}`, o.note]
+          .filter(Boolean).map(esc).join('<br>');
+        return `<tr class="border-t border-ink-900/5 dark:border-cream-100/5 align-top ${ok ? '' : 'opacity-60'}"><td class="py-2 pr-3 [overflow-wrap:anywhere]"><span class="text-xs text-ink-500 dark:text-cream-300/60">${esc(tgl(o.occurred_at))}</span><br>${ket}${ok ? '' : `<br>Dibatalkan, saldo ${o.coins_returned ? 'kembali' : 'hangus'}`}
+            ${ok ? `<br><a class="mr-3 inline-block py-1 underline" href="/admin/topup/supplier?supplier=${o.supplier_id}&bonus=${o.id}">Catat bonus</a><button type="button" data-id="${o.id}" class="py-1 underline">Batalkan</button>` : ''}</td>
+          <td class="py-2 pr-3 text-right">${rp(o.sale)}</td><td class="py-2 pr-3 text-right">${rp(o.cost)}</td><td class="py-2 text-right">${ok ? rp(o.sale - o.fee - o.cost) : 'batal'}</td></tr>`;
+      }).join('')}</tbody></table>`;
+  }
+
+  function bukaBatal(ev: Event) {
+    const id = (ev.target as HTMLElement).closest<HTMLElement>('[data-id]')?.dataset.id;
+    batal = pesanan.find((o) => String(o.id) === id);
+    if (!batal) return;
+    el<HTMLFormElement>('d-f').reset();
+    el('d-pesan').textContent = '';
+    el('d-isi').textContent = `${batal.game}, ${batal.product}${batal.platform_ref ? ` (${batal.platform_ref})` : ''}`;
+    el('d-hangus').textContent = `Saldonya hangus, catat ${rp(batal.cost)} sebagai kerugian`;
+    el<HTMLDialogElement>('dlg').showModal();
+  }
+
+  async function simpanBatal(ev: Event) {
+    ev.preventDefault();
+    const pilihan = document.querySelector<HTMLInputElement>('input[name="kembali"]:checked')?.value;
+    if (!pilihan) { el('d-pesan').textContent = 'Pilih apakah saldo supplier kembali atau hangus.'; return; }
+    const b = el('d-f').querySelector<HTMLButtonElement>('button')!;
+    b.disabled = true;
+    const r = await catat('topup_outside_cancel', { p_id: batal.id, p_coins_returned: pilihan === 'ya', p_note: inp('d-note').value });
+    b.disabled = false;
+    if (!r.ok) { el('d-pesan').textContent = r.error!; return; }
+    el<HTMLDialogElement>('dlg').close();
+    await muat();
+    pesan('Pesanan dibatalkan.');
+  }
+</script>

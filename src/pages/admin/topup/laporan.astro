@@ -1,5 +1,6 @@
 ---
-// Top Up: Laporan. Satu RPC agregat topup_report (khusus admin) saat diklik. docs/TOPUP.md §5.
+// Top Up: Laporan. Dua RPC agregat (khusus admin) saat diklik: topup_report untuk
+// Sancay, topup_outside_report untuk supplier luar. docs/TOPUP.md §3m dan §5.
 import AdminLayout from '@layouts/AdminLayout.astro';
 import AdminPageHeader from '@components/AdminPageHeader.astro';
 const INPUT = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500';
@@ -7,7 +8,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
 ---
 
 <AdminLayout title="Top Up: Laporan" active="topup-laporan">
-  <AdminPageHeader eyebrow="Top Up" title="Laporan" description="Omzet, biaya pembayaran, modal, dan laba dari pesanan yang berhasil. Statement bulanan resmi tersedia di panel Sancay." />
+  <AdminPageHeader eyebrow="Top Up" title="Laporan" description="Omzet, biaya pembayaran, modal, dan laba dari pesanan yang berhasil, lewat Sancay maupun supplier lain. Statement bulanan resmi tersedia di panel Sancay." />
   <div class="px-6 lg:px-10 py-8 space-y-6">
     <div class="flex flex-wrap items-end gap-3">
       <label class="text-sm">Dari<br><input id="dari" type="date" class={INPUT} /></label>
@@ -22,6 +23,8 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
   import { getSupabase } from '@/lib/supabase';
   import { esc, stateBlock, pesanError } from '@/lib/admin-ui';
   import { rp } from '@/lib/topup/admin';
+  import { gabungLaporan } from '@/lib/topup/supplier';
+  import { baca } from '@/lib/topup/supplier-admin';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   document.addEventListener('admin:ready', () => {
@@ -35,8 +38,12 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
   async function lihat() {
     const box = el('hasil');
     box.innerHTML = stateBlock('loading', 'Menghitung…');
-    const { data, error } = await getSupabase()!.rpc('topup_report', { p_from: el<HTMLInputElement>('dari').value, p_to: el<HTMLInputElement>('sampai').value });
-    if (error) { box.innerHTML = stateBlock('error', pesanError(error)); return; }
+    const rentang = { p_from: el<HTMLInputElement>('dari').value, p_to: el<HTMLInputElement>('sampai').value };
+    const [sancay, luar] = await Promise.all([getSupabase()!.rpc('topup_report', rentang), baca('topup_outside_report', rentang)]);
+    if (sancay.error) { box.innerHTML = stateBlock('error', pesanError(sancay.error)); return; }
+    const data = gabungLaporan(sancay.data, luar.data ?? null);
+    const a = data.adjust;
+    const rugi = a.correction_loss + a.cancel_loss;
     const k = (a: string, b: string) => `<div class="rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-4"><p class="text-xs text-ink-500 dark:text-cream-300/60">${a}</p><p class="mt-1 text-xl font-semibold">${b}</p></div>`;
     const t = data.totals, m = data.money;
     const tabel = (judul: string, kol: string, rows: any[], key: string) => `<section><h2 class="font-semibold mb-2">${judul}</h2>
@@ -45,8 +52,13 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
       </tbody></table></section>`;
     box.innerHTML = `<div class="grid gap-3 sm:grid-cols-4">
         ${k('Pesanan', String(t.orders))}${k('Berhasil', String(t.success))}${k('Gagal atau dikembalikan', String(t.failed))}${k('Perlu refund', String(t.need_refund))}
-        ${k('Omzet', rp(m.revenue))}${m.credit_used ? k('Dibayar dengan saldo', rp(m.credit_used)) : ''}${k('Saldo pembeli (semua)', rp(t.credit_outstanding ?? 0))}${k('Biaya pembayaran dan platform', rp(m.fee))}${k('Modal Sancay', rp(m.cost))}${k('Laba bersih', rp(m.profit))}
+        ${k('Omzet', rp(m.revenue))}${m.credit_used ? k('Dibayar dengan saldo', rp(m.credit_used)) : ''}${k('Saldo pembeli (semua)', rp(t.credit_outstanding ?? 0))}${k('Biaya pembayaran dan platform', rp(m.fee))}${k('Modal supplier', rp(m.cost))}${k('Laba akhir', rp(data.laba_akhir))}
       </div>
+      ${luar.error ? `<p class="text-sm">Pesanan luar Sancay belum terhitung di laporan ini. ${esc(luar.error)}</p>` : `<section><h2 class="font-semibold mb-2">Dari laba pesanan ke laba akhir</h2>
+        <dl class="max-w-md text-sm">${[['Laba pesanan', m.profit], ['Selisih pencairan marketplace', a.payout_diff], ['Kerugian saldo supplier', -rugi], ['Laba akhir', data.laba_akhir]]
+          .map(([l, n], i) => `<div class="flex justify-between gap-4 border-t border-ink-900/5 dark:border-cream-100/5 py-1 ${i === 3 ? 'font-semibold' : ''}"><dt>${l}</dt><dd>${Number(n) < 0 ? `−${rp(-Number(n))}` : rp(n)}</dd></div>`).join('')}</dl></section>
+      ${tabel('Per supplier', 'Supplier', data.by_supplier, 'name')}
+      ${tabel('Per tempat jual', 'Tempat jual', data.by_platform, 'name')}`}
       ${tabel('Per game', 'Game', data.by_game, 'game')}
       ${tabel('Per hari', 'Tanggal', data.by_day, 'd')}`;
   }
