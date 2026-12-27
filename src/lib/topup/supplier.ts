@@ -14,8 +14,9 @@ export function angka(teks: string, desimal: 0 | 2 = 0): number | null {
 }
 
 /** Modal rupiah untuk sejumlah koin, rata-rata bergerak. Null = saldo tidak cukup. */
-export function modalKoin(saldo: { coins: number; value: number; auto?: boolean }, koin: number): number | null {
-  if (saldo.auto) return koin > 0 ? Math.round(koin) : null; // Sancay: 1 saldo = Rp1, tanpa rata-rata
+export function modalKoin(saldo: { coins: number; value: number; auto?: boolean; direct?: boolean }, koin: number): number | null {
+  // Sancay (1 saldo = Rp1) dan supplier bayar langsung tidak memakai rata-rata.
+  if (saldo.auto || saldo.direct) return Math.round(koin) > 0 ? Math.round(koin) : null;
   if (koin <= 0 || koin > saldo.coins) return null;
   return koin === saldo.coins ? saldo.value : Math.min(saldo.value, Math.round((saldo.value * koin) / saldo.coins));
 }

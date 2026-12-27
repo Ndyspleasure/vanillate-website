@@ -512,6 +512,9 @@ Skema `supabase/topup-supplier.sql` (dan rollback), tes `supabase/tests/topup-su
   dihitung `invoiceLuar`, tidak disimpan karena keduanya tidak pernah berubah. Tampil di
   halaman Pesanan (owner) dan bisa dicari. Bukti kirim dan invoice toko memakai dokumen
   §3f. Username pembeli diisi saat mencetak dan tidak disimpan.
+- **Supplier bayar langsung** (contoh Mobapay, keputusan pemilik 2026-12-27) tidak punya
+  saldo: kolom `direct`, dibuat dengan `p_unit` NULL. Modal pesanan = rupiah yang dibayar,
+  tanpa buku saldo, top up, bonus, atau kalibrasi. Cara bayar terkunci setelah ada catatan.
 - **Sancay otomatis** (keputusan pemilik 2026-12-27). Owner menekan Sambungkan Sancay
   sekali di Supplier. Sejak itu trigger `topup_sancay_track` mencatat setiap pesanan
   toko dan Order Manual: diproses atau berhasil memotong saldo sebesar harga Sancay,

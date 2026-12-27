@@ -11,6 +11,9 @@
 --  trigger topup_orders dan tidak pernah menghalangi pesanan. Laba pesanan Sancay
 --  tetap dari topup_orders, jadi buku ini hanya untuk saldo dan biaya top up.
 --
+--  Supplier bayar langsung (kolom direct, contoh Mobapay) tidak punya saldo dan tidak
+--  memakai buku: modal pesanan = rupiah yang dibayar, disimpan di kolom coins.
+--
 --  Modal supplier lain memakai rata-rata bergerak: value / coins saat pesanan dicatat. Tulis
 --  hanya lewat RPC yang memeriksa is_owner(); browser tidak punya hak tulis.
 --  Aditif dan idempoten. Rollback: supabase/topup-supplier-rollback.sql.
@@ -57,6 +60,7 @@ create index if not exists topup_supplier_ledger_loss_idx on public.topup_suppli
 
 -- Sancay: saldo tercatat boleh minus (top up lupa dicatat), supplier lain tidak.
 alter table public.topup_suppliers add column if not exists auto boolean not null default false;
+alter table public.topup_suppliers add column if not exists direct boolean not null default false;
 create unique index if not exists topup_suppliers_auto_idx on public.topup_suppliers (auto) where auto;
 alter table public.topup_supplier_ledger add column if not exists invoice text references public.topup_orders (invoice);
 create index if not exists topup_supplier_ledger_invoice_idx on public.topup_supplier_ledger (invoice) where invoice is not null;
@@ -128,18 +132,24 @@ begin
 end;
 $$;
 
+-- p_unit NULL = supplier bayar langsung, tanpa saldo. Jenisnya terkunci setelah ada catatan.
 create or replace function public.topup_supplier_save(p_id integer, p_name text, p_unit text, p_active boolean)
 returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare v_id integer; n text := btrim(coalesce(p_name, '')); u text := btrim(coalesce(p_unit, ''));
+declare v_id integer; n text := btrim(coalesce(p_name, '')); u text := btrim(coalesce(p_unit, 'Rp')); v_direct boolean := p_unit is null;
 begin
   perform public.topup_supplier_guard();
   if char_length(n) not between 2 and 40 then return jsonb_build_object('ok', false, 'error', 'Isi nama supplier, 2 sampai 40 huruf.'); end if;
   if char_length(u) not between 1 and 12 then return jsonb_build_object('ok', false, 'error', 'Isi nama saldo, misalnya RC, paling banyak 12 huruf.'); end if;
   if p_id is null then
-    insert into public.topup_suppliers (name, unit, active) values (n, u, coalesce(p_active, true)) returning id into v_id;
+    insert into public.topup_suppliers (name, unit, active, direct) values (n, u, coalesce(p_active, true), v_direct) returning id into v_id;
   else
-    update public.topup_suppliers set name = n, unit = u, active = coalesce(p_active, true) where id = p_id and not auto returning id into v_id;
+    perform 1 from public.topup_suppliers where id = p_id for update;
+    if exists (select 1 from public.topup_suppliers where id = p_id and not auto and direct <> v_direct)
+       and (exists (select 1 from public.topup_supplier_ledger where supplier_id = p_id) or exists (select 1 from public.topup_outside_orders where supplier_id = p_id)) then
+      return jsonb_build_object('ok', false, 'error', 'Cara bayar tidak bisa diubah karena supplier ini sudah punya catatan. Tambahkan supplier baru.');
+    end if;
+    update public.topup_suppliers set name = n, unit = u, active = coalesce(p_active, true), direct = v_direct where id = p_id and not auto returning id into v_id;
     if v_id is null then return jsonb_build_object('ok', false, 'error', 'Supplier tidak ditemukan. Muat ulang halaman.'); end if;
   end if;
   return jsonb_build_object('ok', true, 'id', v_id);
@@ -158,6 +168,7 @@ begin
   if e is not null then return jsonb_build_object('ok', false, 'error', e); end if;
   select * into s from public.topup_suppliers where id = (p->>'supplier_id')::integer for update;
   if s.id is null or not s.active then return jsonb_build_object('ok', false, 'error', 'Supplier tidak aktif. Muat ulang halaman.'); end if;
+  if s.direct then return jsonb_build_object('ok', false, 'error', 'Supplier ini dibayar langsung, jadi tidak punya saldo.'); end if;
   select id into v_id from public.topup_supplier_ledger where request_id = (p->>'request_id')::uuid;
   if v_id is not null then return jsonb_build_object('ok', true, 'repeat', true, 'id', v_id); end if;
   if v_paid is null or v_paid not between 0 and 1000000000 then return jsonb_build_object('ok', false, 'error', 'Isi rupiah yang dibayar.'); end if;
@@ -177,6 +188,7 @@ begin
   if e is not null then return jsonb_build_object('ok', false, 'error', e); end if;
   select * into s from public.topup_suppliers where id = (p->>'supplier_id')::integer for update;
   if s.id is null or not s.active then return jsonb_build_object('ok', false, 'error', 'Supplier tidak aktif. Muat ulang halaman.'); end if;
+  if s.direct then return jsonb_build_object('ok', false, 'error', 'Supplier ini dibayar langsung, jadi tidak punya saldo.'); end if;
   select id into v_id from public.topup_supplier_ledger where request_id = (p->>'request_id')::uuid;
   if v_id is not null then return jsonb_build_object('ok', true, 'repeat', true, 'id', v_id); end if;
   if v_coins is null or v_coins not between 0.01 and 1000000000 then return jsonb_build_object('ok', false, 'error', 'Isi jumlah bonus, lebih dari 0.'); end if;
@@ -207,6 +219,7 @@ begin
   if e is not null then return jsonb_build_object('ok', false, 'error', e); end if;
   select * into s from public.topup_suppliers where id = (p->>'supplier_id')::integer for update;
   if s.id is null or not s.active then return jsonb_build_object('ok', false, 'error', 'Supplier tidak aktif. Muat ulang halaman.'); end if;
+  if s.direct then return jsonb_build_object('ok', false, 'error', 'Supplier ini dibayar langsung, jadi tidak punya saldo.'); end if;
   select id into v_id from public.topup_supplier_ledger where request_id = (p->>'request_id')::uuid;
   if v_id is not null then return jsonb_build_object('ok', true, 'repeat', true, 'id', v_id); end if;
   if v_actual is null or v_actual not between 0 and 1000000000 then return jsonb_build_object('ok', false, 'error', 'Isi saldo asli di supplier.'); end if;
@@ -420,7 +433,10 @@ begin
   if char_length(v_product) not between 1 and 120 then return jsonb_build_object('ok', false, 'error', 'Isi nama produk, paling banyak 120 huruf.'); end if;
   if char_length(v_sref) > 80 or char_length(v_pref) > 80 then return jsonb_build_object('ok', false, 'error', 'Nomor pesanan paling banyak 80 huruf.'); end if;
   if v_sale is null or v_sale not between 0 and 1000000000 then return jsonb_build_object('ok', false, 'error', 'Isi harga jual. Tulis 0 bila gratis.'); end if;
-  if v_coins is null or v_coins not between 0.01 and 1000000000 then return jsonb_build_object('ok', false, 'error', 'Isi saldo supplier yang terpakai, lebih dari 0.'); end if;
+  if s.direct then v_coins := round(v_coins); end if;
+  if v_coins is null or v_coins not between 0.01 and 1000000000 then
+    return jsonb_build_object('ok', false, 'error', case when s.direct then 'Isi rupiah yang dibayar ke supplier, lebih dari 0.' else 'Isi saldo supplier yang terpakai, lebih dari 0.' end);
+  end if;
   if (p->>'platform_id') is not null then
     select * into pf from public.topup_platforms where id = (p->>'platform_id')::integer and active;
     if pf.id is null then return jsonb_build_object('ok', false, 'error', 'Marketplace ini tidak aktif. Muat ulang halaman.'); end if;
@@ -436,18 +452,20 @@ begin
   if exists (select 1 from public.topup_outside_orders where status = 'success' and supplier_id = s.id and lower(supplier_ref) = lower(v_sref)) then
     return jsonb_build_object('ok', false, 'error', format('Pesanan %s di %s sudah tercatat.', v_sref, s.name));
   end if;
-  if v_coins > s.coins then
+  if not s.direct and v_coins > s.coins then
     return jsonb_build_object('ok', false, 'error', format('Saldo %s yang tercatat tidak cukup. Catat top up yang belum masuk atau lakukan Kalibrasi dulu.', s.name));
   end if;
 
-  v_cost := public.topup_supplier_value_out(s, v_coins);
+  v_cost := case when s.direct then v_coins::bigint else public.topup_supplier_value_out(s, v_coins) end;
   insert into public.topup_outside_orders (supplier_id, supplier_ref, platform_id, platform_name, platform_ref, game, product,
     sale, fee, coins, cost, note, request_id, occurred_at, actor)
   values (s.id, v_sref, pf.id, pf.name, v_pref, v_game, v_product, v_sale, v_fee, v_coins, v_cost,
     nullif(left(btrim(p->>'note'), 300), ''), (p->>'request_id')::uuid, coalesce((p->>'occurred_at')::timestamptz, now()), auth.uid())
   returning id into v_id;
-  perform public.topup_supplier_post(s.id, 'order', -v_coins, -v_cost,
-    jsonb_build_object('order_id', v_id, 'request_id', p->>'request_id', 'occurred_at', p->>'occurred_at'));
+  if not s.direct then
+    perform public.topup_supplier_post(s.id, 'order', -v_coins, -v_cost,
+      jsonb_build_object('order_id', v_id, 'request_id', p->>'request_id', 'occurred_at', p->>'occurred_at'));
+  end if;
   return jsonb_build_object('ok', true, 'id', v_id, 'cost', v_cost);
 -- Dua supplier bisa dicatat bersamaan untuk nomor marketplace yang sama: indeks unik yang memutuskan.
 exception when unique_violation then
@@ -474,7 +492,7 @@ begin
      set status = 'cancelled', coins_returned = p_coins_returned, cancelled_at = now(),
          note = nullif(left(concat_ws('. ', note, nullif(btrim(p_note), '')), 300), '')
    where id = o.id;
-  if p_coins_returned then
+  if p_coins_returned and not (select direct from public.topup_suppliers where id = o.supplier_id) then
     perform public.topup_supplier_post(o.supplier_id, 'order_return', o.coins, o.cost, jsonb_build_object('order_id', o.id,
       'request_id', gen_random_uuid(),
       'reverses', (select id from public.topup_supplier_ledger where order_id = o.id and kind = 'order')));

@@ -151,9 +151,9 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
       <div class="grid gap-x-10 gap-y-6 md:grid-cols-2">
         ${bagian('Pesanan', baris('Game', esc(l.game)) + baris('Produk', esc(l.product)) + baris('Waktu pesanan', esc(tgl(l.occurred_at)))
           + baris('Dijual lewat', esc(l.platform_name ?? 'Langsung ke pembeli')) + baris('Nomor pesanan marketplace', esc(l.platform_ref)) + baris('Catatan', esc(l.note)))}
-        ${bagian('Keuangan toko (internal)', baris('Supplier', esc(x?.name ?? 'Supplier')) + baris('Nomor pesanan supplier', esc(l.supplier_ref)) + baris('Saldo terpakai', esc(koin(l.coins, x?.unit ?? '')))
+        ${bagian('Keuangan toko (internal)', baris('Supplier', esc(x?.name ?? 'Supplier')) + baris('Nomor pesanan supplier', esc(l.supplier_ref)) + baris(x?.direct ? 'Dibayar ke supplier' : 'Saldo terpakai', esc(koin(l.coins, x?.unit ?? '')))
           + baris('Harga jual', rp(l.sale)) + baris('Fee marketplace', rp(l.fee)) + baris('Modal', rp(l.cost))
-          + (ok ? baris(laba < 0 ? 'Rugi' : 'Laba', `<b>${rp(Math.abs(laba))}</b>`) : baris('Dibatalkan', `saldo supplier ${l.coins_returned ? 'kembali' : 'hangus'}`)))}
+          + (ok ? baris(laba < 0 ? 'Rugi' : 'Laba', `<b>${rp(Math.abs(laba))}</b>`) : baris('Dibatalkan', `${x?.direct ? 'uang dari' : 'saldo'} supplier ${l.coins_returned ? 'kembali' : 'hangus'}`)))}
       </div>
       ${ok ? `<div class="space-y-3"><div class="max-w-sm"><label class="mb-1 block text-sm" for="d-akun">Username atau ID akun pembeli (opsional)</label>
         <input id="d-akun" maxlength="80" autocomplete="off" class="w-full rounded-xl border border-ink-900/15 bg-cream-100/40 px-3 py-2 text-sm outline-none focus:border-amber-500 dark:border-cream-100/15 dark:bg-ink-900/40" />

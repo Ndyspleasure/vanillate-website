@@ -25,6 +25,7 @@ test('modal koin sama dengan hitungan database', () => {
   assert.equal(modalKoin({ coins: 123350, value: 123256 }, 27800), 27779);
   assert.equal(modalKoin({ coins: 100, value: 99 }, 100), 99);
   assert.equal(modalKoin({ coins: -50, value: 9, auto: true }, 200), 200); // Sancay: 1 saldo = Rp1
+  assert.equal(modalKoin({ coins: 0, value: 0, direct: true }, 20500), 20500); // bayar langsung
   assert.equal(modalKoin({ coins: 100, value: 99 }, 101), null);
   assert.equal(modalKoin({ coins: 0, value: 0 }, 1), null);
 });

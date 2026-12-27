@@ -343,6 +343,48 @@ end $$;
 reset role;
 reset request.jwt.claims;
 
+-- ─── Supplier bayar langsung (tanpa saldo) ──────────────────────────────────
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000b0a1"}';
+do $$
+declare s integer; b integer; r jsonb; o jsonb; v_id bigint; v_loss bigint; h date := (now() at time zone 'Asia/Jakarta')::date; k uuid := gen_random_uuid();
+begin
+  perform pg_temp.ok('nama saldo kosong tetap ditolak', public.topup_supplier_save(null, 'Mobapay', ' ', true), false);
+  s := (pg_temp.ok('supplier langsung', public.topup_supplier_save(null, 'Mobapay', null, true))->>'id')::integer;
+  perform pg_temp.sama('ditandai langsung', (select direct from public.topup_suppliers where id = s), true);
+  perform pg_temp.ok('jenis boleh diubah selama kosong', public.topup_supplier_save(s, 'Mobapay', 'MP', true));
+  perform pg_temp.sama('jadi bersaldo', (select direct from public.topup_suppliers where id = s), false);
+  perform pg_temp.ok('kembali langsung', public.topup_supplier_save(s, 'Mobapay', null, true));
+
+  perform pg_temp.ok('top up', public.topup_supplier_topup(jsonb_build_object('supplier_id', s, 'paid', 10, 'coins', 10, 'request_id', gen_random_uuid())), false);
+  perform pg_temp.ok('bonus', public.topup_supplier_bonus(jsonb_build_object('supplier_id', s, 'coins', 10, 'reason', 'promo', 'request_id', gen_random_uuid())), false);
+  perform pg_temp.ok('kalibrasi', public.topup_supplier_calibrate(jsonb_build_object('supplier_id', s, 'actual', 0, 'expect', 0, 'action', 'check', 'request_id', gen_random_uuid())), false);
+
+  o := jsonb_build_object('supplier_id', s, 'supplier_ref', 'MP-1', 'game', 'Mobile Legends', 'product', '86 Diamonds', 'sale', 25000, 'coins', 20500, 'request_id', k);
+  perform pg_temp.ok('modal nol', public.topup_outside_create(o || jsonb_build_object('coins', 0.4)), false);
+  r := pg_temp.ok('pesanan langsung', public.topup_outside_create(o));
+  v_id := (r->>'id')::bigint;
+  perform pg_temp.sama('modal = yang dibayar', (r->>'cost')::bigint, 20500::bigint);
+  perform pg_temp.sama('klik ulang', (pg_temp.ok('ulang', public.topup_outside_create(o))->>'id')::bigint, v_id);
+  perform pg_temp.ok('nomor kembar', public.topup_outside_create(o || jsonb_build_object('request_id', gen_random_uuid())), false);
+  perform pg_temp.sama('saldo tetap nol', (select coins from public.topup_suppliers where id = s), 0::numeric(16,2));
+  perform pg_temp.sama('tanpa buku saldo', (select count(*) from public.topup_supplier_ledger where supplier_id = s), 0::bigint);
+  perform pg_temp.ok('jenis terkunci', public.topup_supplier_save(s, 'Mobapay', 'MP', true), false);
+  perform pg_temp.ok('ganti nama boleh', public.topup_supplier_save(s, 'MobaPay', null, true));
+  select id into b from public.topup_suppliers where not direct and not auto and exists (select 1 from public.topup_supplier_ledger l where l.supplier_id = topup_suppliers.id) limit 1;
+  perform pg_temp.ok('supplier bersaldo terkunci', public.topup_supplier_save(b, 'Lain', null, true), false);
+
+  v_loss := (public.topup_outside_report(h, h)->'adjust'->>'cancel_loss')::bigint;
+  perform pg_temp.ok('uang kembali', public.topup_outside_cancel(v_id, true, null));
+  perform pg_temp.sama('tanpa kerugian', (public.topup_outside_report(h, h)->'adjust'->>'cancel_loss')::bigint, v_loss);
+  v_id := (pg_temp.ok('pesanan kedua', public.topup_outside_create(o || jsonb_build_object('request_id', gen_random_uuid())))->>'id')::bigint;
+  perform pg_temp.ok('uang hangus', public.topup_outside_cancel(v_id, false, null));
+  perform pg_temp.sama('modal menjadi kerugian', (public.topup_outside_report(h, h)->'adjust'->>'cancel_loss')::bigint, v_loss + 20500);
+  raise notice 'LULUS: supplier bayar langsung';
+end $$;
+reset role;
+reset request.jwt.claims;
+
 -- ─── Sancay tercatat otomatis ───────────────────────────────────────────────
 do $$
 declare
