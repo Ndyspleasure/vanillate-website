@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { angka, dariWib, gabungLaporan, keWib, modalKoin, rapikanAngka, saringLuar, selisih } from '../src/lib/topup/supplier.ts';
+import { angka, dariWib, gabungLaporan, invoiceLuar, keWib, modalKoin, pesananLuar, rapikanAngka, saringLuar, selisih } from '../src/lib/topup/supplier.ts';
+import { bisaBukti, bisaCetak, buktiHtml, invoiceHtml } from '../src/lib/topup/invoice.ts';
 
 test('angka gaya Indonesia dibaca benar, isian lain ditolak', () => {
   assert.equal(angka('151.057'), 151057);
@@ -101,4 +102,31 @@ test('angka yang ditempel dengan gaya lain tidak berubah nilainya', () => {
   assert.equal(rapikanAngka('32000.00', 0, true), '32.000');
   assert.equal(rapikanAngka('1.151.057', 0, true), '1.151.057');
   for (const v of ['151.050', '27.800,50', '0']) assert.equal(rapikanAngka(rapikanAngka(v, 2, true), 2), v);
+});
+
+const LUAR = { id: 7, supplier_id: 1, supplier_ref: 'RB-1', platform_name: 'Eragim', platform_ref: 'ERG/TR-1', game: 'Roblox', product: '200 Robux',
+  sale: 32000, fee: 960, coins: 27800, cost: 27801, status: 'success', coins_returned: null, note: null, occurred_at: '2026-12-26T18:30:00Z' };
+
+test('invoice pesanan luar tetap, memakai tanggal WIB, dan bisa dicari', () => {
+  assert.equal(invoiceLuar(LUAR), 'VT261227L0007');
+  assert.equal(invoiceLuar({ ...LUAR, id: 12345 }), 'VT261227L12345');
+  assert.ok(saringLuar(' vt261227l0007 ')!.endsWith(',id.eq.7'));
+  assert.ok(!saringLuar('VT261226RSQAVQ54')!.includes('id.eq'));
+});
+
+test('dokumen pesanan luar benar dan tidak membocorkan supplier, modal, atau toko', () => {
+  const o = pesananLuar(LUAR);
+  const inv = invoiceHtml({ ...o, target: 'budi<b>' }, { name: 'Toko', site: 'toko.id', address: '-', phone: '-', email: '-', logo: '' });
+  assert.match(inv, /VT261227L0007/);
+  assert.match(inv, /Rp32\.000/);
+  assert.match(inv, /Dibayar dengan Eragim/);
+  assert.match(inv, /budi&lt;b&gt;/);
+  assert.ok(!inv.includes('/topup/riwayat')); // pesanan ini tidak ada di halaman riwayat pembeli
+  const bukti = buktiHtml({ ...o, target: '' });
+  assert.ok(!bukti.includes('ID akun'));
+  for (const h of [inv, bukti]) for (const x of ['RierBux', 'RB-1', '27.801', '27.800', '960']) assert.ok(!h.includes(x), x);
+  assert.ok(!/vanillate|Rp|Eragim/i.test(bukti));
+  const batal = pesananLuar({ ...LUAR, status: 'cancelled', coins_returned: true });
+  assert.equal(bisaCetak(batal), false);
+  assert.equal(bisaBukti(batal), false);
 });

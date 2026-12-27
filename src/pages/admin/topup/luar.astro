@@ -38,7 +38,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
     <section id="k-daftar" class="hidden">
       <h2 class="font-semibold mb-2">Pesanan terakhir</h2>
       <form id="f-cari" class="mb-4 flex flex-wrap items-end gap-3" role="search">
-        <div class="min-w-0 flex-1 sm:max-w-sm"><label class={LABEL} for="cari">Nomor pesanan, game, produk, marketplace, atau catatan</label><input id="cari" type="search" maxlength="100" class={INPUT} autocomplete="off" /></div>
+        <div class="min-w-0 flex-1 sm:max-w-sm"><label class={LABEL} for="cari">Invoice, nomor pesanan, game, produk, marketplace, atau catatan</label><input id="cari" type="search" maxlength="100" class={INPUT} autocomplete="off" /></div>
         <button class={BTN}>Cari</button>
       </form>
       <div id="daftar" class="overflow-x-auto"></div>
@@ -64,7 +64,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
   import { esc, stateBlock } from '@/lib/admin-ui';
   import { rp, tgl } from '@/lib/topup/admin';
   import { feePlatform, type Platform } from '@/lib/topup/manual';
-  import { angka, dariWib, keWib, modalKoin, saringLuar } from '@/lib/topup/supplier';
+  import { angka, dariWib, invoiceLuar, keWib, KOLOM_LUAR, modalKoin, saringLuar } from '@/lib/topup/supplier';
   import { catat, daftarSupplier, koin, pesanSupplier, satuanKoin, type Supplier } from '@/lib/topup/supplier-admin';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -101,7 +101,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
   async function muat(awal?: string | null) {
     const sb = getSupabase()!;
     const saring = saringLuar(inp('cari').value);
-    const q = sb.from('topup_outside_orders').select('id,supplier_id,supplier_ref,platform_name,platform_ref,game,product,sale,fee,coins,cost,status,coins_returned,note,occurred_at');
+    const q = sb.from('topup_outside_orders').select(KOLOM_LUAR);
     const [sup, plat, ord] = await Promise.all([
       daftarSupplier(),
       sb.from('topup_platforms').select('id,name,fee_pct,fee_flat,active').eq('active', true).order('id'),
@@ -186,7 +186,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
         const ok = o.status === 'success';
         const ket = [`${o.game}, ${o.product}`, `${o.platform_name ?? 'Langsung ke pembeli'}${o.platform_ref ? ` ${o.platform_ref}` : ''}`, `${x?.name ?? 'Supplier'}${o.supplier_ref ? ` ${o.supplier_ref}` : ''}, ${koin(o.coins, x?.unit ?? '')}`, o.note]
           .filter(Boolean).map(esc).join('<br>');
-        return `<tr class="border-t border-ink-900/5 dark:border-cream-100/5 align-top ${ok ? '' : 'opacity-60'}"><td class="py-2 pr-3 [overflow-wrap:anywhere]"><span class="text-xs text-ink-500 dark:text-cream-300/60">${esc(tgl(o.occurred_at))}</span><br>${ket}${ok ? '' : `<br>Dibatalkan, saldo ${o.coins_returned ? 'kembali' : 'hangus'}`}
+        return `<tr class="border-t border-ink-900/5 dark:border-cream-100/5 align-top ${ok ? '' : 'opacity-60'}"><td class="py-2 pr-3 [overflow-wrap:anywhere]"><span class="text-xs text-ink-500 dark:text-cream-300/60">${esc(tgl(o.occurred_at))}</span><br><a class="inline-block py-1 font-mono text-xs underline" href="/admin/topup?q=${invoiceLuar(o)}">${invoiceLuar(o)}</a><br>${ket}${ok ? '' : `<br>Dibatalkan, saldo ${o.coins_returned ? 'kembali' : 'hangus'}`}
             ${ok ? `<br><a class="mr-3 inline-block py-1 underline" href="/admin/topup/supplier?supplier=${o.supplier_id}&bonus=${o.id}">Catat bonus</a><button type="button" data-id="${o.id}" class="py-1 underline">Batalkan</button>` : ''}</td>
           <td class="py-2 pr-3 text-right">${rp(o.sale)}</td><td class="py-2 pr-3 text-right">${rp(o.cost)}</td><td class="py-2 text-right">${ok ? rp(o.sale - o.fee - o.cost) : 'batal'}</td></tr>`;
       }).join('')}</tbody></table>`;

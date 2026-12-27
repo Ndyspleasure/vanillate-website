@@ -1,6 +1,7 @@
 ---
 // Top Up: Pesanan. Saldo Sancay (lewat relay, hanya saat diklik), ringkasan hari
 // ini (RPC topup_report), daftar pesanan (SELECT berbatas 100) dan aksi per pesanan.
+// Owner juga melihat Pesanan Luar (§3m): 1 SELECT berbatas 100, digabung di browser.
 // Tanpa polling. Acuan: docs/TOPUP.md §5.
 import AdminLayout from '@layouts/AdminLayout.astro';
 import AdminPageHeader from '@components/AdminPageHeader.astro';
@@ -9,7 +10,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
 ---
 
 <AdminLayout title="Top Up: Pesanan" active="topup-pesanan">
-  <AdminPageHeader eyebrow="Top Up" title="Pesanan" description="Pesanan top up dari vanillate.id/topup. Pesanan gagal setelah dibayar perlu pengembalian dana manual." />
+  <AdminPageHeader eyebrow="Top Up" title="Pesanan" description="Semua pesanan: dari toko, Order Manual, dan Pesanan Luar. Pesanan gagal setelah dibayar perlu pengembalian dana manual." />
   <div class="px-6 lg:px-10 py-8 space-y-6">
     <div id="ringkas" class="grid gap-3 sm:grid-cols-3 lg:grid-cols-6"></div>
     <div class="flex flex-wrap items-center gap-3">
@@ -21,6 +22,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
         <option value="">Semua status</option>
         <option value="perlu">Perlu tindakan</option>
         <option value="manual">Order manual</option>
+        <option value="luar">Pesanan luar Sancay</option>
         <option value="unpaid">Menunggu pembayaran</option>
         <option value="paid">Lunas, belum terkirim</option>
         <option value="processing">Diproses</option>
@@ -44,11 +46,15 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
   import { STATUS_LABEL, STATUS_STYLE } from '@/lib/topup/client';
   import { saringPesanan } from '@/lib/topup/manual';
   import { akunDanSn, bisaBukti, bisaCetak, jejak, rincian } from '@/lib/topup/invoice';
+  import { gabungLaporan, KOLOM_LUAR, pesananLuar, saringLuar } from '@/lib/topup/supplier';
+  import { daftarSupplier, koin, pesanSupplier } from '@/lib/topup/supplier-admin';
   import { bukaBukti, bukaInvoice, POPUP_DIBLOKIR } from '@/lib/topup/invoice-print';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   let role = 'viewer';
   let rows: any[] = [];
+  const label = (o: any) => (o.status === 'cancelled' ? 'Dibatalkan' : STATUS_LABEL[o.status] ?? o.status);
+  const gaya = (o: any) => STATUS_STYLE[o.status === 'cancelled' ? 'expired' : o.status] ?? '';
   const BTN = 'rounded-lg border border-ink-900/15 dark:border-cream-100/15 px-3 py-1.5 text-xs hover:bg-ink-900/5 dark:hover:bg-cream-100/5';
 
   document.addEventListener('admin:ready', (e) => {
@@ -75,8 +81,11 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     const sb = getSupabase();
     if (!sb) return;
     const hari = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
-    const { data, error } = await sb.rpc('topup_report', { p_from: hari, p_to: hari });
-    if (error) { el('ringkas').innerHTML = stateBlock('error', pesanError(error)); return; }
+    const rentang = { p_from: hari, p_to: hari };
+    const [sancay, luar] = await Promise.all([sb.rpc('topup_report', rentang), sb.rpc('topup_outside_report', rentang)]);
+    const error = sancay.error ?? luar.error;
+    if (error) { el('ringkas').innerHTML = stateBlock('error', pesanSupplier(error)); return; }
+    const data = gabungLaporan(sancay.data, luar.data);
     const kotak = (k: string, v: string) => `<div class="rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-4"><p class="text-xs text-ink-500 dark:text-cream-300/60">${k}</p><p class="mt-1 text-xl font-semibold">${v}</p></div>`;
     el('ringkas').innerHTML = kotak('Pesanan hari ini', String(data.totals.orders)) + kotak('Berhasil', String(data.totals.success))
       + kotak('Omzet', rp(data.money.revenue)) + kotak('Laba', rp(data.money.profit))
@@ -98,39 +107,79 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
     const cari = el<HTMLInputElement>('f-cari').value.trim();
     const saring = saringPesanan(cari);
     if (saring) q = q.or(saring);
-    const { data, error } = await q;
-    if (error) { el('tabel').innerHTML = stateBlock('error', pesanError(error)); return; }
-    rows = data ?? [];
+    // Pesanan luar hanya bisa berhasil atau dibatalkan, dan hanya dibaca owner (RLS).
+    const pakaiLuar = role === 'owner' && ['', 'success', 'luar'].includes(st);
+    let ql = sb.from('topup_outside_orders').select(KOLOM_LUAR).order('occurred_at', { ascending: false }).limit(100);
+    if (st === 'success') ql = ql.eq('status', 'success');
+    const saringL = saringLuar(cari);
+    if (saringL) ql = ql.or(saringL);
+    const kosong = { data: [] as any[], error: null };
+    const [utama, luar] = await Promise.all([st === 'luar' ? kosong : q, pakaiLuar ? ql : kosong]);
+    if (utama.error || luar.error) { el('tabel').innerHTML = stateBlock('error', utama.error ? pesanError(utama.error) : pesanSupplier(luar.error!)); return; }
+    rows = [...(utama.data ?? []), ...(luar.data ?? []).map((o: any) => pesananLuar(o))]
+      .sort((a: any, b: any) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, 100);
     if (!rows.length) { el('tabel').innerHTML = stateBlock('empty', cari ? `Tidak ada pesanan dengan invoice, ID akun, atau catatan itu${st ? ' di status ini. Coba pilih Semua status' : ''}.` : 'Belum ada pesanan.'); return; }
     el('tabel').innerHTML = `<table class="w-full text-sm"><thead><tr class="text-left text-xs text-ink-500 dark:text-cream-300/60">
       <th class="py-2 pr-3">Invoice</th><th class="pr-3">Produk</th><th class="pr-3">Akun</th><th class="pr-3">Total</th><th class="pr-3">Status</th><th class="pr-3">Waktu</th><th></th></tr></thead><tbody>
       ${rows.map((o) => `<tr class="border-t border-ink-900/5 dark:border-cream-100/5">
-        <td class="py-2 pr-3 font-mono text-xs">${esc(o.invoice)}${o.manual ? '<br><span class="rounded-full bg-violet-500/15 px-2 py-0.5 font-sans text-violet-700 dark:text-violet-400">Manual</span>' : ''}${o.manual_note ? `<br><span class="mt-1 inline-block max-w-56 font-sans text-ink-500 [overflow-wrap:anywhere] dark:text-cream-300/60">${esc(o.manual_note)}</span>` : ''}</td>
+        <td class="py-2 pr-3 font-mono text-xs">${esc(o.invoice)}${o.manual ? '<br><span class="rounded-full bg-violet-500/15 px-2 py-0.5 font-sans text-violet-700 dark:text-violet-400">Manual</span>' : ''}${o.luar ? '<br><span class="rounded-full bg-sky-500/15 px-2 py-0.5 font-sans text-sky-700 dark:text-sky-400">Luar Sancay</span>' : ''}${o.luar?.platform_ref ? `<br><span class="mt-1 inline-block max-w-56 font-sans text-ink-500 [overflow-wrap:anywhere] dark:text-cream-300/60">${esc(o.luar.platform_ref)}</span>` : ''}${o.manual_note ? `<br><span class="mt-1 inline-block max-w-56 font-sans text-ink-500 [overflow-wrap:anywhere] dark:text-cream-300/60">${esc(o.manual_note)}</span>` : ''}</td>
         <td class="pr-3">${esc(o.game_name)}<br><span class="text-xs">${esc(o.product_name)}</span></td>
         <td class="pr-3">${esc(o.target)}${o.zone ? ` (${esc(o.zone)})` : ''}${akunDanSn(o).nama ? `<br><span class="text-xs">${esc(akunDanSn(o).nama)}</span>` : ''}</td>
         <td class="pr-3">${rp(o.total + (o.credit_used ?? 0))}${o.credit_used ? `<br><span class="text-xs">saldo ${rp(o.credit_used)}</span>` : ''}</td>
-        <td class="pr-3"><span class="rounded-full px-2 py-0.5 text-xs ${STATUS_STYLE[o.status] ?? ''}">${esc(STATUS_LABEL[o.status] ?? o.status)}</span>${o.status === 'failed' && o.paid_at && o.total + (o.credit_used ?? 0) > 0 ? `<br><span class="text-xs text-rose-600">${o.manual ? 'kembalikan dana pembeli' : o.refund_choice === 'transfer' ? 'pembeli minta transfer' : 'menunggu pilihan pembeli'}</span>` : ''}</td>
+        <td class="pr-3"><span class="rounded-full px-2 py-0.5 text-xs ${gaya(o)}">${esc(label(o))}</span>${o.status === 'failed' && o.paid_at && o.total + (o.credit_used ?? 0) > 0 ? `<br><span class="text-xs text-rose-600">${o.manual ? 'kembalikan dana pembeli' : o.refund_choice === 'transfer' ? 'pembeli minta transfer' : 'menunggu pilihan pembeli'}</span>` : ''}</td>
         <td class="pr-3 text-xs">${esc(tgl(o.created_at))}</td>
         <td><button type="button" class="${BTN}" data-lihat="${esc(o.invoice)}">Detail</button></td></tr>`).join('')}
       </tbody></table>`;
+  }
+
+  // Nilai sudah di-escape oleh pemanggil bila berasal dari luar.
+  const baris = (k: string, v: string | false | null | undefined) => v ? `<div class="flex justify-between gap-4 py-1.5"><dt class="shrink-0 text-ink-500 dark:text-cream-300/60">${k}</dt><dd class="text-right [overflow-wrap:anywhere]">${v}</dd></div>` : '';
+  const bagian = (judul: string, isi: string) => `<section><h3 class="font-semibold">${judul}</h3><dl class="mt-1 divide-y divide-ink-900/5 dark:divide-cream-100/5 text-sm">${isi}</dl></section>`;
+
+  async function detailLuar(o: any) {
+    const l = o.luar;
+    const { data } = await daftarSupplier();
+    const x = data.find((q) => q.id === l.supplier_id);
+    const ok = l.status === 'success';
+    const laba = l.sale - l.fee - l.cost;
+    const box = el('detail');
+    box.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-3"><h2 class="font-mono text-lg font-semibold">${esc(o.invoice)}</h2>
+          <span class="rounded-full px-2 py-0.5 text-xs ${gaya(o)}">${esc(label(o))}</span></div>
+        <button type="button" class="${BTN}" data-tutup="1">Tutup</button></div>
+      <div class="grid gap-x-10 gap-y-6 md:grid-cols-2">
+        ${bagian('Pesanan', baris('Game', esc(l.game)) + baris('Produk', esc(l.product)) + baris('Waktu pesanan', esc(tgl(l.occurred_at)))
+          + baris('Dijual lewat', esc(l.platform_name ?? 'Langsung ke pembeli')) + baris('Nomor pesanan marketplace', esc(l.platform_ref)) + baris('Catatan', esc(l.note)))}
+        ${bagian('Keuangan toko (internal)', baris('Supplier', esc(x?.name ?? 'Supplier')) + baris('Nomor pesanan supplier', esc(l.supplier_ref)) + baris('Saldo terpakai', esc(koin(l.coins, x?.unit ?? '')))
+          + baris('Harga jual', rp(l.sale)) + baris('Fee marketplace', rp(l.fee)) + baris('Modal', rp(l.cost))
+          + (ok ? baris(laba < 0 ? 'Rugi' : 'Laba', `<b>${rp(Math.abs(laba))}</b>`) : baris('Dibatalkan', `saldo supplier ${l.coins_returned ? 'kembali' : 'hangus'}`)))}
+      </div>
+      ${ok ? `<div class="space-y-3"><div class="max-w-sm"><label class="mb-1 block text-sm" for="d-akun">Username atau ID akun pembeli (opsional)</label>
+        <input id="d-akun" maxlength="80" autocomplete="off" class="w-full rounded-xl border border-ink-900/15 bg-cream-100/40 px-3 py-2 text-sm outline-none focus:border-amber-500 dark:border-cream-100/15 dark:bg-ink-900/40" />
+        <p class="mt-1 text-xs text-ink-500 dark:text-cream-300/60">Tampil di dokumen, tidak disimpan.</p></div>
+        <div class="flex flex-wrap gap-2"><button type="button" class="${BTN} font-semibold" data-cetak="${esc(o.invoice)}" data-jenis="bukti">Bukti kirim tanpa nama toko</button>
+        <button type="button" class="${BTN}" data-cetak="${esc(o.invoice)}">Invoice toko</button></div></div>` : ''}
+      <p id="d-msg" class="text-sm" role="status"></p>
+      <p class="text-sm">Pembatalan dan bonus dicatat di <a class="underline" href="/admin/topup/luar">Pesanan Luar</a>.</p>`;
+    box.classList.remove('hidden');
+    box.scrollIntoView({ behavior: 'smooth' });
   }
 
   async function detail(inv: string) {
     const o = rows.find((r) => r.invoice === inv);
     if (!o) return;
     const box = el('detail');
+    if (o.luar) return void detailLuar(o);
     const bolehEdit = role === 'owner' || role === 'admin';
     const { data: ev } = await adminAction('events', { invoice: inv });
     const laba = o.status === 'success' ? o.total + (o.credit_used ?? 0) - o.fee - (o.cost_actual ?? o.cost) : null;
     const r = rincian(o);
     const akun = akunDanSn(o);
-    // Nilai sudah di-escape oleh pemanggil bila berasal dari luar.
-    const baris = (k: string, v: string | false | null | undefined) => v ? `<div class="flex justify-between gap-4 py-1.5"><dt class="shrink-0 text-ink-500 dark:text-cream-300/60">${k}</dt><dd class="text-right [overflow-wrap:anywhere]">${v}</dd></div>` : '';
-    const bagian = (judul: string, isi: string) => `<section><h3 class="font-semibold">${judul}</h3><dl class="mt-1 divide-y divide-ink-900/5 dark:divide-cream-100/5 text-sm">${isi}</dl></section>`;
     box.innerHTML = `
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-3"><h2 class="font-mono text-lg font-semibold">${esc(o.invoice)}</h2>
-          <span class="rounded-full px-2 py-0.5 text-xs ${STATUS_STYLE[o.status] ?? ''}">${esc(STATUS_LABEL[o.status] ?? o.status)}</span></div>
+          <span class="rounded-full px-2 py-0.5 text-xs ${gaya(o)}">${esc(label(o))}</span></div>
         <div class="flex flex-wrap gap-2">${bisaBukti(o) ? `<button type="button" class="${BTN} font-semibold" data-cetak="${esc(o.invoice)}" data-jenis="bukti">Bukti kirim tanpa nama toko</button>` : ''}
         ${bisaCetak(o) ? `<button type="button" class="${BTN}" data-cetak="${esc(o.invoice)}">Invoice toko</button>` : ''}
         <button type="button" class="${BTN}" data-tutup="1">Tutup</button></div></div>
@@ -174,7 +223,8 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
       const o = rows.find((x) => x.invoice === t.dataset.cetak);
       const pesan = document.getElementById('d-msg');
       const buka = t.dataset.jenis === 'bukti' ? bukaBukti : bukaInvoice;
-      if (o && !buka(o) && pesan) pesan.textContent = POPUP_DIBLOKIR;
+      const akun = document.getElementById('d-akun') as HTMLInputElement | null;
+      if (o && !buka(o.luar ? { ...o, target: akun?.value.trim() ?? '' } : o) && pesan) pesan.textContent = POPUP_DIBLOKIR;
       return;
     }
     const aksi = t.dataset.aksi;
