@@ -578,6 +578,42 @@ begin
 end $$;
 reset request.jwt.claims;
 
+-- ─── Dicatat bot Eragim ─────────────────────────────────────────────────────
+set role authenticated;
+do $$ begin
+  -- Owner pun tidak boleh melewati jalur bot dari browser.
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000b0a1"}', true);
+  perform pg_temp.ditolak('select public.topup_outside_bot(''{}'')');
+  perform pg_temp.ditolak('select public.topup_outside_insert(''{}'', null)');
+end $$;
+reset role;
+reset request.jwt.claims;
+set role service_role;
+do $$
+declare
+  s public.topup_suppliers; x public.topup_suppliers; o public.topup_outside_orders; r jsonb; v_id bigint;
+  p jsonb := jsonb_build_object('platform_ref', 'ERG/TR-BOT1', 'supplier_ref', 'RB-BOT1', 'product', '10 Robux Roblox Top Up via Username', 'qty', 1,
+    'sale', 2000, 'fee', 60, 'coins', 10, 'target', 'Username: contoh_1', 'occurred_at', '2026-12-28T10:00:00+07:00', 'buyer_paid_at', '2026-12-28T10:01:00+07:00',
+    'supplier_paid_at', '2026-12-28T10:02:00+07:00', 'done_at', '2026-12-28T10:03:00+07:00', 'request_id', '00000000-0000-4000-8000-00000000b0b1', 'supplier_id', 999);
+begin
+  select * into s from public.topup_suppliers where name = 'RierBux';
+  r := public.topup_outside_bot(p);
+  if not (r->>'ok')::boolean then raise exception 'GAGAL: bot mencatat: %', r; end if;
+  v_id := (r->>'id')::bigint;
+  select * into o from public.topup_outside_orders where id = v_id;
+  select * into x from public.topup_suppliers where id = s.id;
+  if (o.supplier_id, o.platform_name, o.game, o.sale, o.fee, o.actor) is distinct from (s.id, 'Eragim'::text, 'Roblox'::text, 2000::bigint, 60::bigint, null::uuid) then raise exception 'GAGAL: isi catatan bot %', o; end if;
+  if x.coins <> s.coins - 10 then raise exception 'GAGAL: saldo setelah bot'; end if;
+  -- Diulang, juga dengan kunci lain: tidak memotong saldo lagi.
+  r := public.topup_outside_bot(p || jsonb_build_object('request_id', gen_random_uuid()));
+  if (r->>'id')::bigint <> v_id or not (r->>'repeat')::boolean then raise exception 'GAGAL: bot dobel %', r; end if;
+  r := public.topup_outside_bot(p || jsonb_build_object('platform_ref', 'ERG/TR-BOT2', 'supplier_ref', 'RB-BOT2', 'coins', 999999999, 'request_id', gen_random_uuid()));
+  if (r->>'ok')::boolean then raise exception 'GAGAL: bot melewati saldo'; end if;
+  if (select coins from public.topup_suppliers where id = s.id) <> x.coins then raise exception 'GAGAL: saldo berubah'; end if;
+  raise notice 'LULUS: dicatat bot Eragim';
+end $$;
+reset role;
+
 -- ─── Rollback dan pasang ulang ──────────────────────────────────────────────
 set client_min_messages = warning;
 \i supabase/topup-supplier-rollback.sql
