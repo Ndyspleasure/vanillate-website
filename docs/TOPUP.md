@@ -564,7 +564,8 @@ penjualan (Ctrl+A, Ctrl+C) dan menempelnya di **Pesanan Luar** atau **Order Manu
 - **Order Manual:** terisi ID, server, harga, fee, dan catatan nomor pesanan. Game dan nominal
   dipilih owner. Pesanan lebih dari 1 barang dibuat satu order per barang. Setelah berhasil ada
   tombol **Salin balasan untuk pembeli**.
-- Peringatan merah: belum ada waktu pembayaran, sudah ditandai terkirim, atau nomor sudah tercatat.
+- Peringatan merah: belum ada waktu pembayaran, sudah ditandai terkirim, nomor sudah tercatat, atau
+  Penghasilan Akhir tidak sama dengan harga dikurangi fee (misalnya ada diskon).
   Nomor diperiksa di kedua tempat. Kunci anti dobel di database hanya ada di Pesanan Luar.
 - Teks yang meragukan (dua pesanan, dua produk, data akun ganjil) ditolak, bukan ditebak.
 - **Biaya:** 2 SELECT kecil per klik Isi formulir. Tanpa SQL baru, polling, atau secret.

@@ -10,6 +10,8 @@ export interface PesananEragim {
   jual: number;
   /** Null = tidak tertulis, jadi memakai tarif platform. */
   fee: number | null;
+  /** Penghasilan Akhir di Eragim, uang yang benar-benar diterima. */
+  bersih: number | null;
   /** Data akun pembeli apa adanya: [label, isi]. */
   akun: [string, string][];
   /** Isian `datetime-local` WIB, sama dengan keWib. */
@@ -71,7 +73,7 @@ export function uraiEragim(teks: string): { ok: true; pesanan: PesananEragim } |
   return {
     ok: true,
     pesanan: {
-      ref, produk, qty: parseInt(jumlah[0], 10), jual, fee: uang(/^biaya layanan$/i), akun,
+      ref, produk, qty: parseInt(jumlah[0], 10), jual, fee: uang(/^biaya layanan$/i), bersih: uang(/^penghasilan akhir$/i), akun,
       dipesan: waktuEragim(sesudah(/^waktu pemesanan$/i)), dibayar: waktuEragim(sesudah(/^waktu pembayaran$/i)), dikirim: waktuEragim(sesudah(/^waktu pengiriman$/i)),
     },
   };
@@ -102,6 +104,8 @@ export function ingatEragim(p: PesananEragim, tercatat: string | null): string[]
   if (tercatat) out.push(`Nomor pesanan ini sudah tercatat di ${tercatat}. Jangan diproses dua kali.`);
   if (!p.dibayar) out.push('Waktu Pembayaran tidak ada di halaman. Pastikan pembeli sudah membayar sebelum kamu memproses.');
   if (p.dikirim) out.push('Pesanan ini sudah ditandai terkirim di Eragim. Jangan dikirim lagi, cukup dicatat.');
+  // Diskon atau potongan lain belum pernah terlihat contohnya, jadi tidak dihitung sendiri.
+  if (p.bersih !== null && p.fee !== null && p.jual - p.fee !== p.bersih) out.push(`Penghasilan Akhir di Eragim Rp${p.bersih.toLocaleString('id-ID')}, berbeda dari harga dikurangi fee. Mungkin ada diskon. Sesuaikan harga atau fee supaya labanya benar.`);
   if (!p.akun.length) out.push('Data akun pembeli tidak ada. Isi sendiri dari chat.');
   return out;
 }

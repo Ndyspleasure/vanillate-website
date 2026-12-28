@@ -52,7 +52,7 @@ const galat = (t: string) => { const r = uraiEragim(t); return r.ok ? '' : r.err
 test('halaman rincian Eragim terbaca utuh tanpa nama pembeli', () => {
   const p = urai(HALAMAN);
   assert.deepEqual(p, {
-    ref: 'ERG/TR-20260000001', produk: '90 Robux Roblox Top Up via Username', qty: 1, jual: 13500, fee: 405, akun: [['Nick/Username', 'contoh_0']],
+    ref: 'ERG/TR-20260000001', produk: '90 Robux Roblox Top Up via Username', qty: 1, jual: 13500, fee: 405, bersih: 13095, akun: [['Nick/Username', 'contoh_0']],
     dipesan: '2026-12-28T16:14', dibayar: '2026-12-28T16:15', dikirim: '2026-12-28T16:20',
   });
   assert.ok(!JSON.stringify(p).includes('Pembeli Contoh'));
@@ -78,6 +78,7 @@ test('belum dibayar, sudah terkirim, dan sudah tercatat diperingatkan', () => {
   assert.match(ingatEragim(belum, null).join(), /sudah membayar/);
   assert.match(ingatEragim(urai(HALAMAN), null).join(), /Jangan dikirim lagi/);
   assert.match(ingatEragim(belum, 'Pesanan Luar')[0], /sudah tercatat di Pesanan Luar/);
+  assert.match(ingatEragim(urai(HALAMAN.replace('Rp13.095', 'Rp12.095')), null).join(), /Rp12\.095.*diskon/);
   assert.deepEqual(ingatEragim({ ...belum, dibayar: '2026-12-28T16:15' }, null), []);
 });
 
