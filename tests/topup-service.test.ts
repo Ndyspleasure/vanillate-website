@@ -863,3 +863,68 @@ test('checkout: Sancay membatasi laju, harga dicek ulang sebentar lagi', async (
     assert.ok(calls.some((c) => c.name === 'topup_order_create'));
   } finally { timing.pause = asli; }
 });
+
+// ─── Midtrans Core API (bayar langsung di invoice) ───────────────────────────
+
+const mtRoute = (code: string, midtrans_code: string) => [route(code, code, [], { mode: 'midtrans', midtrans_code, mt_fee_flat: 4440, mt_fee_checked_at: '2026-12-28T00:00:00Z' })];
+const INV = 'VT261228MT000001';
+const mtCheckout = async (code: string, mt: string, midtrans: (path: string) => { status: number; data: any }) => {
+  const f = fakeIO({ midtransKey: 'x', routes: mtRoute(code, mt), rpc: { topup_order_create: () => CREATED }, midtrans: (_m, path) => midtrans(path) });
+  const r = await checkout(f.io, { invoice: INV, lookupKey: 'k', userId: null, input: { ...INPUT, method: code } });
+  return { r, calls: f.calls, set: f.calls.find((c) => c.name === 'topup_order_set_payment')?.args, snap: f.calls.some((c) => c.name === 'POST /snap') };
+};
+const SNAP_OK = { status: 201, data: { token: 'tok', redirect_url: 'https://app.sandbox.midtrans.com/x' } };
+const charged = (d: any) => ({ status: 200, data: { status_code: '201', order_id: INV, transaction_id: 'trx-1', transaction_status: 'pending', ...d } });
+
+test('checkout Midtrans: GoPay, VA, dan Mandiri ditagih langsung tanpa halaman Midtrans', async () => {
+  const gopay = await mtCheckout('GOPAY', 'gopay', () => charged({ actions: [
+    { name: 'generate-qr-code', url: 'https://api.midtrans.com/v2/gopay/trx-1/qr-code' }, { name: 'deeplink-redirect', url: 'https://gopay.co.id/app/x' }] }));
+  assert.equal(gopay.r.ok, true);
+  assert.equal(gopay.snap, false);
+  assert.deepEqual([gopay.set.p_ref, gopay.set.p_url, gopay.set.p_qr, gopay.set.p_code], ['trx-1', 'https://gopay.co.id/app/x', 'https://api.midtrans.com/v2/gopay/trx-1/qr-code', null]);
+  const body = gopay.calls.find((c) => c.name === 'POST /v2/charge')!.args;
+  assert.equal(body.payment_type, 'gopay');
+  assert.equal(body.item_details[0].price, body.transaction_details.gross_amount);
+  assert.equal(body.custom_expiry.unit, 'minute');
+
+  const bni = await mtCheckout('BNI_VA', 'bni_va', () => charged({ va_numbers: [{ bank: 'bni', va_number: '9888500212345678' }] }));
+  assert.deepEqual([bni.set.p_code, bni.set.p_url], ['9888500212345678', null]);
+  const permata = await mtCheckout('PERMATA_VA', 'permata_va', () => charged({ permata_va_number: '850003072869607' }));
+  assert.equal(permata.set.p_code, '850003072869607');
+  const mandiri = await mtCheckout('MANDIRI_VA', 'echannel', () => charged({ biller_code: '70012', bill_key: '778347787706' }));
+  assert.equal(mandiri.set.p_code, '70012-778347787706');
+});
+
+test('checkout Midtrans: charge ditolak jelas turun ke Snap', async () => {
+  for (const tolak of [{ status: 401, data: { status_code: '401', status_message: 'akses ditolak' } }, { status: 200, data: { status_code: '402', status_message: 'channel belum aktif' } }]) {
+    const x = await mtCheckout('GOPAY', 'gopay', (path) => (path === '/snap' ? SNAP_OK : tolak));
+    assert.equal(x.r.ok, true);
+    assert.equal(x.set.p_ref, 'tok');
+  }
+});
+
+test('checkout Midtrans: jawaban charge tidak pasti membatalkan pesanan, tidak membuat tagihan kedua', async () => {
+  const kasus: (() => { status: number; data: any })[] = [
+    () => { throw new Error('timeout'); },
+    () => ({ status: 500, data: {} }),
+    () => charged({ va_numbers: [] }),
+    () => ({ ...charged({ va_numbers: [{ va_number: '12345678' }] }), data: { ...charged({ va_numbers: [{ va_number: '12345678' }] }).data, order_id: 'LAIN' } }),
+  ];
+  for (const k of kasus) {
+    const x = await mtCheckout('BNI_VA', 'bni_va', (path) => (path === '/snap' ? SNAP_OK : k()));
+    assert.equal(x.r.ok, false);
+    assert.equal(x.snap, false);
+    assert.ok(x.calls.some((c) => c.name === 'topup_order_cancel'));
+  }
+});
+
+test('recheckUnpaidSnap: pesanan Midtrans ikut dicek dari halaman invoice', async () => {
+  const mk = (transaction_status: string) => fakeIO({
+    gateway: 'midtrans', midtransKey: 'x', rpc: { topup_order_claim_check: () => true, topup_order_mark_paid: () => ORDER },
+    midtrans: () => ({ status: 200, data: { order_id: ORDER.invoice, transaction_status, gross_amount: '23200.00', transaction_id: 't' } }),
+  });
+  const o = { ...ORDER, status: 'unpaid', pay_gateway: 'midtrans', pay_ref: 't', last_check_at: null };
+  assert.equal(await recheckUnpaidSnap(mk('settlement').io, o), true);
+  assert.equal(await recheckUnpaidSnap(mk('pending').io, o), false);
+  assert.equal(await recheckUnpaidSnap(mk('settlement').io, { ...o, last_check_at: new Date().toISOString() }), false);
+});

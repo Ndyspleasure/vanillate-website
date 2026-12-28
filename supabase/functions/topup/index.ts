@@ -151,7 +151,7 @@ Deno.serve(async (req) => {
         await io.rpc('topup_expire_unpaid', {});
         o = (await loadOrder(invoice)) ?? o;
       } else if (await recheckUnpaidSnap(io, o)) {
-        // VA SNAP atau iPaymu terbayar tetapi notifikasinya belum sampai.
+        // VA SNAP, iPaymu, atau Midtrans terbayar tetapi notifikasinya belum sampai.
         o = (await loadOrder(invoice)) ?? o;
       }
       return reply(200, { order: publicOrder(o) });

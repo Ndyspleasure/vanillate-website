@@ -22,12 +22,14 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
 
   import { akunDanSn, bisaCetak, rincian } from '@/lib/topup/invoice';
   import { bukaInvoice, POPUP_DIBLOKIR } from '@/lib/topup/invoice-print';
+  import { gopayMidtrans, kodeBayar } from '@/lib/topup/midtrans';
   import { kotakQr, qrisIpaymu, sisaBayar } from '@/lib/topup/qris';
 
   const box = document.getElementById('box')!;
   const p = new URLSearchParams(location.search);
   const invoice = (p.get('id') ?? '').toUpperCase();
-  let key = p.get('k') ?? '';
+  // Aplikasi GoPay menambahkan "?order_id=…" di belakang alamat kembali; kunci hanya huruf dan angka.
+  let key = (p.get('k') ?? '').split('?')[0];
   try { key = key || localStorage.getItem(`topup:${invoice}`) || ''; } catch { /* abaikan */ }
   // Tautan bantuan membawa nomor invoice saja (kunci akses tidak ikut).
   const linkBantuan = document.getElementById('link-bantuan') as HTMLAnchorElement | null;
@@ -98,6 +100,25 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
         <a href="${src}" download="QRIS-${esc(o.invoice)}.png" class="inline-block rounded-xl bg-amber-500 px-4 py-2.5 font-semibold text-ink-900 hover:bg-amber-400">Simpan gambar QR</a>
       </div>`;
   }
+  // GoPay lewat Midtrans: HP membuka aplikasinya, komputer memindai QR.
+  const layarSentuh = window.matchMedia('(pointer: coarse)').matches;
+  function kotakGopay(o: any): string {
+    const g = gopayMidtrans(o);
+    if (!g) return '';
+    const sisa = sisaBayar(o.pay_expires_at);
+    if (sisa === null) {
+      return `<p><b>Waktu bayar sudah habis.</b> <a class="underline" href="/topup/beli/?g=${encodeURIComponent(o.game_slug)}">Buat pesanan baru</a>.</p>
+        <p class="text-xs text-ink-500 dark:text-cream-300/70">Sudah telanjur membayar? Tunggu sebentar, status di halaman ini akan berubah.</p>`;
+    }
+    const tombol = `<a href="${esc(g.app)}" class="inline-block rounded-xl bg-amber-500 px-4 py-2.5 font-semibold text-ink-900 hover:bg-amber-400">Buka GoPay</a>`;
+    const gambar = `<img src="${esc(g.qr)}" width="256" height="256" referrerpolicy="no-referrer" alt="Kode QR GoPay untuk membayar ${rupiah(o.total)}" class="h-64 w-64 max-w-full rounded-lg bg-white" />`;
+    return `
+      <div class="flex flex-col items-center gap-3 text-center">
+        ${layarSentuh ? tombol : gambar}
+        ${sisa ? `<p>Sisa waktu <b id="qr-sisa" class="font-mono">${sisa}</b></p>` : ''}
+        ${layarSentuh ? `<p>Atau pindai kode ini dari perangkat lain.</p>${gambar}` : '<p>Pindai dengan aplikasi GoPay atau Gojek di HP.</p>'}
+      </div>`;
+  }
   function hitungMundur(o: any) {
     window.clearInterval(hitung);
     if (!document.getElementById('qr-sisa')) return;
@@ -110,12 +131,13 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
 
   function render(o: any) {
     pesanan = o;
-    const qris = o.status === 'unpaid' ? kotakQris(o) : '';
+    const qris = o.status === 'unpaid' ? kotakGopay(o) || kotakQris(o) : '';
     const akun = akunDanSn(o);
     const pembayaran = o.status === 'unpaid' ? `
       <div class="mt-6 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm space-y-3">
         <p>Bayar <b>${rupiah(o.total)}</b> lewat <b>${esc(o.pay_name ?? o.pay_method)}</b> sebelum <b>${esc(waktu(o.pay_expires_at))}</b>.</p>
-        ${o.pay_code ? `<p>Nomor pembayaran: <b class="font-mono text-base">${esc(o.pay_code)}</b> <button type="button" data-copy="${esc(o.pay_code)}" class="ml-2 underline">Salin</button></p>` : ''}
+        ${kodeBayar(o.pay_code).map((k) => `<p>${k.label}: <b class="font-mono text-base">${esc(k.kode)}</b> <button type="button" data-copy="${esc(k.kode)}" class="ml-2 underline">Salin</button></p>`).join('')}
+        ${o.pay_code?.includes('-') && kodeBayar(o.pay_code).length === 2 ? '<p>Di Livin atau ATM Mandiri, pilih Bayar lalu Multipayment. Masukkan kedua kode di atas.</p>' : ''}
         ${qris || (o.pay_url ? `<a href="${esc(o.pay_url)}" target="_blank" rel="noopener" class="inline-block rounded-xl bg-amber-500 px-4 py-2.5 font-semibold text-ink-900 hover:bg-amber-400">Buka halaman pembayaran</a>` : '')}
         <p class="text-xs text-ink-500 dark:text-cream-300/70">Status di halaman ini berubah otomatis setelah pembayaran diterima.</p>
       </div>` : '';
