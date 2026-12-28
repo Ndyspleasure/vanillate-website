@@ -1,0 +1,52 @@
+---
+// Kotak Tempel Pesanan Eragim di Pesanan Luar dan Order Manual. Halaman mendengar
+// event `tempel:pesanan` lalu mengisi formulirnya sendiri. docs/TOPUP.md §3n.
+const { tujuan } = Astro.props as { tujuan: string };
+---
+
+<section id="tempel" class="hidden rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 space-y-3">
+  <div>
+    <h2 class="font-semibold"><label for="tp-teks">Tempel pesanan Eragim</label></h2>
+    <p class="mt-1 text-sm text-ink-500 dark:text-cream-300/60">Buka rincian penjualan di Eragim, tekan Ctrl+A lalu Ctrl+C, dan tempel di sini. {tujuan}</p>
+  </div>
+  <textarea id="tp-teks" rows="3" maxlength="20000" autocomplete="off" spellcheck="false" class="w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500 disabled:opacity-60"></textarea>
+  <button type="button" id="tp-isi" class="rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60">Isi formulir</button>
+  <div id="tp-hasil" class="space-y-1 text-sm" role="status"></div>
+</section>
+
+<script>
+  import { getSupabase } from '@/lib/supabase';
+  import { esc } from '@/lib/admin-ui';
+  import { ilikeBerisi } from '@/lib/topup/manual';
+  import { ingatEragim, uraiEragim } from '@/lib/topup/tempel';
+
+  const teks = document.getElementById('tp-teks') as HTMLTextAreaElement;
+  const tombol = document.getElementById('tp-isi') as HTMLButtonElement;
+  const hasil = document.getElementById('tp-hasil')!;
+  const baris = (t: string, merah = false) => `<p class="[overflow-wrap:anywhere] ${merah ? 'text-rose-700 dark:text-rose-400' : ''}">${esc(t)}</p>`;
+
+  /** Dua SELECT kecil, hanya saat tombol ditekan. Kunci sebenarnya tetap di database. */
+  async function sudahTercatat(ref: string): Promise<{ di: string | null; gagal: boolean }> {
+    const sb = getSupabase()!;
+    const [luar, manual] = await Promise.all([
+      sb.from('topup_outside_orders').select('id').eq('status', 'success').ilike('platform_ref', ref).limit(1),
+      sb.from('topup_orders').select('invoice').or(`manual_note.ilike.${ilikeBerisi(ref)}`).in('status', ['paid', 'processing', 'success']).limit(1),
+    ]);
+    const di = luar.data?.length ? 'Pesanan Luar' : manual.data?.length ? `Order Manual ${manual.data[0].invoice}` : null;
+    return { di, gagal: Boolean(luar.error || manual.error) };
+  }
+
+  tombol.addEventListener('click', async () => {
+    const r = uraiEragim(teks.value);
+    if (!r.ok) { hasil.innerHTML = baris(r.error, true); return; }
+    tombol.disabled = true;
+    hasil.innerHTML = baris('Memeriksa nomor pesanan…');
+    const cek = await sudahTercatat(r.pesanan.ref);
+    tombol.disabled = false;
+    const catatan: string[] = [];
+    document.dispatchEvent(new CustomEvent('tempel:pesanan', { detail: { pesanan: r.pesanan, catatan } }));
+    teks.value = '';
+    hasil.innerHTML = baris(`${r.pesanan.ref}, ${r.pesanan.produk} (${r.pesanan.qty}x). Formulir sudah diisi, periksa lagi sebelum disimpan.`)
+      + [...ingatEragim(r.pesanan, cek.di), ...(cek.gagal ? ['Belum bisa memeriksa apakah pesanan ini sudah tercatat. Cari nomornya di Pesanan dulu.'] : []), ...catatan].map((t) => baris(t, true)).join('');
+  });
+</script>

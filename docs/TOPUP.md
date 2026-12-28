@@ -552,6 +552,25 @@ Skema `supabase/topup-supplier.sql` (dan rollback), tes `supabase/tests/topup-su
 - **Urutan pasang:** `supabase/topup-supplier.sql` lalu website. Sebelum SQL terpasang,
   Laporan tetap tampil tanpa pesanan luar dan Order Manual berjalan seperti biasa.
 
+### 3n. Tempel pesanan Eragim
+
+Permintaan pemilik 2026-12-28. Eragim tidak punya API, jadi owner menyalin halaman rincian
+penjualan (Ctrl+A, Ctrl+C) dan menempelnya di **Pesanan Luar** atau **Order Manual**.
+
+- CMS tidak pernah membuka Eragim. Teks dibaca di browser, tidak dikirim atau disimpan utuh.
+  Nama pembeli di Eragim tidak dibaca.
+- **Pesanan Luar:** terisi platform, nomor pesanan, game, produk, jumlah, harga per barang, fee
+  asli, data akun, dan waktu. Saldo supplier diisi owner.
+- **Order Manual:** terisi ID, server, harga, fee, dan catatan nomor pesanan. Game dan nominal
+  dipilih owner. Pesanan lebih dari 1 barang dibuat satu order per barang. Setelah berhasil ada
+  tombol **Salin balasan untuk pembeli**.
+- Peringatan merah: belum ada waktu pembayaran, sudah ditandai terkirim, atau nomor sudah tercatat.
+  Nomor diperiksa di kedua tempat. Kunci anti dobel di database hanya ada di Pesanan Luar.
+- Teks yang meragukan (dua pesanan, dua produk, data akun ganjil) ditolak, bukan ditebak.
+- **Biaya:** 2 SELECT kecil per klik Isi formulir. Tanpa SQL baru, polling, atau secret.
+- Kode `src/lib/topup/tempel.ts`, `src/components/TempelPesanan.astro`, tes
+  `tests/topup-tempel.test.ts`. Bila Eragim mengubah susunan halaman, perbarui contoh di tes itu.
+
 ## 4. Biaya sumber daya
 
 - **Tanpa polling latar.** Tidak ada cron yang memanggil Sancay atau Duitku.
