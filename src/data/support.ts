@@ -55,11 +55,11 @@ export const supportEmail = String(
 ).trim();
 
 /**
- * Lokasi usaha yang tampil di `/topup/kontak`. Harus sama dengan data yang
+ * Lokasi usaha yang tampil di `/topup/kontak`, `/topup/ketentuan`, invoice, dan footer toko. Harus sama dengan data yang
  * terdaftar di payment gateway (iPaymu); bila pindah alamat, ubah di keduanya.
  */
 export const businessAddress =
-  'Ciketing Barat, RT 002/RW 003, Kelurahan Ciketing Udik, Kecamatan Bantargebang, Kota Bekasi, Jawa Barat 17153';
+  'Jl. Service, RT 002/RW 003, Kelurahan Ciketing Udik, Kecamatan Bantargebang, Kota Bekasi, Jawa Barat 17153';
 
 /** Batas & konstanta form. Dipakai bersama oleh UI dan validasi. */
 export const supportConfig = {

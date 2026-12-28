@@ -9,11 +9,11 @@
 // (keputusan pemilik 2026-12-14).
 import BaseLayout from '@layouts/BaseLayout.astro';
 import { site } from '@data/site';
-import { buildDirectMailtoUrl, buildDirectWhatsappUrl, formatWhatsappNumber, supportEmail } from '@data/support';
+import { businessAddress, buildDirectMailtoUrl, buildDirectWhatsappUrl, formatWhatsappNumber, supportEmail } from '@data/support';
 import { url } from '@utils/url';
 import StoreInfoNav from '@components/topup/StoreInfoNav.astro';
 
-const lastUpdated = '24 Desember 2026';
+const lastUpdated = '28 Desember 2026';
 const H2 = 'font-display text-2xl font-semibold tracking-tightest mt-12 mb-4 scroll-mt-24';
 const P = 'text-ink-700 dark:text-cream-200/90 leading-relaxed';
 const OL = 'mt-3 space-y-2 list-decimal pl-5 text-ink-700 dark:text-cream-200/90 leading-relaxed';
@@ -38,6 +38,7 @@ const UL = 'mt-3 space-y-2 list-disc pl-5 text-ink-700 dark:text-cream-200/90 le
       {site.name} dikelola oleh {site.studioName} dan menjual top up diamond, koin, dan voucher game. Pesanan dikirim lewat mitra distributor resmi kami ke akun game sesuai ID yang kamu isi.
       Kami bukan pengembang atau penerbit game yang dijual, dan tidak berafiliasi dengan penerbit tersebut kecuali disebutkan.
     </p>
+    <p class={`mt-3 ${P}`}>Lokasi usaha: {businessAddress}.</p>
 
     <h2 id="pemesanan" class={H2}>2. Pemesanan</h2>
     <ul class={UL}>
