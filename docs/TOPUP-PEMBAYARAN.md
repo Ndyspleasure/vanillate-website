@@ -20,7 +20,7 @@ Pembeli pilih nominal ─▶ topup {action:'methods', amount}
                  resolveRoutes(): satu baris per metode, gateway termurah
                           ▼
 Pembeli bayar ─▶ checkout: hitung ulang di server ─▶ topup_order_set_gateway
-                          ─▶ Duitku /v2/inquiry  ATAU  Midtrans Snap (enabled_payments = 1 metode)
+                          ─▶ Duitku /v2/inquiry  ATAU  Midtrans Core API /v2/charge (cadangan: Snap)
 Lunas ─▶ topup-webhook: callback Duitku (form) / notifikasi Midtrans (JSON)
                           ─▶ handlePaid(invoice, gateway): gateway harus sama dengan pesanan,
                              status dicek ulang langsung ke gateway, lalu mark_paid sekali
@@ -67,6 +67,17 @@ yang belum dipetakan ditampilkan di CMS setelah **Bandingkan biaya**.
 
 ## 4. Midtrans
 
+- **Bayar langsung di invoice** (keputusan pemilik 2026-12-28): GoPay, VA BCA, BNI, BRI,
+  CIMB, Permata, dan Mandiri ditagih lewat Core API `POST /v2/charge`, tanpa halaman
+  Midtrans. GoPay: `pay_url` = tautan aplikasi (tombol di HP), `qr_string` = alamat
+  gambar QR dari Midtrans. VA: `pay_code`. Mandiri: `pay_code` = `kode perusahaan-kode bayar`.
+  Butuh izin Server Key **Core API: Write**. `midtransCharge`, `midtransInstruction`,
+  tampilan `src/lib/topup/midtrans.ts`.
+- Charge yang ditolak jelas (4xx, misalnya izin kunci kurang) turun ke Snap. Jawaban
+  tidak pasti (timeout, 5xx, atau tidak lengkap) membatalkan pesanan, karena tagihannya
+  bisa saja sudah terbit. Metode lain tetap lewat Snap.
+- Cadangan notifikasi: halaman invoice yang terbuka mengecek status ke Midtrans paling
+  sering sekali per 60 detik per pesanan (`recheckUnpaidSnap`, sama dengan iPaymu).
 - Snap: `POST https://app(.sandbox).midtrans.com/snap/v1/transactions`, header
   `Authorization: Basic base64(ServerKey + ':')`. `order_id` = invoice,
   `gross_amount` = total, satu item seharga total, `enabled_payments` berisi
@@ -320,7 +331,7 @@ Permintaan pemilik 2026-12-25: pembeli tidak perlu lagi membuka halaman iPaymu.
   invoice menggambarnya di browser (`src/lib/topup/qris.ts`, pustaka `uqr`). Isi QR
   tidak dikirim ke layanan pembuat QR.
 - Tampil hanya bila `pay_url` milik `ipaymu.com`. QRIS lewat Duitku, Midtrans, dan
-  DOKU tetap memakai tombol **Buka halaman pembayaran**.
+  DOKU (selain GoPay Midtrans, §4) tetap memakai tombol **Buka halaman pembayaran**.
 - Ada hitung mundur sampai `pay_expires_at` (5 menit). Setelah habis, QR hilang dan
   pembeli diarahkan membuat pesanan baru. Tautan ke halaman iPaymu tidak tampil di
   bawah QR (keputusan pemilik 2026-12-25), hanya di pesan waktu habis untuk
@@ -333,7 +344,7 @@ Permintaan pemilik 2026-12-25: pembeli tidak perlu lagi membuka halaman iPaymu.
    `topup_pay_methods`, kolom `topup_orders.pay_gateway`, fungsi
    `topup_order_set_gateway`). Isi awal 18 metode tidak menimpa pilihan admin.
 2. Dashboard Midtrans › Settings › Access Keys. Izin Server Key: Snap Checkout
-   **Write**, Core API **Read** (cek status), sisanya None, tanpa kedaluwarsa.
+   **Write**, Core API **Write** (tagihan langsung dan cek status), sisanya None, tanpa kedaluwarsa.
    Secret Edge Function: `MIDTRANS_SERVER_KEY`, `MIDTRANS_SIGNATURE_KEY`
    (Signature Secret Key di halaman yang sama), dan `MIDTRANS_SANDBOX=1`
    (sandbox) atau `0` (produksi). Server Key sandbox dan produksi berbeda.
@@ -373,6 +384,8 @@ tampil.
   1 panggilan Duitku per nominal per 5 menit (sama seperti sebelumnya). Midtrans
   dan DOKU tidak dipanggil.
 - Checkout: +1 RPC kecil (`topup_order_set_gateway`).
+- Invoice Midtrans yang belum lunas dan sedang dibuka: 1 UPDATE kecil, 1 SELECT, dan 1 panggilan
+  status Midtrans, paling sering per 60 detik.
 - Kabar lunas: +1 SELECT (`pay_gateway`).
 - CMS: dibaca saat halaman dibuka; **Bandingkan biaya** = 1 panggilan Duitku per klik.
 - Tanpa polling dan tanpa cron baru.

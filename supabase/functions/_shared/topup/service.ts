@@ -9,7 +9,7 @@ import { finalMail, finalMailKey, sendTopupMail, type TopupMail } from './mail.t
 import {
   busyWait, timing, dokuBase, dokuHeaders, dokuPaid, dokuStatusPath, DOKU_CHECKOUT_PATH,
   duitkuBase, duitkuDatetime, duitkuInquirySignature, duitkuMethodMinimum, duitkuMethodsSignature, duitkuStatusSignature,
-  fromSancayState, gameRow, midtransApiBase, midtransAuth, midtransPaid, midtransSnapUrl, payExpiryMin, payTotal, previewGame, productRows,
+  fromSancayState, gameRow, midtransApiBase, midtransAuth, midtransCharge, midtransInstruction, midtransPaid, midtransSnapUrl, payExpiryMin, payTotal, previewGame, productRows,
   relayHeaders, resolveRoutes, retryableSancayError, rupiah,
   type Gateway, type GatewayMethod, type ManualInput, type PayRoute, type PriceRule, type ResolvedRoute,
 } from './logic.ts';
@@ -614,24 +614,43 @@ export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult>
     }
     pay = { ref: trx, url, code, qr: typeof d.qr === 'string' ? d.qr : null };
   } else if (pick.gateway === 'midtrans') {
-    let res: { status: number; data: any };
+    const gagal = (why: string) => fail('Tagihan pembayaran gagal dibuat. Coba lagi atau pilih metode lain.', `midtrans: ${why}`.slice(0, 220));
+    const alasan = (r: { status: number; data: any }) => String(Array.isArray(r.data?.error_messages) ? r.data.error_messages.join('; ')
+      : Array.isArray(r.data?.validation_messages) ? r.data.validation_messages.join('; ') : r.data?.status_message ?? `HTTP ${r.status}`);
+    const isi = {
+      transaction_details: { order_id: a.invoice, gross_amount: total },
+      item_details: [{ id: String(a.input.product_id), price: total, quantity: 1, name: productDetails.slice(0, 50) }],
+      customer_details: { email: a.input.email ?? 'topup@vanillate.id', ...(a.input.wa ? { phone: a.input.wa } : {}) },
+    };
     try {
-      res = await io.midtrans('POST', '/snap', {
-        transaction_details: { order_id: a.invoice, gross_amount: total },
-        item_details: [{ id: String(a.input.product_id), price: total, quantity: 1, name: productDetails.slice(0, 50) }],
-        customer_details: { email: a.input.email ?? 'topup@vanillate.id', ...(a.input.wa ? { phone: a.input.wa } : {}) },
-        enabled_payments: [pick.gatewayCode],
-        expiry: { unit: 'minutes', duration: expiryMin },
-        callbacks: { finish: returnUrl },
-      });
+      // Core API: pembeli membayar dari invoice kita. Hanya penolakan yang jelas (4xx)
+      // yang turun ke Snap. Jawaban tidak pasti (timeout, 5xx, 201 tidak lengkap) membatalkan
+      // pesanan, karena tagihannya bisa saja sudah terbit di Midtrans.
+      const charge = midtransCharge(pick.gatewayCode, returnUrl);
+      if (charge) {
+        const res = await io.midtrans('POST', '/v2/charge', { ...isi, ...charge, custom_expiry: { expiry_duration: expiryMin, unit: 'minute' } });
+        const st = Number(res.data?.status_code ?? res.status);
+        if (st === 200 || st === 201) {
+          const cara = midtransInstruction(pick.gatewayCode, res.data);
+          if (!cara || res.data?.order_id !== a.invoice || !res.data?.transaction_id) return gagal('jawaban charge tidak lengkap');
+          pay = { ref: String(res.data.transaction_id), ...cara };
+        } else if (st >= 400 && st < 500) {
+          console.error(`[topup] ${a.invoice} charge Midtrans ditolak (${st} ${alasan(res).slice(0, 160)}), memakai Snap`);
+        } else return gagal(alasan(res));
+      }
+      if (!pay) {
+        const res = await io.midtrans('POST', '/snap', {
+          ...isi,
+          enabled_payments: [pick.gatewayCode],
+          expiry: { unit: 'minutes', duration: expiryMin },
+          callbacks: { finish: returnUrl },
+        });
+        if (res.status >= 300 || typeof res.data?.token !== 'string' || typeof res.data?.redirect_url !== 'string') return gagal(alasan(res));
+        pay = { ref: res.data.token, url: res.data.redirect_url, code: null, qr: null };
+      }
     } catch (err) {
-      return fail('Tagihan pembayaran gagal dibuat. Coba lagi atau pilih metode lain.', `midtrans: ${String(err)}`);
+      return gagal(String(err));
     }
-    if (res.status >= 300 || typeof res.data?.token !== 'string' || typeof res.data?.redirect_url !== 'string') {
-      const why = Array.isArray(res.data?.error_messages) ? res.data.error_messages.join('; ') : `HTTP ${res.status}`;
-      return fail('Tagihan pembayaran gagal dibuat. Coba lagi atau pilih metode lain.', `midtrans: ${String(why).slice(0, 200)}`);
-    }
-    pay = { ref: res.data.token, url: res.data.redirect_url, code: null, qr: null };
   } else {
     const { duitkuMerchant: mc, duitkuKey: key } = io.env;
     let inq: any;
@@ -825,15 +844,16 @@ export async function handlePaid(io: IO, invoice: string, gateway: Gateway = 'du
 }
 
 /**
- * Cadangan notifikasi SNAP dan iPaymu: saat pembeli membuka halaman invoice pesanan
- * SNAP VA atau iPaymu yang belum lunas, status dicek ulang ke gateway-nya paling sering sekali per 60 detik
+ * Cadangan notifikasi SNAP, iPaymu, dan Midtrans: saat pembeli membuka halaman invoice pesanan
+ * SNAP VA, iPaymu, atau Midtrans yang belum lunas, status dicek ulang ke gateway-nya paling sering sekali per 60 detik
  * per pesanan (satu UPDATE kecil lewat topup_order_claim_check). Tanpa polling
  * di server; hanya selama halaman invoice terbuka.
  */
 export async function recheckUnpaidSnap(io: IO, o: any, now = Date.now()): Promise<boolean> {
   if (o?.status !== 'unpaid') return false;
   const gateway: Gateway | null = o.pay_gateway === 'doku' && parseSnapRef(o.pay_ref) ? 'doku'
-    : o.pay_gateway === 'ipaymu' && ipaymuTrx(o.pay_ref) ? 'ipaymu' : null;
+    : o.pay_gateway === 'ipaymu' && ipaymuTrx(o.pay_ref) ? 'ipaymu'
+    : o.pay_gateway === 'midtrans' && o.pay_ref ? 'midtrans' : null;
   if (!gateway) return false;
   if (o.last_check_at && now - new Date(o.last_check_at).getTime() < 60_000) return false;
   if (!(await io.rpc('topup_order_claim_check', { p_invoice: o.invoice }))) return false;

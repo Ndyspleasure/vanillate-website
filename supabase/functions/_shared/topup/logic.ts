@@ -191,6 +191,46 @@ export async function sha512Hex(input: string): Promise<string> {
   return toHex(await crypto.subtle.digest('SHA-512', new TextEncoder().encode(input)));
 }
 
+/** Bank VA yang bisa ditagih langsung lewat Core API (kode Snap → nama bank Core API). */
+const MIDTRANS_VA: Record<string, string> = { bca_va: 'bca', bni_va: 'bni', bri_va: 'bri', cimb_va: 'cimb', permata_va: 'permata' };
+
+/**
+ * Bagian khusus metode untuk POST /v2/charge (Core API), supaya pembeli membayar
+ * dari invoice kita tanpa halaman Midtrans. null = metode itu tetap lewat Snap.
+ */
+export function midtransCharge(code: string, returnUrl: string): Record<string, unknown> | null {
+  if (code === 'gopay') return { payment_type: 'gopay', gopay: { enable_callback: true, callback_url: returnUrl } };
+  if (code === 'echannel') return { payment_type: 'echannel', echannel: { bill_info1: 'Pembayaran', bill_info2: 'Vanillate Store' } };
+  return Object.hasOwn(MIDTRANS_VA, code) ? { payment_type: 'bank_transfer', bank_transfer: { bank: MIDTRANS_VA[code] } } : null;
+}
+
+/**
+ * Cara bayar dari jawaban charge, atau null bila tidak lengkap.
+ * GoPay: url = tautan aplikasi, qr = alamat gambar QR. VA: code = nomor VA.
+ * Mandiri: code = "kode perusahaan-kode bayar".
+ */
+export function midtransInstruction(code: string, d: any): { url: string | null; code: string | null; qr: string | null } | null {
+  const digits = (v: unknown) => (/^[0-9]{4,30}$/.test(String(v ?? '')) ? String(v) : null);
+  if (code === 'gopay') {
+    const actions = Array.isArray(d?.actions) ? d.actions : [];
+    const find = (name: string, ok: RegExp) => {
+      const u = actions.find((x: any) => x?.name === name)?.url;
+      return typeof u === 'string' && ok.test(u) ? u : null;
+    };
+    const url = find('deeplink-redirect', /^(https|gojek|gopay):\/\//);
+    const qr = find('generate-qr-code', /^https:\/\//);
+    // Dua-duanya wajib: tautan untuk HP, QR untuk komputer.
+    return url && qr ? { url, code: null, qr } : null;
+  }
+  if (code === 'echannel') {
+    const biller = digits(d?.biller_code);
+    const bill = digits(d?.bill_key);
+    return biller && bill ? { url: null, code: `${biller}-${bill}`, qr: null } : null;
+  }
+  const va = digits(code === 'permata_va' ? d?.permata_va_number : d?.va_numbers?.[0]?.va_number);
+  return va ? { url: null, code: va, qr: null } : null;
+}
+
 export interface MidtransNotification {
   order_id: string; status_code: string; gross_amount: string; signature_key: string;
   transaction_status: string; fraud_status: string; transaction_id: string;
