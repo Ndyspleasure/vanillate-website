@@ -16,6 +16,9 @@ export function readEnv(): TopupEnv {
     duitkuSandbox: clean(Deno.env.get('DUITKU_SANDBOX')) !== '0',
     // Midtrans (gateway kedua, docs/TOPUP-PEMBAYARAN.md). Server Key hanya di sini.
     midtransServerKey: clean(Deno.env.get('MIDTRANS_SERVER_KEY')),
+    // Sejak 2026-10-28 notifikasi Midtrans ditandatangani Signature Secret Key, bukan
+    // Server Key. Kosong = pakai Server Key (akun lama yang nilainya masih sama).
+    midtransSignatureKey: clean(Deno.env.get('MIDTRANS_SIGNATURE_KEY')) || clean(Deno.env.get('MIDTRANS_SERVER_KEY')),
     midtransSandbox: clean(Deno.env.get('MIDTRANS_SANDBOX')) !== '0',
     // DOKU Checkout (gateway ketiga). Client ID + Secret Key dari DOKU Back Office › Integration › API Keys.
     dokuClientId: clean(Deno.env.get('DOKU_CLIENT_ID')),

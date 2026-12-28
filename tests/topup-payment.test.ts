@@ -84,7 +84,7 @@ test('payTotal: biaya hanya ditambahkan bila ditanggung pembeli', () => {
   assert.equal(payTotal(50000, 350, false), 50000);
 });
 
-test('Midtrans: signature_key SHA512(order_id+status_code+gross_amount+ServerKey), header Basic', async () => {
+test('Midtrans: signature_key SHA512(order_id+status_code+gross_amount+SignatureSecretKey), header Basic', async () => {
   const key = 'SB-Mid-server-abc';
   const body = { order_id: 'VT261215MT000001', status_code: '200', gross_amount: '50350.00', transaction_status: 'settlement', fraud_status: 'accept', transaction_id: 't1' };
   const sig = createHash('sha512').update(`${body.order_id}${body.status_code}${body.gross_amount}${key}`).digest('hex');
@@ -93,7 +93,7 @@ test('Midtrans: signature_key SHA512(order_id+status_code+gross_amount+ServerKey
   assert.ok(n);
   assert.equal(await verifyMidtransNotification(n, key), true);
   assert.equal(await verifyMidtransNotification({ ...n, gross_amount: '1.00' }, key), false, 'nominal diubah = ditolak');
-  assert.equal(await verifyMidtransNotification(n, ''), false, 'tanpa Server Key = ditolak');
+  assert.equal(await verifyMidtransNotification(n, ''), false, 'tanpa Signature Secret Key = ditolak');
   assert.equal(parseMidtransNotification('merchantCode=D1&amount=1'), null, 'callback Duitku bukan notifikasi Midtrans');
   assert.equal(parseMidtransNotification('{"order_id":"x"}'), null);
   assert.equal(midtransAuth(key), `Basic ${Buffer.from(`${key}:`).toString('base64')}`);

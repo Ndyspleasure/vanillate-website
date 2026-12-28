@@ -637,6 +637,7 @@ Skema `supabase/topup-supplier.sql` (dan rollback), tes `supabase/tests/topup-su
 | `DUITKU_MERCHANT_CODE`, `DUITKU_API_KEY` | dari dashboard Duitku |
 | `DUITKU_SANDBOX` | `1` (bawaan sandbox), `0` untuk produksi |
 | `MIDTRANS_SERVER_KEY` | opsional, gateway kedua (`docs/TOPUP-PEMBAYARAN.md`). Server Key sandbox (`SB-Mid-server-…`) atau produksi |
+| `MIDTRANS_SIGNATURE_KEY` | Signature Secret Key Midtrans (Settings › Access Keys), untuk memverifikasi notifikasi lunas. Kosong = memakai Server Key |
 | `MIDTRANS_SANDBOX` | `1` (bawaan sandbox), `0` untuk produksi |
 | `IPAYMU_ENABLED` | opsional, `1` = iPaymu dipakai (kuncinya hanya di `.env` VPS) |
 | `TOPUP_SITE_URL` | `https://vanillate.id` |

@@ -28,6 +28,8 @@ export interface TopupEnv {
   duitkuKey: string;
   duitkuSandbox: boolean;
   midtransServerKey: string;
+  /** Hanya untuk memverifikasi signature_key notifikasi. */
+  midtransSignatureKey: string;
   midtransSandbox: boolean;
   dokuClientId: string;
   dokuSecretKey: string;
