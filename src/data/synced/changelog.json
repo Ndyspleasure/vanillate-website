@@ -1,5 +1,18 @@
 [
   {
+    "version": "3.93.0",
+    "date": "2026-12-28",
+    "title": "Bot lebih responsif, game tidak macet lagi, dan perayaan Counting",
+    "highlights": [
+      "🎯 Baru di Counting: hitungan 100, 500, dan setiap kelipatan 1.000 dirayakan bersama",
+      "⚡ Bot tidak lagi tersendat setiap 30 menit dan sesaat setelah restart",
+      "🔤 Sambung Kata 3 pemain atau lebih tidak lagi macet setelah ada yang tereliminasi karena salah jawab",
+      "🏰 Dungeon Mode: wave berjalan berurutan, jawaban diterima saat giliranmu dibuka",
+      "⏳ Tombol Perpanjang di lobby sekarang benar-benar menambah 1 menit",
+      "🎵 Tebak Lagu dan Battle: menekan tombol dua kali tidak lagi membuat game berjalan ganda"
+    ]
+  },
+  {
     "version": "3.92.0",
     "date": "2026-12-19",
     "title": "Vanillate Chess hadir di Game Hub (dibuka bertahap)",
