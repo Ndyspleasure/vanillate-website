@@ -8,7 +8,7 @@ import { sectionFor, sectionList } from '@data/sections';
 import { t } from '../i18n/id';
 import SectionLogo from './SectionLogo.astro';
 import Icon from './Icon.astro';
-import { buildDirectMailtoUrl, buildDirectWhatsappUrl } from '@data/support';
+import { businessAddress, buildDirectMailtoUrl, buildDirectWhatsappUrl } from '@data/support';
 import { url } from '@utils/url';
 
 const section = sectionFor(Astro.url.pathname, import.meta.env.BASE_URL);
@@ -36,6 +36,7 @@ const LINK = 'text-sm text-ink-700 dark:text-cream-200 hover:text-amber-600 dark
         <SectionLogo section={section.id} class="h-10" />
       </div>
       <p class="text-sm text-ink-600 dark:text-cream-300 leading-relaxed">{description}</p>
+      {section.id === 'store' && <p class="mt-3 text-xs text-ink-500 dark:text-cream-300/70 leading-relaxed">{businessAddress}</p>}
       <div class="mt-6 flex items-center gap-2">
         {channels.map((c) => (
           <a
