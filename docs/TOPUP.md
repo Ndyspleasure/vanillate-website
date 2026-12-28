@@ -541,6 +541,11 @@ Skema `supabase/topup-supplier.sql` (dan rollback), tes `supabase/tests/topup-su
   jejaknya (`supplier_failed`). 1 saldo = Rp1 tanpa rata-rata, saldo tercatat boleh minus.
   Laba pesanan tetap dari `topup_orders`. Biaya atau bonus top up masuk laba akhir.
   Top up tetap dicatat owner. Saldo asli dibaca lewat relay hanya saat tombol diklik.
+- **Dicatat bot Eragim** (keputusan pemilik 2026-12-28): pesanan Robux yang diselesaikan bot
+  masuk Pesanan Luar lewat RPC `topup_outside_bot` (hanya `service_role`, dari VPS; supplier
+  RierBux dan marketplace Eragim dikunci di fungsinya). Isi pemeriksaannya sama dengan owner,
+  karena keduanya memakai `topup_outside_insert`. Satu RPC per pesanan selesai. Saldo RierBux yang
+  tercatat harus cukup, jadi top up tetap dicatat owner.
 - **Laba per supplier:** saringan di Laporan memakai satu RPC `topup_supplier_report`
   (Sancay = NULL). Selisih pencairan hanya ada di Semua supplier.
 - **Laba akhir** = laba pesanan + selisih pencairan + selisih top up Sancay - kerugian koreksi - modal hangus.

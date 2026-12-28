@@ -15,7 +15,8 @@
 --  memakai buku: modal pesanan = rupiah yang dibayar, disimpan di kolom coins.
 --
 --  Modal supplier lain memakai rata-rata bergerak: value / coins saat pesanan dicatat. Tulis
---  hanya lewat RPC yang memeriksa is_owner(); browser tidak punya hak tulis.
+--  hanya lewat RPC yang memeriksa is_owner(); browser tidak punya hak tulis. Satu pengecualian:
+--  topup_outside_bot, hanya untuk service_role (bot Eragim di VPS).
 --  Aditif dan idempoten. Rollback: supabase/topup-supplier-rollback.sql.
 --  Tes: supabase/tests/topup-supplier.test.sql.
 -- ════════════════════════════════════════════════════════════════════════════
@@ -442,7 +443,9 @@ begin
 end;
 $$;
 
-create or replace function public.topup_outside_create(p jsonb)
+-- Isi pencatatan, dipakai topup_outside_create (owner) dan topup_outside_bot (bot Eragim).
+-- Tidak memeriksa peran, jadi tidak boleh dipanggil dari browser.
+create or replace function public.topup_outside_insert(p jsonb, p_actor uuid)
 returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -456,7 +459,6 @@ declare
   v_game text := btrim(coalesce(p->>'game', ''));
   v_product text := btrim(coalesce(p->>'product', ''));
 begin
-  perform public.topup_supplier_guard();
   e := public.topup_supplier_input_error(p);
   e := coalesce(e, public.topup_outside_info_error(p, coalesce((p->>'occurred_at')::timestamptz, now())));
   if e is not null then return jsonb_build_object('ok', false, 'error', e); end if;
@@ -501,7 +503,7 @@ begin
   values (s.id, v_sref, pf.id, pf.name, v_pref, v_game, v_product, v_qty::integer, v_sale, v_fee, v_coins, v_cost,
     nullif(btrim(p->>'target'), ''), nullif(btrim(p->>'nickname'), ''),
     nullif(p->>'done_at', '')::timestamptz, nullif(p->>'buyer_paid_at', '')::timestamptz, nullif(p->>'supplier_paid_at', '')::timestamptz,
-    nullif(left(btrim(p->>'note'), 300), ''), (p->>'request_id')::uuid, coalesce((p->>'occurred_at')::timestamptz, now()), auth.uid())
+    nullif(left(btrim(p->>'note'), 300), ''), (p->>'request_id')::uuid, coalesce((p->>'occurred_at')::timestamptz, now()), p_actor)
   returning id into v_id;
   if not s.direct then
     perform public.topup_supplier_post(s.id, 'order', -v_coins, -v_cost,
@@ -511,6 +513,33 @@ begin
 -- Dua supplier bisa dicatat bersamaan untuk nomor marketplace yang sama: indeks unik yang memutuskan.
 exception when unique_violation then
   return jsonb_build_object('ok', false, 'error', 'Pesanan ini sudah tercatat. Muat ulang halaman untuk melihatnya.');
+end;
+$$;
+
+create or replace function public.topup_outside_create(p jsonb)
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.topup_supplier_guard();
+  return public.topup_outside_insert(p, auth.uid());
+end;
+$$;
+
+-- Dipanggil proses bot Eragim di VPS (service_role) setelah pesanannya selesai. Supplier dan
+-- marketplace dikunci di sini. Nomor yang sudah dicatat owner dianggap selesai, bukan galat.
+create or replace function public.topup_outside_bot(p jsonb)
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare v_sup integer; v_plat integer; v_id bigint;
+begin
+  select id into v_sup from public.topup_suppliers where lower(btrim(name)) = 'rierbux' and not auto and not direct;
+  select id into v_plat from public.topup_platforms where lower(btrim(name)) = 'eragim';
+  if v_sup is null then return jsonb_build_object('ok', false, 'error', 'Supplier RierBux tidak ada di halaman Supplier.'); end if;
+  if v_plat is null then return jsonb_build_object('ok', false, 'error', 'Marketplace Eragim tidak ada di Order Manual.'); end if;
+  select id into v_id from public.topup_outside_orders
+    where status = 'success' and platform_id = v_plat and lower(platform_ref) = lower(btrim(p->>'platform_ref'));
+  if v_id is not null then return jsonb_build_object('ok', true, 'repeat', true, 'id', v_id); end if;
+  return public.topup_outside_insert(p || jsonb_build_object('supplier_id', v_sup, 'platform_id', v_plat, 'game', 'Roblox', 'note', 'Dicatat bot Eragim'), null);
 end;
 $$;
 
@@ -900,9 +929,11 @@ begin
   foreach f in array array[
     'topup_supplier_append_only()', 'topup_supplier_post(integer, text, numeric, bigint, jsonb)',
     'topup_supplier_value_out(public.topup_suppliers, numeric)', 'topup_supplier_guard()', 'topup_supplier_input_error(jsonb)', 'topup_outside_info_error(jsonb, timestamptz)', 'topup_outside_qty_error(numeric, bigint)',
-    'topup_sancay_book(text)', 'topup_sancay_track()', 'topup_funds_all()', 'topup_platform_name_keep()'] loop
+    'topup_sancay_book(text)', 'topup_sancay_track()', 'topup_funds_all()', 'topup_platform_name_keep()',
+    'topup_outside_insert(jsonb, uuid)', 'topup_outside_bot(jsonb)'] loop
     execute format('revoke execute on function public.%s from public, anon, authenticated', f);
   end loop;
+  grant execute on function public.topup_outside_bot(jsonb) to service_role;
   foreach f in array array[
     'topup_supplier_save(integer, text, text, boolean)', 'topup_supplier_topup(jsonb)', 'topup_supplier_bonus(jsonb)',
     'topup_supplier_calibrate(jsonb)', 'topup_supplier_void(bigint, uuid)', 'topup_supplier_sancay_start(bigint)',
