@@ -6,7 +6,7 @@
 //  1. Callback Duitku (x-www-form-urlencoded): tanda tangan HMAC-SHA256 (atau MD5 lama) diverifikasi,
 //     lalu status DICEK ULANG langsung ke Duitku sebelum pesanan ditandai lunas.
 //  1b. Notifikasi Midtrans (JSON, berisi signature_key): SHA512 diverifikasi dengan
-//     Server Key, lalu status DICEK ULANG langsung ke Midtrans. Pesanan yang ditagih
+//     Signature Secret Key, lalu status DICEK ULANG langsung ke Midtrans. Pesanan yang ditagih
 //     di Duitku tidak pernah ditandai lunas oleh Midtrans (dan sebaliknya).
 //     URL ini diisi sebagai Payment Notification URL di dashboard Midtrans.
 //  1c. Notifikasi DOKU (JSON, header Client-Id + Signature "HMACSHA256=..."):
@@ -161,7 +161,7 @@ Deno.serve(async (req) => {
 
     const mt = raw.trimStart().startsWith('{') ? parseMidtransNotification(raw) : null;
     if (mt) {
-      if (!await verifyMidtransNotification(mt, env.midtransServerKey)) return json(401, { error: 'INVALID_SIGNATURE' });
+      if (!await verifyMidtransNotification(mt, env.midtransSignatureKey)) return json(401, { error: 'INVALID_SIGNATURE' });
       if (!INVOICE_RE.test(mt.order_id)) return json(200, { ok: true, ignored: 'unknown_order' });
       // Notifikasi hanya pemicu; status lunas diambil ulang dari Midtrans di handlePaid.
       if (!['settlement', 'capture'].includes(mt.transaction_status)) return json(200, { ok: true, ignored: mt.transaction_status || 'not_success' });

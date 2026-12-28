@@ -36,7 +36,7 @@ function fakeIO(o: {
   const io: IO = {
     env: {
       supabaseUrl: 'https://x.supabase.co', serviceKey: 'svc', relayUrl: 'https://relay', relaySecret: 's'.repeat(40),
-      duitkuMerchant: 'D0001', duitkuKey: 'KEY', duitkuSandbox: true, midtransServerKey: o.midtransKey ?? '', midtransSandbox: true,
+      duitkuMerchant: 'D0001', duitkuKey: 'KEY', duitkuSandbox: true, midtransServerKey: o.midtransKey ?? '', midtransSignatureKey: o.midtransKey ?? '', midtransSandbox: true,
       dokuClientId: o.dokuKey ? 'BRN-0001' : '', dokuSecretKey: o.dokuKey ?? '', dokuSandbox: true,
       dokuPrivateKey: o.privateKey ?? '', ipaymuOn: Boolean(o.ipaymu),
       siteUrl: 'https://vanillate.id',

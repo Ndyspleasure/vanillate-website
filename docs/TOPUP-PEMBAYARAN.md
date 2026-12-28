@@ -73,7 +73,10 @@ yang belum dipetakan ditampilkan di CMS setelah **Bandingkan biaya**.
   satu kode (pembeli langsung ke metode itu), `expiry` mengikuti batas bayar
   toko, `callbacks.finish` = halaman invoice. Pembeli diarahkan ke
   `redirect_url` (tombol bayar di invoice).
-- Notifikasi: `signature_key = SHA512(order_id + status_code + gross_amount + ServerKey)`.
+- Notifikasi: `signature_key = SHA512(order_id + status_code + gross_amount + SignatureSecretKey)`.
+  Sejak 2026-10-28 Midtrans memisahkan **Signature Secret Key** dari Server Key
+  (docs.midtrans.com › Access Keys). Secret `MIDTRANS_SIGNATURE_KEY`; bila kosong
+  dipakai Server Key. Salah kunci = notifikasi dijawab 401 dan pesanan tidak lunas.
   Lunas = `settlement`, atau `capture` yang tidak ditolak FDS.
 - Kode `enabled_payments` bawaan: `other_qris`, `bca_va`, `bri_va`, `bni_va`,
   `echannel` (Mandiri), `permata_va`, `cimb_va`, `gopay`, `shopeepay`, `dana`,
@@ -329,7 +332,10 @@ Permintaan pemilik 2026-12-25: pembeli tidak perlu lagi membuka halaman iPaymu.
 1. Terapkan `supabase/topup.sql` (aditif, idempoten; menambah
    `topup_pay_methods`, kolom `topup_orders.pay_gateway`, fungsi
    `topup_order_set_gateway`). Isi awal 18 metode tidak menimpa pilihan admin.
-2. Secret Edge Function: `MIDTRANS_SERVER_KEY` dan `MIDTRANS_SANDBOX=1`
+2. Dashboard Midtrans › Settings › Access Keys. Izin Server Key: Snap Checkout
+   **Write**, Core API **Read** (cek status), sisanya None, tanpa kedaluwarsa.
+   Secret Edge Function: `MIDTRANS_SERVER_KEY`, `MIDTRANS_SIGNATURE_KEY`
+   (Signature Secret Key di halaman yang sama), dan `MIDTRANS_SANDBOX=1`
    (sandbox) atau `0` (produksi). Server Key sandbox dan produksi berbeda.
 3. Dashboard Midtrans › Settings › Configuration › **Payment Notification URL**:
    `https://lvfwopnvvqncopvathop.supabase.co/functions/v1/topup-webhook`

@@ -218,10 +218,10 @@ export function parseMidtransNotification(raw: string): MidtransNotification | n
   return n;
 }
 
-/** signature_key = SHA512(order_id + status_code + gross_amount + ServerKey). */
-export async function verifyMidtransNotification(n: MidtransNotification, serverKey: string): Promise<boolean> {
-  if (!serverKey) return false;
-  return safeEqual(n.signature_key, await sha512Hex(`${n.order_id}${n.status_code}${n.gross_amount}${serverKey}`));
+/** signature_key = SHA512(order_id + status_code + gross_amount + SignatureSecretKey). */
+export async function verifyMidtransNotification(n: MidtransNotification, signatureKey: string): Promise<boolean> {
+  if (!signatureKey) return false;
+  return safeEqual(n.signature_key, await sha512Hex(`${n.order_id}${n.status_code}${n.gross_amount}${signatureKey}`));
 }
 
 /** Lunas: settlement, atau capture (kartu) yang tidak ditolak FDS. */
