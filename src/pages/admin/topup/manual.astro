@@ -4,6 +4,7 @@
 // formulir ditegakkan server (topup-admin manual_create). docs/TOPUP.md §3j.
 import AdminLayout from '@layouts/AdminLayout.astro';
 import AdminPageHeader from '@components/AdminPageHeader.astro';
+import TempelPesanan from '@components/TempelPesanan.astro';
 const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500 disabled:opacity-60';
 const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
 const LABEL = 'block text-sm mb-1';
@@ -13,6 +14,8 @@ const LABEL = 'block text-sm mb-1';
   <AdminPageHeader eyebrow="Top Up" title="Order Manual" description="Untuk pembeli yang membayar langsung ke kamu. Order dikirim ke Sancay tanpa biaya payment gateway dan memotong saldo Vault." />
   <div class="px-6 lg:px-10 py-8 max-w-3xl space-y-6">
     <p id="kunci" class="hidden rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 text-sm">Order manual hanya bisa dibuat oleh owner, karena langsung memotong saldo Vault.</p>
+
+    <TempelPesanan tujuan="Data pembeli, harga, dan fee terisi. Game dan nominalnya tetap kamu pilih sendiri." />
 
     <section id="cari-pack" class="hidden rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 space-y-4">
       <div>
@@ -91,6 +94,7 @@ const LABEL = 'block text-sm mb-1';
         <button type="button" id="b-cek" class={BTN}>Cek status</button>
         <a id="h-link" class={BTN} href="/admin/topup">Buka di Pesanan</a>
         <button type="button" id="b-lanjut" class="hidden rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-ink-900 hover:bg-amber-400">Lanjut ke bagian 2</button>
+        <button type="button" id="b-balasan" class={`${BTN} hidden`}>Salin balasan untuk pembeli</button>
         <button type="button" id="b-lagi" class={BTN}>Order lagi</button>
       </div>
     </section>
@@ -106,6 +110,7 @@ const LABEL = 'block text-sm mb-1';
   import { cocokCari } from '@/lib/topup/groups';
   import { feePlatform, hargaToko, jualMinimal, labelRegion, peringatan, saranHarga, susunPilihan, teksSalin, type PilihanGame, type Platform, type ProdukManual } from '@/lib/topup/manual';
   import { adaRegion, kesimpulan, saringSancay, susunPack, uraiGame, uraiNominal, type GamePack, type GameSancay, type HasilCari, type ProdukPack } from '@/lib/topup/cari-pack';
+  import { BALASAN, kolomAkun as akunTempelan, type PesananEragim } from '@/lib/topup/tempel';
   import { busyWait } from '../../../../supabase/functions/_shared/topup/logic';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -122,11 +127,19 @@ const LABEL = 'block text-sm mb-1';
   // Nominal dari Cari di semua pack. Terisi = pilihan game dan nominal toko diabaikan.
   let khusus: { p: ProdukPack; sisa: ProdukPack[]; bagian: number; total: number } | null = null;
 
+  // Pesanan Eragim yang ditempel. Harga dan fee-nya bertahan saat nominal dipilih.
+  let tempelan: PesananEragim | null = null;
+
   document.addEventListener('admin:ready', (e) => {
     if ((e as CustomEvent).detail?.role !== 'owner') return tampil('kunci', true);
     tampil('f', true);
     tampil('cari-pack', true);
     tampil('atur-fee', true);
+    tampil('tempel', true);
+    document.addEventListener('tempel:pesanan', isiTempelan);
+    el('b-balasan').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(BALASAN); el('b-balasan').textContent = 'Tersalin'; } catch { el('b-balasan').textContent = 'Tidak bisa menyalin'; }
+    });
     el('platform').addEventListener('change', hitungFee);
     inp('terima').addEventListener('input', hitungFee);
     inp('fee').addEventListener('input', infoFee);
@@ -225,6 +238,36 @@ const LABEL = 'block text-sm mb-1';
     tampil('k-salin', Boolean(p));
     teksTombolSalin();
     hitungFee();
+    pakaiHargaTempelan();
+  }
+
+  /** Gabungan dibagi menjadi beberapa order, jadi harga tempelan tidak dipakai di sana. */
+  function pakaiHargaTempelan() {
+    if (!tempelan || (khusus && khusus.total > 1)) return;
+    inp('terima').value = String(tempelan.jual);
+    hitungFee();
+    if (platform() && tempelan.fee !== null) { inp('fee').value = String(tempelan.fee); infoFee(); }
+  }
+
+  function isiTempelan(ev: Event) {
+    const { pesanan: p, catatan } = (ev as CustomEvent<{ pesanan: PesananEragim; catatan: string[] }>).detail;
+    if (khusus) pakaiKhusus(null);
+    // Nominal pesanan sebelumnya dilepas, supaya tidak terkirim untuk pesanan ini.
+    el<HTMLSelectElement>('produk').value = '';
+    tempelan = p.qty === 1 ? p : null;
+    if (!tempelan) catatan.push(`Pesanan ini ${p.qty} barang dengan total ${rp(p.jual)}. Buat satu order per barang, lalu isi harga dan fee masing-masing.`);
+    const eragim = platforms.find((x) => x.active && x.fee_pct !== null && x.name.trim().toLowerCase() === 'eragim');
+    el<HTMLSelectElement>('platform').value = eragim ? String(eragim.id) : '';
+    if (!eragim) catatan.push('Eragim belum aktif atau fee-nya belum diatur. Lihat Atur fee platform di bawah.');
+    const a = akunTempelan(p.akun);
+    inp('target').value = a?.target ?? '';
+    inp('zone').value = a?.zone ?? '';
+    if (!a && p.akun.length) catatan.push(`Cocokkan sendiri data akunnya: ${p.akun.map(([l, v]) => `${l} ${v}`).join(', ')}.`);
+    inp('email').value = '';
+    inp('catatan').value = p.ref;
+    inp('cp-nominal').value = '';
+    pesan(`Pilih game dan nominal untuk: ${p.produk}`);
+    pilihProduk();
   }
 
   function teksTombolSalin() {
@@ -379,7 +422,7 @@ const LABEL = 'block text-sm mb-1';
   }
 
   function kunciForm(ya: boolean) {
-    for (const x of document.querySelectorAll<HTMLInputElement>('#f :is(input,select,button), #cari-pack :is(input,button)')) x.disabled = ya;
+    for (const x of document.querySelectorAll<HTMLInputElement>('#f :is(input,select,button), #cari-pack :is(input,button), #tempel :is(textarea,button)')) x.disabled = ya;
     if (!ya && !produk.length) el<HTMLSelectElement>('produk').disabled = true;
   }
 
@@ -416,6 +459,7 @@ const LABEL = 'block text-sm mb-1';
     tampil('ringkasan', false);
     tampil('f', false);
     tampil('cari-pack', false);
+    tampil('tempel', false);
     tampil('hasil', true);
     const sisa = khusus?.sisa.length ?? 0;
     tampil('b-lanjut', sisa > 0);
@@ -426,6 +470,8 @@ const LABEL = 'block text-sm mb-1';
   }
 
   function hasil(o: any) {
+    tampil('b-balasan', o.status === 'success');
+    el('b-balasan').textContent = 'Salin balasan untuk pembeli';
     const teks = o.status === 'paid' ? 'Belum terkirim ke Sancay' : STATUS_LABEL[o.status] ?? o.status;
     el('h-isi').innerHTML = `<p class="font-mono font-semibold">${esc(o.invoice)}</p><p>Status: <b>${esc(teks)}</b></p>${o.status !== 'success' && o.message ? `<p>${esc(o.message)}</p>` : ''}
       ${o.status === 'paid' ? '<p>Kirim ulang atau batalkan order ini dari halaman Pesanan.</p>' : o.status === 'failed' ? '<p>Kembalikan uang pembeli, lalu tandai di halaman Pesanan.</p>' : ''}`;
@@ -444,6 +490,7 @@ const LABEL = 'block text-sm mb-1';
     tampil('hasil', false);
     tampil('f', true);
     tampil('cari-pack', true);
+    tampil('tempel', true);
     kunciForm(false);
     pesan('');
   }
@@ -452,6 +499,8 @@ const LABEL = 'block text-sm mb-1';
     if (khusus?.sisa.length && !confirm('Bagian gabungan berikutnya belum dikirim. Tetap mulai order lain?')) return;
     bukaForm();
     for (const id of ['target', 'zone', 'email', 'catatan']) inp(id).value = '';
+    tempelan = null;
+    el('tp-hasil').textContent = '';
     pakaiKhusus(null);
   }
 

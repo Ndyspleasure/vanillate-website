@@ -4,6 +4,7 @@
 import AdminLayout from '@layouts/AdminLayout.astro';
 import AdminPageHeader from '@components/AdminPageHeader.astro';
 import AngkaInput from '@components/AngkaInput.astro';
+import TempelPesanan from '@components/TempelPesanan.astro';
 const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500 disabled:opacity-60';
 const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
 const UTAMA = 'rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-ink-900 hover:bg-amber-400 disabled:opacity-60';
@@ -17,6 +18,8 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
   <div class="px-6 lg:px-10 py-8 max-w-4xl space-y-6">
     <p id="kunci" class={`hidden ${KOTAK} text-sm`}>Halaman ini hanya untuk owner, karena berisi modal dan saldo supplier.</p>
     <p id="awal" class="hidden text-sm">Belum ada supplier aktif. <a class="underline" href="/admin/topup/supplier">Tambahkan supplier</a> lebih dulu.</p>
+
+    <TempelPesanan tujuan="Kolom yang terbaca langsung terisi. Saldo supplier yang terpakai tetap kamu isi sendiri." />
 
     <form id="f" class={`hidden ${KOTAK} grid gap-4 sm:grid-cols-2`} novalidate>
       <div><label class={LABEL} for="supplier">Supplier</label><select id="supplier" class={INPUT}></select><p id="sisa" class={KET}></p></div>
@@ -77,6 +80,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
   import { pratinjauAkun } from '@/lib/topup/invoice';
   import { feePlatform, type Platform } from '@/lib/topup/manual';
   import { angka, dariWib, invoiceLuar, jumlahBarang, kaliJumlah, keWib, KOLOM_LUAR, labelJumlah, modalKoin, saringLuar } from '@/lib/topup/supplier';
+  import { tebakGame, teksAkun, type PesananEragim } from '@/lib/topup/tempel';
   import { catat, daftarSupplier, koin, pesanSupplier, satuanKoin, type Supplier } from '@/lib/topup/supplier-admin';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -103,6 +107,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
       hitung();
     });
     el('f').addEventListener('submit', simpan);
+    document.addEventListener('tempel:pesanan', isiTempelan);
     el('f-cari').addEventListener('submit', (ev) => { ev.preventDefault(); void muat(); });
     el('daftar').addEventListener('click', bukaBatal);
     el('d-f').addEventListener('submit', simpanBatal);
@@ -127,6 +132,7 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
     const aktif = semua.filter((x) => x.active && !x.auto);
     tampil('awal', !aktif.length);
     tampil('f', aktif.length > 0);
+    tampil('tempel', aktif.length > 0);
     tampil('k-daftar', true);
     isiPilihan('supplier', aktif.map((x) => [String(x.id), x.name]), awal);
     isiPilihan('platform', [...platforms.map((x) => [String(x.id), x.name] as [string, string]), ['', 'Langsung ke pembeli, tanpa fee']]);
@@ -169,6 +175,36 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
     box.textContent = !qty ? 'Isi jumlah barang dari 1 sampai 999.' : x && pakai && cost === null ? `Saldo ${x.name} yang tercatat tidak cukup. Catat top up yang belum masuk atau lakukan Kalibrasi dulu.`
       : cost === null ? '' : sale === null || fee === null ? `Modal ${rp(cost)}`
       : `Modal ${rp(cost)}. ${sale - fee - cost < 0 ? `Rugi ${rp(cost + fee - sale)}` : `Laba ${rp(sale - fee - cost)}`}`;
+  }
+
+  function isiTempelan(ev: Event) {
+    const { pesanan: p, catatan } = (ev as CustomEvent<{ pesanan: PesananEragim; catatan: string[] }>).detail;
+    const isi = (id: string, v: string) => { inp(id).value = v; };
+    const ribuan = (n: number) => n.toLocaleString('id-ID');
+    const eragim = platforms.find((x) => x.name.trim().toLowerCase() === 'eragim');
+    if (eragim) isi('platform', String(eragim.id));
+    else catatan.push('Eragim tidak ada di daftar platform aktif. Pilih Dijual lewat sendiri.');
+    isi('platform_ref', p.ref);
+    isi('game', tebakGame(p.produk, pesanan.map((o) => o.game)));
+    if (!inp('game').value) catatan.push('Nama game tidak dikenali. Isi sendiri.');
+    isi('product', p.produk.slice(0, 120));
+    isi('qty', String(p.qty));
+    // Kolom harga berisi harga per barang. Tidak terbagi rata = owner yang mengisi.
+    const pas = p.jual % p.qty === 0;
+    isi('sale', pas ? ribuan(p.jual / p.qty) : '');
+    if (!pas) catatan.push(`Total ${rp(p.jual)} tidak terbagi rata untuk ${p.qty} barang. Isi harga jual sendiri.`);
+    feeDiubah = p.fee !== null && Boolean(eragim);
+    isi('fee', p.fee === null ? '' : ribuan(p.fee));
+    isi('target', teksAkun(p.akun).slice(0, 120));
+    isi('buyer_paid_at', p.dibayar ?? '');
+    isi('done_at', p.dikirim ?? '');
+    if (p.dipesan) isi('waktu', p.dipesan);
+    else catatan.push('Waktu pemesanan tidak terbaca. Periksa kolom Waktu pesanan.');
+    // Milik pesanan sebelumnya, jangan sampai terbawa.
+    for (const id of ['supplier_ref', 'coins', 'nickname', 'supplier_paid_at', 'note']) isi(id, '');
+    pesan('');
+    hitung();
+    inp('coins').focus();
   }
 
   async function simpan(ev: Event) {
