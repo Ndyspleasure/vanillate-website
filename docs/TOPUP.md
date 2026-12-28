@@ -572,6 +572,11 @@ penjualan (Ctrl+A, Ctrl+C) dan menempelnya di **Pesanan Luar** atau **Order Manu
 - Kode `src/lib/topup/tempel.ts`, `src/components/TempelPesanan.astro`, tes
   `tests/topup-tempel.test.ts`. Bila Eragim mengubah susunan halaman, perbarui contoh di tes itu.
 
+Bot pemantau Eragim di repo bot (`eragim/`, `docs/eragim-bot.md` di sana) mengirim kabar
+Discord dengan tautan `#tempel=<base64url>` ke kedua halaman ini. Isi setelah `#` tidak pernah
+dikirim ke server dan langsung dihapus dari alamat (`teksDariTautan`). Tautan hanya mengisi kotak;
+owner tetap menekan **Isi formulir** dan menyimpan sendiri. Nol query tambahan.
+
 ## 4. Biaya sumber daya
 
 - **Tanpa polling latar.** Tidak ada cron yang memanggil Sancay atau Duitku.

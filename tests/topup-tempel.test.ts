@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ingatEragim, kolomAkun, tebakGame, teksAkun, uraiEragim, waktuEragim } from '../src/lib/topup/tempel.ts';
+import { ingatEragim, kolomAkun, tebakGame, teksAkun, teksDariTautan, uraiEragim, waktuEragim } from '../src/lib/topup/tempel.ts';
 import { barisAkun } from '../src/lib/topup/invoice.ts';
 
 // Susunan asli halaman Rincian Penjualan (28 Des 2026), datanya karangan.
@@ -107,4 +107,16 @@ test('waktu dan nama game', () => {
   assert.equal(tebakGame('90 Robux via Username', []), 'Roblox');
   assert.equal(tebakGame('86 Diamond Mobile Legends', ['Mobile Legends', 'Roblox']), 'Mobile Legends');
   assert.equal(tebakGame('86 Diamond', ['Mobile Legends']), '');
+});
+
+test('tautan bot Eragim: teks ringkas terbaca sama seperti hasil salin', () => {
+  // Bentuk teks dari `teksTempel` di repo bot (eragim/inti.js).
+  const teks = 'No. Pesanan\nERG/TR-20261200001\nWaktu Pemesanan\n28 Des 2026, 21:07\nWaktu Pembayaran\n28 Des 2026, 21:08\nInformasi Produk\n10 Robux é\n1x\nData Akun\nNick/Username\ncontoh_0\nInformasi Pembayaran\nSubtotal Produk\nRp2.000\nBiaya Layanan\n-Rp60\nPenghasilan Akhir\nRp1.940';
+  const hash = `#tempel=${Buffer.from(teks).toString('base64url')}`;
+  assert.equal(teksDariTautan(hash), teks);
+  const p = urai(teksDariTautan(hash)!);
+  assert.deepEqual([p.ref, p.produk, p.qty, p.jual, p.fee, p.bersih, p.dibayar], ['ERG/TR-20261200001', '10 Robux é', 1, 2000, 60, 1940, '2026-12-28T21:08']);
+  assert.deepEqual(p.akun, [['Nick/Username', 'contoh_0']]);
+  assert.deepEqual(ingatEragim(p, null), []);
+  for (const x of ['', '#tempel', '#tempel=', '#tempel=<b>', '#tempel=_w', '#lain']) assert.equal(teksDariTautan(x), null);
 });

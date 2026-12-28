@@ -79,6 +79,16 @@ export function uraiEragim(teks: string): { ok: true; pesanan: PesananEragim } |
   };
 }
 
+/** Teks pesanan dari tautan bot Eragim (`#tempel=` base64url). Null bila bukan tautan itu. */
+export function teksDariTautan(hash: string): string | null {
+  const m = /^#tempel=([\w-]{1,20000})$/.exec(hash);
+  if (!m) return null;
+  try {
+    const biner = atob(m[1].replace(/-/g, '+').replace(/_/g, '/'));
+    return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(biner, (c) => c.charCodeAt(0)));
+  } catch { return null; }
+}
+
 const ZONE = /server|zone|zona/i;
 /** Kolom Order Manual. Null = isinya harus dicocokkan owner karena kolomnya lebih banyak. */
 export function kolomAkun(akun: [string, string][]): { target: string; zone: string } | null {

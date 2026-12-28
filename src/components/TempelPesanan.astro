@@ -18,7 +18,7 @@ const { tujuan } = Astro.props as { tujuan: string };
   import { getSupabase } from '@/lib/supabase';
   import { esc } from '@/lib/admin-ui';
   import { ilikeBerisi } from '@/lib/topup/manual';
-  import { ingatEragim, uraiEragim } from '@/lib/topup/tempel';
+  import { ingatEragim, teksDariTautan, uraiEragim } from '@/lib/topup/tempel';
 
   const teks = document.getElementById('tp-teks') as HTMLTextAreaElement;
   const tombol = document.getElementById('tp-isi') as HTMLButtonElement;
@@ -34,6 +34,15 @@ const { tujuan } = Astro.props as { tujuan: string };
     ]);
     const di = luar.data?.length ? 'Pesanan Luar' : manual.data?.length ? `Order Manual ${manual.data[0].invoice}` : null;
     return { di, gagal: Boolean(luar.error || manual.error) };
+  }
+
+  // Tautan dari bot Eragim menaruh teksnya setelah `#` (tidak dikirim ke server), lalu
+  // langsung dibuang dari alamat. Hanya mengisi kotak; owner tetap menekan tombolnya.
+  const titipan = teksDariTautan(window.location.hash);
+  if (titipan) {
+    teks.value = titipan;
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    hasil.innerHTML = baris('Pesanan dari bot sudah ditempel. Tekan Isi formulir.');
   }
 
   tombol.addEventListener('click', async () => {
