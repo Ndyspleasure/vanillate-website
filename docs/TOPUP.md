@@ -577,6 +577,19 @@ Discord dengan tautan `#tempel=<base64url>` ke kedua halaman ini. Isi setelah `#
 dikirim ke server dan langsung dihapus dari alamat (`teksDariTautan`). Tautan hanya mengisi kotak;
 owner tetap menekan **Isi formulir** dan menyimpan sendiri. Nol query tambahan.
 
+### 3o. Bot Eragim
+
+`/admin/topup/eragim`, khusus owner: sakelar (Mati, Dengan persetujuan, Otomatis) dan tombol
+Setujui atau Tolak untuk pesanan Robux via Username yang dibeli bot di RierBux. Aturan pembelian,
+batas belanja, dan pengamannya ada di repo bot (`docs/eragim-bot.md` §6). Halaman ini hanya
+menampilkan dan mengirim keputusan.
+
+- Perintah `sys.eragim.status`, `sys.eragim.mode`, `sys.eragim.decide` (owner, dijaga trigger DB
+  dan bot). Hasilnya memuat username Roblox pembeli, jadi dikosongkan bot setelah 5 menit.
+- **Biaya:** satu baris `bot_commands` setiap halaman dibuka atau tombol ditekan. Tanpa polling
+  berkala, snapshot, tabel, atau query ke database game.
+- Pembelian belum dicatat otomatis ke Pesanan Luar. Pakai tautan di kabar Discord (§3n).
+
 ## 4. Biaya sumber daya
 
 - **Tanpa polling latar.** Tidak ada cron yang memanggil Sancay atau Duitku.

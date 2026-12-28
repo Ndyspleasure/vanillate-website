@@ -201,6 +201,7 @@ export const adminMenu: MenuNode[] = [
       { key: "topup-pesanan", label: "Pesanan", href: "/admin/topup" },
       { key: "topup-manual", label: "Order Manual", href: "/admin/topup/manual" },
       { key: "topup-luar", label: "Pesanan Luar", href: "/admin/topup/luar" },
+      { key: "topup-eragim", label: "Bot Eragim", href: "/admin/topup/eragim" },
       { key: "topup-supplier", label: "Supplier", href: "/admin/topup/supplier" },
       { key: "topup-dana", label: "Dana Marketplace", href: "/admin/topup/dana" },
       { key: "topup-katalog", label: "Katalog & Pengaturan", href: "/admin/topup/katalog" },
