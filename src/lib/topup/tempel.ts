@@ -64,7 +64,7 @@ export function uraiEragim(teks: string): { ok: true; pesanan: PesananEragim } |
   const akun: [string, string][] = [];
   const mulai = bagian.findIndex((x) => /^data akun$/i.test(x));
   if (mulai >= 0) {
-    const henti = bagian.findIndex((x, i) => i > mulai && /^catatan (dari|untuk) /i.test(x));
+    const henti = bagian.findIndex((x, i) => i > mulai && /^(catatan (dari|untuk) |(kirim|batalkan) pesanan$)/i.test(x));
     const isi = bagian.slice(mulai + 1, henti < 0 ? undefined : henti);
     // Label dan isi selalu berpasangan. Ganjil = ada yang kosong atau berbeda, jadi jangan menebak.
     if (isi.length % 2) return gagal('Data akun pembeli tidak terbaca pasti. Isi formulir sendiri supaya tidak salah kirim.');

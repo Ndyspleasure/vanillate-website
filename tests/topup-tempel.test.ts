@@ -63,6 +63,14 @@ test('baris kosong, CRLF, dan Rp di baris terpisah tetap terbaca', () => {
   assert.deepEqual(urai(HALAMAN.replaceAll('-Rp405', '-\nRp\n405').replaceAll('Rp13.', 'Rp\n13.')), urai(HALAMAN));
 });
 
+test('pesanan yang belum dikirim: tombol halaman bukan data akun', () => {
+  const p = urai(HALAMAN.replace('Dana Ditahan\nBisa dicairkan 11 Jan 2027', 'Menunggu Dikirim\nMulai pengerjaan sebelum 04 Jan 2027, 21:08 untuk mempertahankan performa toko')
+    .replace('Waktu Pengiriman\n28 Des 2026, 16:20\n', '').replace('Catatan dari penjual:\nPesanan sudah terkirim', 'Kirim pesanan\nBatalkan Pesanan'));
+  assert.deepEqual(p.akun, [['Nick/Username', 'contoh_0']]);
+  assert.equal(p.dikirim, null);
+  assert.deepEqual(ingatEragim(p, null), []);
+});
+
 test('teks yang meragukan ditolak, bukan ditebak', () => {
   assert.match(galat(''), /bukan halaman rincian/);
   assert.match(galat('No. Pesanan\nERG/TR-20260000001'), /bukan halaman rincian/);
