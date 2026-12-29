@@ -3,7 +3,7 @@
 
 export interface PesananBot {
   ref: string; judul?: string; robux: number; username: string | null; bersih: number; total: number | null;
-  tahap: string; alasan: string | null; rb: string | null; sejak: number; dibayar: boolean;
+  tahap: string; alasan: string | null; catatan?: string | null; rb: string | null; sejak: number; dibayar: boolean;
 }
 export interface BarangGift { id: number; slug: string; item: string; variasi: string; game: string }
 export interface BarangCari extends BarangGift { harga: number; tersedia: boolean }
