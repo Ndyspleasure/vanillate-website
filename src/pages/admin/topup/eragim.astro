@@ -4,6 +4,7 @@
 // docs/TOPUP.md §3o, aturan pembelian: docs/eragim-bot.md §6 dan §9 di repo bot.
 import AdminLayout from '@layouts/AdminLayout.astro';
 import AdminPageHeader from '@components/AdminPageHeader.astro';
+import AlatDaftar from '@components/AlatDaftar.astro';
 const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5';
 const PILIH = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-4 text-left hover:bg-ink-900/5 dark:hover:bg-cream-100/5 aria-pressed:!border-amber-500 aria-pressed:bg-amber-500/10 disabled:opacity-60';
 const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
@@ -25,6 +26,7 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
           <button type="button" data-mode="otomatis" class={PILIH}><span class="block font-semibold">Otomatis</span><span id="ket-otomatis" class={REDUP}></span></button>
         </div>
         <div class="flex flex-wrap items-center gap-3"><button id="segarkan" type="button" class={BTN}>Muat ulang</button><p data-pesan class="text-sm" role="status"></p></div>
+        <AlatDaftar id="d" label="Cari pesanan" contoh="Nomor pesanan, barang, username, atau status" />
         <div id="daftar"></div>
 
         <section id="gift" class="hidden space-y-4 border-t border-ink-900/10 dark:border-cream-100/10 pt-6" aria-labelledby="gift-judul">
@@ -47,6 +49,7 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
             <div id="g-hasil"></div>
           </div>
           <p data-pesan class="text-sm min-h-5" aria-hidden="true"></p>
+          <AlatDaftar id="p" label="Cari produk terdaftar" contoh="Nama produk atau game" />
           <div id="g-produk"></div>
         </section>
       </div>
@@ -58,7 +61,7 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
   import { esc, stateBlock } from '@/lib/admin-ui';
   import { kirimPerintah } from '@/lib/dev-panel/client';
   import { rp } from '@/lib/topup/admin';
-  import { judulPesanan, keadaan, keadaanGift, labelTahap, type BarangCari, type PesananBot, type StatusBot } from '@/lib/topup/eragim';
+  import { gabungStatus, judulPesanan, keadaan, keadaanGift, labelTahap, potong, type BarangCari, type PesananBot, type StatusBot, type StatusRingkas } from '@/lib/topup/eragim';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   // Ditulis di atas dan di bagian Gift, supaya terlihat dari tombol mana pun.
@@ -68,6 +71,32 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
   let s: StatusBot | null = null;
   let sibuk = false;
   let hasil: BarangCari[] = [];
+
+  /** Satu daftar dengan pencarian dan halaman. Hanya baris di halaman ini yang digambar, tanpa memanggil bot. */
+  function buatDaftar<T>(id: string, wadah: string, teks: (x: T) => string, gambar: (x: T) => string, kosong: string) {
+    let semua: T[] = [];
+    let hal = 1;
+    const q = el<HTMLInputElement>(`${id}-q`), per = el<HTMLSelectElement>(`${id}-per`), mundur = el<HTMLButtonElement>(`${id}-mundur`), maju = el<HTMLButtonElement>(`${id}-maju`);
+    const gambarUlang = () => {
+      const r = potong(semua, teks, { q: q.value, hal, per: Number(per.value) });
+      hal = r.hal;
+      el(`${id}-alat`).classList.toggle('hidden', !semua.length);
+      el(`${id}-info`).textContent = r.info;
+      mundur.toggleAttribute('data-habis', hal <= 1);
+      maju.toggleAttribute('data-habis', hal >= r.jumlahHal);
+      el(wadah).innerHTML = r.isi.length ? `<ul class="divide-y divide-ink-900/5 dark:divide-cream-100/5 text-sm">${r.isi.map(gambar).join('')}</ul>` : semua.length ? '' : stateBlock('empty', kosong);
+      kunci();
+    };
+    const keAwal = () => { hal = 1; gambarUlang(); };
+    q.addEventListener('input', keAwal);
+    per.addEventListener('change', keAwal);
+    mundur.addEventListener('click', () => { hal--; gambarUlang(); });
+    maju.addEventListener('click', () => { hal++; gambarUlang(); });
+    return (x: T[]) => { semua = x; gambarUlang(); };
+  }
+  type Produk = NonNullable<StatusBot['gift']>['produk'][number];
+  const isiPesanan = buatDaftar<PesananBot>('d', 'daftar', (p) => `${p.ref} ${judulPesanan(p)} ${p.username ?? ''} ${labelTahap(p.tahap)} ${p.rb ?? ''}`, baris, 'Belum ada pesanan yang tercatat.');
+  const isiProduk = buatDaftar<Produk>('p', 'g-produk', (p) => `${p.nama} ${p.item} ${p.game} ${p.variasi}`, barisProduk, 'Belum ada produk gift yang didaftarkan.');
 
   document.addEventListener('admin:ready', (e) => {
     if ((e as CustomEvent).detail?.role !== 'owner') { el('kunci').classList.remove('hidden'); return; }
@@ -89,7 +118,7 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
     });
     el('g-produk').addEventListener('click', (ev) => {
       const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-hapus]');
-      if (b) hapus(s!.gift!.produk[Number(b.dataset.hapus)].nama);
+      if (b) hapus(b.dataset.hapus!);
     });
     el('muat').innerHTML = stateBlock('loading', '');
     void jalankan('', muat);
@@ -106,7 +135,7 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
     const siap = Boolean(s && keadaan(s).siap);
     el('badan').querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
       const m = b.dataset.mode;
-      b.disabled = sibuk || (m !== undefined && m !== 'mati' && (!siap || (m === 'otomatis' && s!.selesai < s!.minSelesai)))
+      b.disabled = sibuk || b.hasAttribute('data-habis') || (m !== undefined && m !== 'mati' && (!siap || (m === 'otomatis' && s!.selesai < s!.minSelesai)))
         || (b.dataset.putus !== undefined && s?.mode === 'mati');
     });
   }
@@ -132,9 +161,7 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
     el('ket-otomatis').textContent = x.selesai < x.minSelesai
       ? `Terbuka setelah ${x.minSelesai} pesanan berhasil lewat persetujuan. Sekarang ${x.selesai}.` : 'Pesanan baru langsung dibeli sampai batas belanja.';
     document.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === x.mode)));
-    el('daftar').innerHTML = x.pesanan.length
-      ? `<ul class="divide-y divide-ink-900/5 dark:divide-cream-100/5 text-sm">${x.pesanan.map(baris).join('')}</ul>`
-      : stateBlock('empty', 'Belum ada pesanan yang tercatat.');
+    isiPesanan(x.pesanan);
     tampilGift(x);
   }
 
@@ -145,18 +172,20 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
     el('gift-aktif').textContent = g.aktif ? 'Matikan gift' : 'Nyalakan gift';
     document.querySelectorAll<HTMLElement>('[data-cara]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cara === g.caraServer)));
     el('g-belum').innerHTML = g.belum.map((n) => `<option value="${esc(n)}"></option>`).join('');
-    el('g-produk').innerHTML = g.produk.length
-      ? `<ul class="divide-y divide-ink-900/5 dark:divide-cream-100/5 text-sm">${g.produk.map((p, i) => `<li class="py-3 flex flex-wrap items-center gap-3"><div class="min-w-0 flex-1 basis-60 [overflow-wrap:anywhere]"><p class="font-medium">${esc(p.nama)}</p>
+    isiProduk(g.produk);
+  }
+
+  function barisProduk(p: Produk) {
+    return `<li class="py-3 flex flex-wrap items-center gap-3"><div class="min-w-0 flex-1 basis-60 [overflow-wrap:anywhere]"><p class="font-medium">${esc(p.nama)}</p>
           <p class="${KECIL}">${esc(p.item)}, ${esc(p.game)}, ${esc(p.variasi)}</p><a class="inline-block py-1 underline" target="_blank" rel="noopener" href="https://rierbux.com/products/${encodeURIComponent(p.slug)}?item=${p.id}">Periksa di RierBux</a></div>
-          <button type="button" data-hapus="${i}" aria-label="Hapus ${esc(p.nama)}" class="${TOMBOL} border border-ink-900/15 dark:border-cream-100/15">Hapus</button></li>`).join('')}</ul>`
-      : stateBlock('empty', 'Belum ada produk gift yang didaftarkan.');
+          <button type="button" data-hapus="${esc(p.nama)}" aria-label="Hapus ${esc(p.nama)}" class="${TOMBOL} border border-ink-900/15 dark:border-cream-100/15">Hapus</button></li>`;
   }
 
   /** Kirim perubahan gift. Semua perintahnya menjawab dengan status terbaru. */
   const ubahGift = (type: string, payload: Record<string, unknown>, berhasil: string) => jalankan('Menyimpan...', async () => {
-    const o = await kirimPerintah<StatusBot>(type, payload);
+    const o = await kirimPerintah<StatusRingkas>(type, { ...payload, ringkas: true });
     if (!o.ok || !o.result?.mode) return o.error ?? 'Belum tersimpan. Muat ulang untuk memeriksa.';
-    tampil(o.result);
+    tampil(gabungStatus(s, o.result));
     return berhasil;
   });
 
@@ -210,9 +239,9 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
     if (mode === s?.mode) return;
     if (mode === 'otomatis' && !confirm('Nyalakan mode otomatis? Pesanan baru langsung dibeli dengan RierCoins tanpa menunggu kamu.')) return;
     void jalankan('Menyimpan...', async () => {
-      const o = await kirimPerintah<StatusBot>('sys.eragim.mode', { mode });
+      const o = await kirimPerintah<StatusRingkas>('sys.eragim.mode', { mode, ringkas: true });
       if (!o.ok || !o.result?.mode) return o.error ?? 'Mode belum tersimpan. Muat ulang untuk memeriksa.';
-      tampil(o.result);
+      tampil(gabungStatus(s, o.result));
       return mode === 'mati' ? 'Pembelian dimatikan.' : 'Mode tersimpan.';
     });
   }

@@ -1,0 +1,16 @@
+---
+// Pencarian, jumlah baris per halaman, dan tombol halaman untuk satu daftar di CMS.
+// Isinya diatur skrip halaman lewat id: <id>-q, <id>-per, <id>-info, <id>-mundur, <id>-maju.
+interface Props { id: string; label: string; contoh: string }
+const { id, label, contoh } = Astro.props;
+const INPUT = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500';
+const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-3 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
+---
+
+<div id={`${id}-alat`} class="hidden space-y-3">
+  <div class="flex flex-wrap items-end gap-3">
+    <div class="min-w-0 flex-1 basis-60"><label class="block text-sm mb-1" for={`${id}-q`}>{label}</label><input id={`${id}-q`} type="search" maxlength="100" autocomplete="off" placeholder={contoh} class={`w-full ${INPUT}`} /></div>
+    <div><label class="block text-sm mb-1" for={`${id}-per`}>Baris per halaman</label><select id={`${id}-per`} class={INPUT}><option>10</option><option>25</option><option>50</option><option>100</option></select></div>
+  </div>
+  <div class="flex flex-wrap items-center gap-3"><button id={`${id}-mundur`} type="button" class={BTN}>Sebelumnya</button><button id={`${id}-maju`} type="button" class={BTN}>Berikutnya</button><p id={`${id}-info`} class="text-sm" role="status"></p></div>
+</div>

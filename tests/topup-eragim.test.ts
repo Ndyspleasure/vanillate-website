@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { judulPesanan, keadaan, keadaanGift, labelTahap, type GiftBot, type StatusBot } from '../src/lib/topup/eragim.ts';
+import { gabungStatus, judulPesanan, keadaan, keadaanGift, labelTahap, potong, type GiftBot, type StatusBot } from '../src/lib/topup/eragim.ts';
 
 const s = (isi: Partial<StatusBot> = {}): StatusBot => ({ mode: 'mati', hidupPada: 1e12, rierbuxHenti: null, beli: { kurang: [], batasHarian: 1, batasPesanan: 1 }, terpakai: 0, selesai: 0, minSelesai: 3, pesanan: [], ...isi });
 
@@ -23,4 +23,27 @@ test('gift: keadaannya dijelaskan, tahapnya berlabel, dan bot versi lama tetap t
   for (const t of ['cek', 'nama', 'yakin', 'siapkan', 'teman', 'buka', 'masuk', 'lapor', 'gift']) assert.notEqual(labelTahap(t), t);
   assert.equal(judulPesanan({ robux: 1000 }), '1.000 Robux');
   assert.equal(judulPesanan({ judul: 'VIP Rojek', robux: 0 }), 'VIP Rojek');
+});
+
+test('daftar: pencarian semua kata, halaman dirapatkan ke batas', () => {
+  const semua = Array.from({ length: 101 }, (_, i) => `Luck ${i + 1} ${i % 2 ? 'Fish It' : 'Rojek'}`);
+  const p = (o: Parameters<typeof potong>[2]) => potong(semua, (x) => x, o);
+  assert.deepEqual([p({}).isi.length, p({}).jumlahHal, p({}).info], [10, 11, '1 sampai 10 dari 101']);
+  assert.deepEqual([p({ hal: 99, per: 100 }).hal, p({ hal: 99, per: 100 }).isi], [2, ['Luck 101 Rojek']]);
+  assert.deepEqual(p({ q: ' FISH  100 ' }).isi, ['Luck 100 Fish It']);
+  assert.deepEqual([p({ q: 'tidak ada', hal: 3 }).isi, p({ q: 'tidak ada' }).hal, p({ q: 'tidak ada' }).info], [[], 1, 'Tidak ada yang cocok']);
+});
+
+test('jawaban ringkas digabung dengan daftar yang sudah ada, bot lama tetap jalan', () => {
+  const x = (nama: string, id = 1) => ({ nama, id, slug: 'a', item: 'A', variasi: '', game: 'G' });
+  const g: GiftBot = { aktif: true, caraServer: 'teman', selesai: 1, minSelesai: 1, produk: [x('A'), x('B')], belum: [] };
+  const { produk: _, ...ringkas } = g;
+  const nama = (diubah?: { nama: string; barang: Omit<GiftBot['produk'][number], 'nama'> | null }) => gabungStatus(s({ gift: g }), { ...s(), gift: { ...ringkas, diubah } }).gift!.produk.map((p) => `${p.nama}${p.id}`);
+  const { nama: __, ...barang } = x('', 9);
+  assert.deepEqual(nama(), ['A1', 'B1']);
+  assert.deepEqual(nama({ nama: 'A', barang }), ['A9', 'B1']);
+  assert.deepEqual(nama({ nama: 'C', barang }), ['A1', 'B1', 'C9']);
+  assert.deepEqual(nama({ nama: 'A', barang: null }), ['B1']);
+  assert.equal(gabungStatus(s({ gift: g }), s({ gift: { ...g, produk: [] } })).gift!.produk.length, 0);
+  assert.equal(gabungStatus(null, s()).gift, undefined);
 });

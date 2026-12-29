@@ -12,6 +12,11 @@ export interface GiftBot {
   aktif: boolean; caraServer: CaraServer; selesai: number; minSelesai: number;
   produk: (BarangGift & { nama: string })[]; belum: string[];
 }
+type ProdukGift = GiftBot['produk'][number];
+/** Jawaban perintah dengan `ringkas`: daftar produk tidak dikirim ulang, hanya yang berubah. */
+export type StatusRingkas = Omit<StatusBot, 'gift'> & {
+  gift?: Omit<GiftBot, 'produk'> & { produk?: ProdukGift[]; diubah?: { nama: string; barang: BarangGift | null } };
+};
 export interface StatusBot {
   /** Kosong bila bot utama di VPS belum memuat fitur gift. */
   gift?: GiftBot;
@@ -37,6 +42,30 @@ export function keadaanGift(g: GiftBot): string {
   if (!g.aktif) return 'Gift mati. Pesanan gift hanya dikabarkan di Discord.';
   if (!g.produk.length) return 'Gift menyala, tetapi belum ada produk yang didaftarkan.';
   return g.selesai < g.minSelesai ? 'Gift menyala. Pesanan gift pertama tetap menunggu persetujuanmu, juga di mode Otomatis.' : 'Gift menyala dan mengikuti mode di atas.';
+}
+
+/** Lengkapi jawaban ringkas dengan daftar produk yang sudah ada di halaman. Bot lama mengirim daftar utuh. */
+export function gabungStatus(lama: StatusBot | null, baru: StatusRingkas): StatusBot {
+  if (!baru.gift || baru.gift.produk) return baru as StatusBot;
+  const { diubah, ...gift } = baru.gift;
+  let produk = lama?.gift?.produk ?? [];
+  if (diubah) {
+    const isi = diubah.barang ? [{ nama: diubah.nama, ...diubah.barang }] : [];
+    const i = produk.findIndex((p) => p.nama === diubah.nama);
+    produk = i < 0 ? [...produk, ...isi] : [...produk.slice(0, i), ...isi, ...produk.slice(i + 1)];
+  }
+  return { ...baru, gift: { ...gift, produk } };
+}
+
+/** Satu halaman dari baris yang memuat semua kata `q`. Nomor halaman yang lewat batas dirapatkan. */
+export function potong<T>(semua: T[], teks: (x: T) => string, { q = '', hal = 1, per = 10 }) {
+  const kata = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const cocok = kata.length ? semua.filter((x) => { const t = teks(x).toLowerCase(); return kata.every((k) => t.includes(k)); }) : semua;
+  const jumlahHal = Math.max(1, Math.ceil(cocok.length / per));
+  const h = Math.min(Math.max(1, hal), jumlahHal);
+  const mulai = (h - 1) * per;
+  const isi = cocok.slice(mulai, mulai + per);
+  return { isi, hal: h, jumlahHal, info: cocok.length ? `${mulai + 1} sampai ${mulai + isi.length} dari ${cocok.length}` : 'Tidak ada yang cocok' };
 }
 
 const LAMA_MS = 15 * 60_000;
