@@ -1,17 +1,18 @@
 ---
-// Top Up: Bot Eragim (khusus owner). Sakelar dan persetujuan pembelian Robux di RierBux.
+// Top Up: Bot Eragim (khusus owner). Sakelar dan persetujuan pembelian Robux dan gift di RierBux.
 // Datanya dibaca bot utama dari berkas di VPS lewat bot_commands, hanya saat diminta.
-// docs/TOPUP.md §3o, aturan pembelian: docs/eragim-bot.md §6 di repo bot.
+// docs/TOPUP.md §3o, aturan pembelian: docs/eragim-bot.md §6 dan §9 di repo bot.
 import AdminLayout from '@layouts/AdminLayout.astro';
 import AdminPageHeader from '@components/AdminPageHeader.astro';
 const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5';
-const PILIH = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-4 text-left hover:bg-ink-900/5 dark:hover:bg-cream-100/5 aria-pressed:border-amber-500 disabled:opacity-60';
+const PILIH = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-4 text-left hover:bg-ink-900/5 dark:hover:bg-cream-100/5 aria-pressed:!border-amber-500 aria-pressed:bg-amber-500/10 disabled:opacity-60';
 const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
+const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500 disabled:opacity-60';
 const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
 ---
 
 <AdminLayout title="Top Up: Bot Eragim" active="topup-eragim">
-  <AdminPageHeader eyebrow="Top Up" title="Bot Eragim" description="Membeli pesanan Robux via Username di RierBux, lalu menandainya dikirim di Eragim setelah Robux masuk." />
+  <AdminPageHeader eyebrow="Top Up" title="Bot Eragim" description="Membeli pesanan Robux via Username dan gift terdaftar di RierBux, lalu menandainya dikirim di Eragim setelah barangnya terkirim." />
   <div class="px-6 lg:px-10 py-8 max-w-4xl space-y-6">
     <p id="kunci" class={`hidden ${KOTAK} text-sm`}>Halaman ini hanya untuk owner, karena bot membelanjakan saldo toko.</p>
     <div id="isi" class="hidden space-y-6">
@@ -23,8 +24,31 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
           <button type="button" data-mode="setuju" class={PILIH}><span class="block font-semibold">Dengan persetujuan</span><span class={REDUP}>Setiap pesanan menunggu kamu tekan Setujui.</span></button>
           <button type="button" data-mode="otomatis" class={PILIH}><span class="block font-semibold">Otomatis</span><span id="ket-otomatis" class={REDUP}></span></button>
         </div>
-        <div class="flex flex-wrap items-center gap-3"><button id="segarkan" type="button" class={BTN}>Muat ulang</button><p id="pesan" class="text-sm" role="status"></p></div>
+        <div class="flex flex-wrap items-center gap-3"><button id="segarkan" type="button" class={BTN}>Muat ulang</button><p data-pesan class="text-sm" role="status"></p></div>
         <div id="daftar"></div>
+
+        <section id="gift" class="hidden space-y-4 border-t border-ink-900/10 dark:border-cream-100/10 pt-6" aria-labelledby="gift-judul">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="min-w-0 flex-1 basis-60"><h2 id="gift-judul" class="text-lg font-semibold">Gift In Game</h2><p id="gift-keadaan" class="text-sm"></p></div>
+            <button id="gift-aktif" type="button" class={BTN}></button>
+          </div>
+          <div>
+            <p class="text-sm font-medium mb-2">Cara pembeli masuk server</p>
+            <div class="grid gap-3 sm:grid-cols-2" role="group" aria-label="Cara pembeli masuk server">
+              <button type="button" data-cara="teman" class={PILIH}><span class="block font-semibold">Add friend</span><span class={REDUP}>Pembeli berteman dengan akun admin RierBux, lalu masuk lewat tab Server di game.</span></button>
+              <button type="button" data-cara="tautan" class={PILIH}><span class="block font-semibold">Link server</span><span class={REDUP}>Bot mengirim link server di obrolan. Bila Eragim menyensornya, pesanan itu kembali memakai add friend.</span></button>
+            </div>
+            <p class={`${REDUP} mt-2`}>Pesanan yang sedang berjalan tetap memakai cara saat ia dimulai.</p>
+          </div>
+          <div class={`${KOTAK} space-y-3`}>
+            <h3 class="font-semibold">Daftarkan produk</h3>
+            <div><label class="block text-sm mb-1" for="g-nama">Nama produk di Eragim, harus persis</label><input id="g-nama" list="g-belum" maxlength="200" autocomplete="off" class={INPUT} placeholder="Contoh: Small Luck Fish It! Game Pass" /><datalist id="g-belum"></datalist></div>
+            <form id="g-form"><label class="block text-sm mb-1" for="g-cari">Barang RierBux</label><div class="flex gap-2"><input id="g-cari" type="search" maxlength="100" autocomplete="off" class={INPUT} placeholder="Cari nama game atau barang" /><button type="submit" class={BTN}>Cari</button></div></form>
+            <div id="g-hasil"></div>
+          </div>
+          <p data-pesan class="text-sm min-h-5" aria-hidden="true"></p>
+          <div id="g-produk"></div>
+        </section>
       </div>
     </div>
   </div>
@@ -34,13 +58,16 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
   import { esc, stateBlock } from '@/lib/admin-ui';
   import { kirimPerintah } from '@/lib/dev-panel/client';
   import { rp } from '@/lib/topup/admin';
-  import { keadaan, labelTahap, type PesananBot, type StatusBot } from '@/lib/topup/eragim';
+  import { judulPesanan, keadaan, keadaanGift, labelTahap, type BarangCari, type PesananBot, type StatusBot } from '@/lib/topup/eragim';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-  const pesan = (t: string) => { el('pesan').textContent = t; };
+  // Ditulis di atas dan di bagian Gift, supaya terlihat dari tombol mana pun.
+  const pesan = (t: string) => document.querySelectorAll('[data-pesan]').forEach((x) => { x.textContent = t; });
+  const KECIL = 'text-xs text-ink-500 dark:text-cream-300/60';
   const TOMBOL = 'rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-60';
   let s: StatusBot | null = null;
   let sibuk = false;
+  let hasil: BarangCari[] = [];
 
   document.addEventListener('admin:ready', (e) => {
     if ((e as CustomEvent).detail?.role !== 'owner') { el('kunci').classList.remove('hidden'); return; }
@@ -50,6 +77,19 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
     el('daftar').addEventListener('click', (ev) => {
       const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-putus]');
       if (b) putuskan(b.dataset.ref!, b.dataset.putus!);
+    });
+    el('gift-aktif').addEventListener('click', () => aturGift(!s!.gift!.aktif, s!.gift!.caraServer));
+    document.querySelectorAll<HTMLButtonElement>('[data-cara]').forEach((b) => b.addEventListener('click', () => {
+      if (b.dataset.cara !== s!.gift!.caraServer) aturGift(s!.gift!.aktif, b.dataset.cara!);
+    }));
+    el('g-form').addEventListener('submit', (ev) => { ev.preventDefault(); cari(); });
+    el('g-hasil').addEventListener('click', (ev) => {
+      const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-pilih]');
+      if (b) daftarkan(hasil[Number(b.dataset.pilih)]);
+    });
+    el('g-produk').addEventListener('click', (ev) => {
+      const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-hapus]');
+      if (b) hapus(s!.gift!.produk[Number(b.dataset.hapus)].nama);
     });
     el('muat').innerHTML = stateBlock('loading', '');
     void jalankan('', muat);
@@ -94,14 +134,70 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
     document.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === x.mode)));
     el('daftar').innerHTML = x.pesanan.length
       ? `<ul class="divide-y divide-ink-900/5 dark:divide-cream-100/5 text-sm">${x.pesanan.map(baris).join('')}</ul>`
-      : stateBlock('empty', 'Belum ada pesanan Robux via Username yang tercatat.');
+      : stateBlock('empty', 'Belum ada pesanan yang tercatat.');
+    tampilGift(x);
+  }
+
+  function tampilGift({ gift: g }: StatusBot) {
+    el('gift').classList.toggle('hidden', !g);
+    if (!g) return;
+    el('gift-keadaan').textContent = keadaanGift(g);
+    el('gift-aktif').textContent = g.aktif ? 'Matikan gift' : 'Nyalakan gift';
+    document.querySelectorAll<HTMLElement>('[data-cara]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cara === g.caraServer)));
+    el('g-belum').innerHTML = g.belum.map((n) => `<option value="${esc(n)}"></option>`).join('');
+    el('g-produk').innerHTML = g.produk.length
+      ? `<ul class="divide-y divide-ink-900/5 dark:divide-cream-100/5 text-sm">${g.produk.map((p, i) => `<li class="py-3 flex flex-wrap items-center gap-3"><div class="min-w-0 flex-1 basis-60 [overflow-wrap:anywhere]"><p class="font-medium">${esc(p.nama)}</p>
+          <p class="${KECIL}">${esc(p.item)}, ${esc(p.game)}, ${esc(p.variasi)}</p><a class="inline-block py-1 underline" target="_blank" rel="noopener" href="https://rierbux.com/products/${encodeURIComponent(p.slug)}?item=${p.id}">Periksa di RierBux</a></div>
+          <button type="button" data-hapus="${i}" aria-label="Hapus ${esc(p.nama)}" class="${TOMBOL} border border-ink-900/15 dark:border-cream-100/15">Hapus</button></li>`).join('')}</ul>`
+      : stateBlock('empty', 'Belum ada produk gift yang didaftarkan.');
+  }
+
+  /** Kirim perubahan gift. Semua perintahnya menjawab dengan status terbaru. */
+  const ubahGift = (type: string, payload: Record<string, unknown>, berhasil: string) => jalankan('Menyimpan...', async () => {
+    const o = await kirimPerintah<StatusBot>(type, payload);
+    if (!o.ok || !o.result?.mode) return o.error ?? 'Belum tersimpan. Muat ulang untuk memeriksa.';
+    tampil(o.result);
+    return berhasil;
+  });
+
+  function aturGift(aktif: boolean, cara: string) {
+    void ubahGift('sys.eragim.gift.set', { aktif: aktif ? 'ya' : 'tidak', cara_server: cara }, 'Setelan gift tersimpan.');
+  }
+
+  function cari() {
+    const q = el<HTMLInputElement>('g-cari').value.trim();
+    if (!q) { pesan('Tulis nama game atau barang dulu.'); return; }
+    void jalankan('Mencari di RierBux...', async () => {
+      const o = await kirimPerintah<{ barang: BarangCari[] }>('sys.eragim.gift.search', { q });
+      if (!o.ok || !o.result?.barang) return o.error ?? 'Pencarian gagal. Coba lagi.';
+      hasil = o.result.barang;
+      el('g-hasil').innerHTML = hasil.length
+        ? `<ul class="divide-y divide-ink-900/5 dark:divide-cream-100/5 text-sm max-h-96 overflow-y-auto">${hasil.map((b, i) => `<li class="py-3 flex items-center gap-3"><div class="min-w-0 flex-1 [overflow-wrap:anywhere]"><p class="font-medium">${esc(b.item)}</p><p class="${KECIL}">${esc(b.game)}, ${esc(b.variasi)}. Modal ${rp(b.harga)}${b.tersedia ? '' : '. Sedang tidak tersedia'}</p></div>
+            <button type="button" data-pilih="${i}" aria-label="Daftarkan ${esc(b.item)}, ${esc(b.game)}" class="${TOMBOL} bg-amber-500 text-ink-900 hover:bg-amber-400">Daftarkan</button></li>`).join('')}</ul>`
+        : stateBlock('empty', 'Tidak ada barang gift yang cocok.');
+      return '';
+    });
+  }
+
+  function daftarkan(b: BarangCari) {
+    const nama = el<HTMLInputElement>('g-nama').value.trim();
+    if (!nama) { pesan('Isi nama produk di Eragim dulu.'); el('g-nama').focus(); return; }
+    if (!confirm(`Pesanan "${nama}" akan dibelikan ${b.item} (${b.game}, ${b.variasi}). Sudah benar?`)) return;
+    void ubahGift('sys.eragim.gift.map', { nama, id: b.id, slug: b.slug, item: b.item }, `${nama} terdaftar.`).then(() => {
+      if (s?.gift?.produk.some((p) => p.nama === nama && p.id === b.id)) el<HTMLInputElement>('g-nama').value = '';
+    });
+  }
+
+  function hapus(nama: string) {
+    if (!confirm(`Hapus "${nama}" dari daftar gift? Pesanan barunya hanya dikabarkan di Discord.`)) return;
+    void ubahGift('sys.eragim.gift.map', { nama, id: 0 }, `${nama} dihapus dari daftar.`);
   }
 
   function baris(p: PesananBot) {
     const redup = 'text-xs text-ink-500 dark:text-cream-300/60';
     const rincian = [p.username ? `Username ${esc(p.username)}` : '', p.total === null ? `Pendapatan bersih ${rp(p.bersih)}` : `Modal ${rp(p.total)}, pendapatan bersih ${rp(p.bersih)}`].filter(Boolean).join('. ');
     return `<li class="py-4 flex flex-wrap items-start gap-3"><div class="min-w-0 flex-1 basis-60 [overflow-wrap:anywhere]">
-        <p class="font-medium">${esc(p.robux.toLocaleString('id-ID'))} Robux <span class="${redup}">${esc(p.ref)}</span></p>
+        <p class="font-medium">${esc(judulPesanan(p))} <span class="${redup}">${esc(p.ref)}</span></p>
         <p>${esc(labelTahap(p.tahap))}</p><p class="${redup}">${rincian}</p>
         ${p.alasan ? `<p class="mt-1">${esc(p.alasan)}</p>` : ''}
         ${p.tahap === 'henti' ? `<p class="mt-1">${p.dibayar ? 'RierCoins mungkin sudah terpotong. Periksa RierBux sebelum membeli lagi.' : 'Bot tidak membayar apa pun untuk pesanan ini.'}</p>` : ''}
@@ -124,7 +220,7 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
   function putuskan(ref: string, keputusan: string) {
     const p = s?.pesanan.find((x) => x.ref === ref);
     if (!p) return;
-    if (keputusan === 'setuju' && !confirm(`Beli ${p.robux.toLocaleString('id-ID')} Robux untuk ${p.username}? Dibayar dengan RierCoins dan tidak bisa dibatalkan setelah terkirim.`)) return;
+    if (keputusan === 'setuju' && !confirm(`Beli ${judulPesanan(p)} untuk ${p.username ?? 'pembeli yang username-nya akan ditanyakan'}? Dibayar dengan RierCoins dan tidak bisa dibatalkan setelah terkirim.`)) return;
     void jalankan('Mengirim keputusan...', async () => {
       const o = await kirimPerintah('sys.eragim.decide', { ref, keputusan });
       if (!o.ok) return o.error ?? 'Keputusan belum terkirim. Muat ulang untuk memeriksa.';
