@@ -2,10 +2,19 @@
 // Aturan pembelian ada di repo bot (eragim/proses.js), di sini hanya menerjemahkan keadaannya.
 
 export interface PesananBot {
-  ref: string; robux: number; username: string | null; bersih: number; total: number | null;
+  ref: string; judul?: string; robux: number; username: string | null; bersih: number; total: number | null;
   tahap: string; alasan: string | null; rb: string | null; sejak: number; dibayar: boolean;
 }
+export interface BarangGift { id: number; slug: string; item: string; variasi: string; game: string }
+export interface BarangCari extends BarangGift { harga: number; tersedia: boolean }
+export type CaraServer = 'teman' | 'tautan';
+export interface GiftBot {
+  aktif: boolean; caraServer: CaraServer; selesai: number; minSelesai: number;
+  produk: (BarangGift & { nama: string })[]; belum: string[];
+}
 export interface StatusBot {
+  /** Kosong bila bot utama di VPS belum memuat fitur gift. */
+  gift?: GiftBot;
   mode: 'mati' | 'setuju' | 'otomatis'; hidupPada: number | null; rierbuxHenti: string | null;
   beli: { kurang: string[]; batasHarian: number; batasPesanan: number } | null;
   terpakai: number; selesai: number; minSelesai: number; pesanan: PesananBot[];
@@ -13,10 +22,22 @@ export interface StatusBot {
 
 const TAHAP: Record<string, string> = {
   menunggu: 'Menunggu persetujuanmu', setuju: 'Disetujui, menunggu giliran', memesan: 'Memesan di RierBux', belumbayar: 'Memesan di RierBux',
-  membayar: 'Membayar di RierBux', diproses: 'Menunggu Robux terkirim', terkirim: 'Robux terkirim, menandai di Eragim', mengirim: 'Menandai di Eragim',
+  cek: 'Memeriksa barang dan akun di RierBux', nama: 'Menunggu username dari pembeli', yakin: 'Menunggu pembeli memastikan akunnya',
+  siapkan: 'Menyiapkan petunjuk untuk pembeli', teman: 'Menunggu pembeli menambahkan teman', buka: 'Menunggu admin RierBux aktif', masuk: 'Menunggu pembeli masuk server',
+  lapor: 'Mengabari admin RierBux', gift: 'Menunggu admin RierBux mengirim',
+  membayar: 'Membayar di RierBux', diproses: 'Menunggu barang terkirim', terkirim: 'Barang terkirim, menandai di Eragim', mengirim: 'Menandai di Eragim',
   selesai: 'Selesai', ditolak: 'Ditolak', henti: 'Perlu kamu tangani',
 };
 export const labelTahap = (t: string) => TAHAP[t] ?? t;
+
+export const judulPesanan = (p: Pick<PesananBot, 'judul' | 'robux'>) => p.judul ?? `${p.robux.toLocaleString('id-ID')} Robux`;
+
+/** Satu kalimat keadaan gift. */
+export function keadaanGift(g: GiftBot): string {
+  if (!g.aktif) return 'Gift mati. Pesanan gift hanya dikabarkan di Discord.';
+  if (!g.produk.length) return 'Gift menyala, tetapi belum ada produk yang didaftarkan.';
+  return g.selesai < g.minSelesai ? 'Gift menyala. Pesanan gift pertama tetap menunggu persetujuanmu, juga di mode Otomatis.' : 'Gift menyala dan mengikuti mode di atas.';
+}
 
 const LAMA_MS = 15 * 60_000;
 

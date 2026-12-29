@@ -593,7 +593,12 @@ menampilkan dan mengirim keputusan.
   dan bot). Hasilnya memuat username Roblox pembeli, jadi dikosongkan bot setelah 5 menit.
 - **Biaya:** satu baris `bot_commands` setiap halaman dibuka atau tombol ditekan. Tanpa polling
   berkala, snapshot, tabel, atau query ke database game.
-- Pembelian belum dicatat otomatis ke Pesanan Luar. Pakai tautan di kabar Discord (§3n).
+- Pesanan selesai dicatat bot ke Pesanan Luar lewat RPC `topup_outside_bot` (§3m).
+- **Gift In Game** (keputusan pemilik 2026-12-29, bawaan mati): sakelar, cara pembeli masuk server
+  (Add friend atau Link server), dan daftar produk Eragim yang dibelikan barang RierBux tertentu.
+  Perintah `sys.eragim.gift.set`, `sys.eragim.gift.search`, `sys.eragim.gift.map`. Setelannya
+  disimpan di berkas VPS, bukan tabel. Aturannya: `docs/eragim-bot.md` §9 di repo bot. Bila bot di
+  VPS belum memuat fitur ini, bagian Gift tidak tampil.
 
 ## 4. Biaya sumber daya
 
