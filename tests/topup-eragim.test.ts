@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gabungStatus, judulPesanan, keadaan, keadaanGift, labelTahap, potong, type GiftBot, type StatusBot } from '../src/lib/topup/eragim.ts';
+import { gabungStatus, judulPesanan, keadaan, keadaanAi, keadaanGift, labelTahap, potong, type GiftBot, type StatusBot } from '../src/lib/topup/eragim.ts';
 
 const s = (isi: Partial<StatusBot> = {}): StatusBot => ({ mode: 'mati', hidupPada: 1e12, rierbuxHenti: null, beli: { kurang: [], batasHarian: 1, batasPesanan: 1 }, terpakai: 0, selesai: 0, minSelesai: 3, pesanan: [], ...isi });
 
@@ -23,6 +23,17 @@ test('gift: keadaannya dijelaskan, tahapnya berlabel, dan bot versi lama tetap t
   for (const t of ['cek', 'nama', 'yakin', 'tahan', 'siapkan', 'teman', 'buka', 'masuk', 'lapor', 'gift']) assert.notEqual(labelTahap(t), t);
   assert.equal(judulPesanan({ robux: 1000 }), '1.000 Robux');
   assert.equal(judulPesanan({ judul: 'VIP Rojek', robux: 0 }), 'VIP Rojek');
+});
+
+test('AI: yang menghalangi dijelaskan, mematikan selalu bisa', () => {
+  for (const [ai, teks, bisa] of [
+    [undefined, /restart bot Eragim/, false], [{ aktif: false, kurang: null }, /restart bot Eragim/, false],
+    [{ aktif: false, kurang: ['SOCIAL_AI_CF_API_TOKEN'] }, /SOCIAL_AI_CF_API_TOKEN/, false], [{ aktif: true, kurang: ['X'] }, /belum bisa/, true],
+    [{ aktif: false, kurang: [] }, /AI mati/, true], [{ aktif: true, kurang: [] }, /AI menyala/, true],
+  ] as [GiftBot['ai'], RegExp, boolean][]) {
+    const k = keadaanAi(ai);
+    assert.match(k.teks, teks); assert.equal(k.bisa, bisa);
+  }
 });
 
 test('daftar: pencarian semua kata, halaman dirapatkan ke batas', () => {

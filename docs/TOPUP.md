@@ -599,6 +599,8 @@ menampilkan dan mengirim keputusan.
   Perintah `sys.eragim.gift.set`, `sys.eragim.gift.search`, `sys.eragim.gift.map`. Setelannya
   disimpan di berkas VPS, bukan tabel. Aturannya: `docs/eragim-bot.md` §9 di repo bot. Bila bot di
   VPS belum memuat fitur ini, bagian Gift tidak tampil.
+- **AI Vani** (pemilik, 2026-12-30, bawaan mati): sakelar `sys.eragim.ai.set`. AI hanya memeriksa username
+  dan konfirmasi pembeli saat bot buntu (`docs/eragim-bot.md` §9.6 di repo bot). Kuncinya di `.env` VPS.
 - **Pencarian dan halaman** (pemilik, 2026-12-30): pesanan dan produk gift tampil 10, 25, 50, atau 100
   baris per halaman. Daftar dimuat sekali, lalu dicari dan dibalik di browser tanpa perintah baru.
   Setelah menyimpan, bot hanya mengirim produk yang berubah (`ringkas: true`, `gabungStatus`), karena

@@ -10,6 +10,8 @@ export interface BarangCari extends BarangGift { harga: number; tersedia: boolea
 export type CaraServer = 'teman' | 'tautan';
 export interface GiftBot {
   aktif: boolean; caraServer: CaraServer; selesai: number; minSelesai: number;
+  /** Kosong bila bot utama belum memuat sakelar AI. `kurang` null = proses bot Eragim belum memuatnya. */
+  ai?: { aktif: boolean; kurang: string[] | null };
   produk: (BarangGift & { nama: string })[]; belum: string[];
 }
 type ProdukGift = GiftBot['produk'][number];
@@ -43,6 +45,14 @@ export function keadaanGift(g: GiftBot): string {
   if (!g.aktif) return 'Gift mati. Pesanan gift hanya dikabarkan di Discord.';
   if (!g.produk.length) return 'Gift menyala, tetapi belum ada produk yang didaftarkan.';
   return g.selesai < g.minSelesai ? 'Gift menyala. Pesanan gift pertama tetap menunggu persetujuanmu, juga di mode Otomatis.' : 'Gift menyala dan mengikuti mode di atas.';
+}
+
+/** Satu kalimat keadaan AI. `bisa` = tombolnya boleh ditekan. Mematikan selalu boleh. */
+export function keadaanAi(ai: GiftBot['ai']): { teks: string; bisa: boolean } {
+  const kunci = !ai || !ai.kurang ? 'Perbarui dan restart bot Eragim di VPS untuk memakai AI.'
+    : ai.kurang.length ? `Isi dulu di .env VPS, lalu restart bot Eragim: ${ai.kurang.join(', ')}.` : '';
+  if (kunci) return { teks: `AI belum bisa dipakai. ${kunci}`, bisa: Boolean(ai?.aktif) };
+  return { teks: ai!.aktif ? 'AI menyala.' : 'AI mati. Chat yang tidak dimengerti bot ditanyakan ulang ke pembeli atau diteruskan ke kamu.', bisa: true };
 }
 
 /** Lengkapi jawaban ringkas dengan daftar produk yang sudah ada di halaman. Bot lama mengirim daftar utuh. */

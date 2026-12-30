@@ -42,6 +42,11 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
             </div>
             <p class={`${REDUP} mt-2`}>Pesanan yang sedang berjalan tetap memakai cara saat ia dimulai.</p>
           </div>
+          <div class={`${KOTAK} flex flex-wrap items-center justify-between gap-3`}>
+            <div class="min-w-0 flex-1 basis-60 space-y-1"><h3 class="font-semibold">AI Vani</h3><p id="ai-keadaan" class="text-sm"></p>
+              <p class={REDUP}>Membantu membaca username dan konfirmasi pembeli saat bot tidak paham chatnya. AI tidak mengirim pesan dan tidak bisa menyetujui pembelian.</p></div>
+            <button id="ai-aktif" type="button" class={BTN}></button>
+          </div>
           <div class={`${KOTAK} space-y-3`}>
             <h3 class="font-semibold">Daftarkan produk</h3>
             <div><label class="block text-sm mb-1" for="g-nama">Nama produk di Eragim, harus persis</label><input id="g-nama" list="g-belum" maxlength="200" autocomplete="off" class={INPUT} placeholder="Contoh: Small Luck Fish It! Game Pass" /><datalist id="g-belum"></datalist></div>
@@ -61,7 +66,7 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
   import { esc, stateBlock } from '@/lib/admin-ui';
   import { kirimPerintah } from '@/lib/dev-panel/client';
   import { rp } from '@/lib/topup/admin';
-  import { gabungStatus, judulPesanan, keadaan, keadaanGift, labelTahap, potong, type BarangCari, type PesananBot, type StatusBot, type StatusRingkas } from '@/lib/topup/eragim';
+  import { gabungStatus, judulPesanan, keadaan, keadaanAi, keadaanGift, labelTahap, potong, type BarangCari, type PesananBot, type StatusBot, type StatusRingkas } from '@/lib/topup/eragim';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   // Ditulis di atas dan di bagian Gift, supaya terlihat dari tombol mana pun.
@@ -108,6 +113,10 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
       if (b) putuskan(b.dataset.ref!, b.dataset.putus!);
     });
     el('gift-aktif').addEventListener('click', () => aturGift(!s!.gift!.aktif, s!.gift!.caraServer));
+    el('ai-aktif').addEventListener('click', () => {
+      const nyala = !s!.gift!.ai?.aktif;
+      void ubahGift('sys.eragim.ai.set', { aktif: nyala ? 'ya' : 'tidak' }, nyala ? 'AI dinyalakan.' : 'AI dimatikan.');
+    });
     document.querySelectorAll<HTMLButtonElement>('[data-cara]').forEach((b) => b.addEventListener('click', () => {
       if (b.dataset.cara !== s!.gift!.caraServer) aturGift(s!.gift!.aktif, b.dataset.cara!);
     }));
@@ -170,6 +179,10 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
     if (!g) return;
     el('gift-keadaan').textContent = keadaanGift(g);
     el('gift-aktif').textContent = g.aktif ? 'Matikan gift' : 'Nyalakan gift';
+    const ai = keadaanAi(g.ai);
+    el('ai-keadaan').textContent = ai.teks;
+    el('ai-aktif').textContent = g.ai?.aktif ? 'Matikan AI' : 'Nyalakan AI';
+    el('ai-aktif').classList.toggle('hidden', !ai.bisa);
     document.querySelectorAll<HTMLElement>('[data-cara]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cara === g.caraServer)));
     el('g-belum').innerHTML = g.belum.map((n) => `<option value="${esc(n)}"></option>`).join('');
     isiProduk(g.produk);
