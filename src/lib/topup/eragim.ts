@@ -28,6 +28,7 @@ export interface StatusBot {
 const TAHAP: Record<string, string> = {
   menunggu: 'Menunggu persetujuanmu', setuju: 'Disetujui, menunggu giliran', memesan: 'Memesan di RierBux', belumbayar: 'Memesan di RierBux',
   cek: 'Memeriksa barang dan akun di RierBux', nama: 'Menunggu username dari pembeli', yakin: 'Menunggu pembeli memastikan akunnya',
+  tahan: 'Ditahan sampai menjelang admin RierBux aktif',
   siapkan: 'Menyiapkan petunjuk untuk pembeli', teman: 'Menunggu pembeli menambahkan teman', buka: 'Menunggu admin RierBux aktif', masuk: 'Menunggu pembeli masuk server',
   lapor: 'Mengabari admin RierBux', gift: 'Menunggu admin RierBux mengirim',
   membayar: 'Membayar di RierBux', diproses: 'Menunggu barang terkirim', terkirim: 'Barang terkirim, menandai di Eragim', mengirim: 'Menandai di Eragim',
