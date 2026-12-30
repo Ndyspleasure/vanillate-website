@@ -1,5 +1,5 @@
 ---
-// Top Up: Harga Eragim (khusus owner). Bot menaikkan harga di Eragim saat modal RierBux naik.
+// Top Up: Harga Eragim (khusus owner). Bot menaikkan harga di Eragim saat modal RierBux atau Sancay naik.
 // Datanya dibaca bot utama dari berkas di VPS lewat bot_commands, hanya saat diminta.
 // docs/TOPUP.md §3o, aturan: docs/eragim-bot.md §10 di repo bot.
 import AdminLayout from '@layouts/AdminLayout.astro';
@@ -9,11 +9,12 @@ const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5
 const PILIH = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-4 text-left hover:bg-ink-900/5 dark:hover:bg-cream-100/5 aria-pressed:!border-amber-500 aria-pressed:bg-amber-500/10 disabled:opacity-60';
 const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
 const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
+const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500 disabled:opacity-60';
 const BAGIAN = 'space-y-4 border-t border-ink-900/10 dark:border-cream-100/10 pt-6';
 ---
 
 <AdminLayout title="Top Up: Harga Eragim" active="topup-eragim-harga">
-  <AdminPageHeader eyebrow="Top Up" title="Harga Eragim" description="Saat modal RierBux naik, bot menaikkan harga di Eragim supaya untung rupiahnya tetap. Bot tidak pernah menurunkan harga." />
+  <AdminPageHeader eyebrow="Top Up" title="Harga Eragim" description="Saat modal RierBux atau Sancay naik, bot menaikkan harga di Eragim supaya untung rupiahnya tetap. Bot tidak pernah menurunkan harga." />
   <div class="px-6 lg:px-10 py-8 max-w-4xl space-y-6">
     <p id="kunci" class={`hidden ${KOTAK} text-sm`}>Halaman ini hanya untuk owner, karena bot mengganti harga toko.</p>
     <div id="isi" class="hidden space-y-6">
@@ -34,10 +35,27 @@ const BAGIAN = 'space-y-4 border-t border-ink-900/10 dark:border-cream-100/10 pt
           <div id="usulan"></div>
         </section>
         <section class={BAGIAN} aria-labelledby="p-judul">
-          <div><h2 id="p-judul" class="text-lg font-semibold">Produk yang dijaga</h2><p class="text-sm">Robux via Username dan produk gift yang terdaftar di <a class="underline" href="/admin/topup/eragim/">Bot Eragim</a>. Modal produk lain tidak diketahui bot. Untung paling kecil di atas.</p></div>
+          <div><h2 id="p-judul" class="text-lg font-semibold">Produk yang dijaga</h2><p class="text-sm">Robux via Username dan produk gift yang terdaftar di <a class="underline" href="/admin/topup/eragim/">Bot Eragim</a>, dan produk yang kamu sambungkan ke Sancay. Modal produk lain tidak diketahui bot. Untung paling kecil di atas.</p></div>
           <p id="lewat" class="hidden text-sm [overflow-wrap:anywhere]"></p>
           <AlatDaftar id="p" label="Cari produk" contoh="Nama produk" />
           <div id="produk"></div>
+        </section>
+        <section id="sancay" class={`hidden ${BAGIAN}`} aria-labelledby="s-judul">
+          <div><h2 id="s-judul" class="text-lg font-semibold">Sambungkan ke Sancay</h2><p class="text-sm">Pilih barang Sancay yang kamu pakai untuk satu produk Eragim, supaya harganya ikut dijaga. Tambahkan pack lain sebagai cadangan. Harga jual dipatok ke pack termahal supaya tidak pernah rugi, dan bot menunjukkan pack termurah yang masih ada stoknya untuk kamu beli. Pesanannya tetap kamu proses sendiri.</p><p id="s-halangan" class="hidden mt-2 text-sm font-semibold"></p></div>
+          <div class={`${KOTAK} space-y-4`}>
+            <div><label class="block text-sm mb-1" for="s-nama">1. Nama produk di Eragim, harus persis</label><input id="s-nama" list="s-belum" maxlength="200" autocomplete="off" class={INPUT} placeholder="Contoh: 86 Diamonds Mobile Legends" /><datalist id="s-belum"></datalist></div>
+            <form id="s-form"><label class="block text-sm mb-1" for="s-cari">2. Game di Sancay</label><div class="flex gap-2"><input id="s-cari" type="search" maxlength="60" autocomplete="off" class={INPUT} placeholder="Contoh: Mobile Legends" /><button type="submit" class={BTN}>Cari</button></div></form>
+            <AlatDaftar id="g" label="Saring game" contoh="Nama game atau pack" />
+            <div id="s-game"></div>
+            <div id="s-pilih" class="hidden space-y-3"><div class="flex flex-wrap items-center justify-between gap-3"><h3 id="s-game-nama" tabindex="-1" class="min-w-0 flex-1 font-semibold outline-none [overflow-wrap:anywhere]"></h3><button id="s-kembali" type="button" class={BTN}>Pilih game lain</button></div>
+              <AlatDaftar id="b" label="3. Barang Sancay" contoh="Nama nominal" /><div id="s-barang"></div></div>
+            <div id="s-cadangan" class="hidden space-y-2 border-t border-ink-900/10 dark:border-cream-100/10 pt-4"><div class="flex flex-wrap items-center justify-between gap-3"><h3 id="s-cadangan-judul" tabindex="-1" class="min-w-0 flex-1 font-semibold outline-none [overflow-wrap:anywhere]"></h3><button id="s-semua" type="button" class={BTN}>Tambahkan semua</button></div>
+              <p class="text-sm">Nominal yang sama menurut Gabung Pack di toko. Periksa namanya sebelum menambahkan. Pack yang jauh lebih mahal ikut menaikkan harga jual, jadi tidak termasuk Tambahkan semua.</p><div id="s-cadangan-isi"></div></div>
+            <p id="s-pesan" class="text-sm min-h-5" aria-hidden="true"></p>
+          </div>
+          <h3 class="font-semibold">Sudah tersambung</h3>
+          <AlatDaftar id="s" label="Cari sambungan" contoh="Nama produk, game, atau keadaan stok" />
+          <div id="s-produk"></div>
         </section>
         <section class={BAGIAN} aria-labelledby="r-judul">
           <h2 id="r-judul" class="text-lg font-semibold">Riwayat 50 perubahan terakhir</h2>
@@ -52,12 +70,14 @@ const BAGIAN = 'space-y-4 border-t border-ink-900/10 dark:border-cream-100/10 pt
 <script>
   import { esc, stateBlock } from '@/lib/admin-ui';
   import { kirimPerintah } from '@/lib/dev-panel/client';
+  import { getSupabase } from '@/lib/supabase';
   import { rp } from '@/lib/topup/admin';
   import { buatDaftar } from '@/lib/topup/daftar-cari';
-  import { bisaDiputus, gabungHarga, keadaanHarga, labelUsulan, urutProduk, urutUsulan, type ProdukHarga, type Riwayat, type StatusHarga, type Usulan } from '@/lib/topup/eragim-harga';
+  import { bisaDiputus, gabungHarga, halanganSancay, keadaanHarga, ketProduk, kodeBarang, labelPack, labelUsulan, BATAS_CADANGAN, MAKS_PACK, pilihCadangan, selisihPersen, untungRugi, urutProduk, urutUsulan, type BarangSancay, type BarisToko, type CariSancay, type GameSancay, type ProdukHarga, type Riwayat, type Sambungan, type StatusHarga, type Usulan } from '@/lib/topup/eragim-harga';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-  const pesan = (t: string) => { el('pesan').textContent = t; };
+  // Ditulis di atas dan di bagian Sancay, supaya terlihat dari tombol mana pun.
+  const pesan = (t: string) => { el('pesan').textContent = t; el('s-pesan').textContent = t; };
   const KECIL = 'text-xs text-ink-500 dark:text-cream-300/60';
   const TOMBOL = 'rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-60';
   const PER_KIRIM = 200; // batas satu perintah di bot
@@ -70,10 +90,22 @@ const BAGIAN = 'space-y-4 border-t border-ink-900/10 dark:border-cream-100/10 pt
       <p class="${KECIL}">${naik(u.modalLama, u.modal)}. ${esc(labelUsulan(u))}</p>${u.alasan ? `<p class="mt-1">${esc(u.alasan)}</p>` : ''}</div>
       ${bisaDiputus(u) ? `<div class="flex gap-2"><button type="button" data-putus="setuju" data-nama="${esc(u.nama)}" aria-label="Setujui ${esc(u.nama)}" class="${TOMBOL} bg-amber-500 text-ink-900 hover:bg-amber-400">Setujui</button>
       <button type="button" data-putus="tolak" data-nama="${esc(u.nama)}" aria-label="Tolak ${esc(u.nama)}" class="${TOMBOL} border border-ink-900/15 dark:border-cream-100/15">Tolak</button></div>` : ''}</li>`, 'Tidak ada harga yang perlu diganti.', kunci);
-  const isiProduk = buatDaftar<ProdukHarga>('p', 'produk', (p) => p.nama, (p) => `<li class="py-3 [overflow-wrap:anywhere]"><p class="font-medium">${esc(p.nama)}</p>
-      <p class="${KECIL}">Harga ${rp(p.harga)}. ${p.modal === null ? 'Modal belum terbaca' : `Modal ${rp(p.modal)}. ${p.untung! < 0 ? `Rugi ${rp(-p.untung!)}` : `Untung ${rp(p.untung!)}`}`}</p></li>`, 'Belum ada harga yang dicatat. Bot mencatatnya setelah harga otomatis dinyalakan.', kunci);
+  const isiProduk = buatDaftar<ProdukHarga>('p', 'produk', (p) => `${p.nama} ${p.supplier ?? ''}`, (p) => `<li class="py-3 [overflow-wrap:anywhere]"><p class="font-medium">${esc(p.nama)}</p>
+      <p class="${KECIL}">Harga ${rp(p.harga)}. ${p.supplier ? `${esc(p.supplier)}. ` : ''}${ketProduk(p, rp)}</p></li>`, 'Belum ada harga yang dicatat. Bot mencatatnya setelah harga otomatis dinyalakan.', kunci);
   const isiRiwayat = buatDaftar<Riwayat>('r', 'riwayat', (r) => r.nama, (r) => `<li class="py-3 [overflow-wrap:anywhere]"><p class="font-medium">${esc(r.nama)}</p><p>${rp(r.lama)} menjadi ${rp(r.baru)}</p>
       <p class="${KECIL}">${naik(r.modalLama, r.modal)}. ${esc(new Date(r.pada).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }))}</p></li>`, 'Belum ada harga yang diganti bot.', kunci);
+
+  let cadangan: { nama: string; isi: CariSancay[] } = { nama: '', isi: [] };
+  const lebih = (b: CariSancay) => selisihPersen(b.harga, [...cadangan.isi, ...(s?.sancay?.produk?.find((p) => p.nama === cadangan.nama)?.barang ?? [])].flatMap((x) => x.harga ?? []));
+  let barang: CariSancay[] = [];
+  const isiGame = buatDaftar<GameSancay>('g', 's-game', (g) => `${g.game} pack ${g.pack}`, (g) => `<li class="py-3 flex items-center gap-3"><div class="min-w-0 flex-1 [overflow-wrap:anywhere]"><p class="font-medium">${esc(g.game)}</p><p class="${KECIL}">${[g.pack ? `Pack ${esc(g.pack)}` : '', g.jumlah ? `${g.jumlah} nominal` : ''].filter(Boolean).join(', ')}</p></div>
+      <button type="button" data-game="${esc(g.slug)}" aria-label="Lihat nominal ${esc(g.game)}${g.pack ? ` pack ${esc(g.pack)}` : ''}" class="${TOMBOL} border border-ink-900/15 dark:border-cream-100/15">Lihat nominal</button></li>`, 'Tidak ada game Sancay yang cocok.', kunci);
+  const isiBarang = buatDaftar<CariSancay>('b', 's-barang', (b) => b.item, (b) => `<li class="py-3 flex items-center gap-3"><div class="min-w-0 flex-1 [overflow-wrap:anywhere]"><p class="font-medium">${esc(b.item)}</p><p class="${KECIL}">Modal ${rp(b.harga)}${b.tersedia ? '' : '. Stok habis'}</p></div>
+      <button type="button" data-barang="${b.id}" aria-label="Sambungkan ${esc(b.item)}" class="${TOMBOL} bg-amber-500 text-ink-900 hover:bg-amber-400">Sambungkan</button></li>`, 'Game ini tidak punya nominal yang bisa dipakai.', kunci);
+  const isiSambungan = buatDaftar<Sambungan>('s', 's-produk', (p) => `${p.nama} ${p.barang.map((b) => `${b.item} ${b.game} ${labelPack(b)}`).join(' ')}`, (p) => `<li class="py-3 flex flex-wrap items-start gap-3"><div class="min-w-0 flex-1 basis-60 [overflow-wrap:anywhere]"><p class="font-medium">${esc(p.nama)}</p>
+      <ul>${p.barang.map((b) => `<li class="flex items-center gap-3"><p class="min-w-0 flex-1 ${KECIL}">${esc(b.item)}, ${esc(b.game)}${b.harga ? `. Modal ${rp(b.harga)}` : ''}${typeof b.untung === 'number' ? `, ${untungRugi(b.untung, rp).replace(/^./, (c) => c.toLowerCase())}` : ''}. ${esc(labelPack(b))}</p>${p.barang.length > 1 ? `<button type="button" data-pack="${esc(kodeBarang(b))}" data-nama="${esc(p.nama)}" aria-label="Hapus ${esc(b.item)}, ${esc(b.game)}" class="py-2 text-sm underline disabled:opacity-60">Hapus</button>` : ''}</li>`).join('')}</ul></div>
+      <div class="flex gap-2"><button type="button" data-cadangan="${esc(p.nama)}" aria-label="Cari cadangan ${esc(p.nama)}" class="${TOMBOL} border border-ink-900/15 dark:border-cream-100/15">Cari cadangan</button>
+      <button type="button" data-lepas="${esc(p.nama)}" aria-label="Lepaskan ${esc(p.nama)}" class="${TOMBOL} border border-ink-900/15 dark:border-cream-100/15">Lepaskan</button></div></li>`, 'Belum ada produk yang disambungkan ke Sancay.', kunci);
 
   document.addEventListener('admin:ready', (e) => {
     if ((e as CustomEvent).detail?.role !== 'owner') { el('kunci').classList.remove('hidden'); return; }
@@ -90,6 +122,30 @@ const BAGIAN = 'space-y-4 border-t border-ink-900/10 dark:border-cream-100/10 pt
       const x = s!.tunggu.filter(bisaDiputus).slice(0, PER_KIRIM);
       if (confirm(`Setujui ${x.length} harga baru? Bot menggantinya bertahap di Eragim, paling banyak 5 setiap putaran.`)) putuskan(x, 'setuju');
     });
+    el('s-form').addEventListener('submit', (ev) => { ev.preventDefault(); cariGame(); });
+    el('s-game').addEventListener('click', (ev) => {
+      const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-game]');
+      if (b) lihatBarang(b.dataset.game!);
+    });
+    el('s-kembali').addEventListener('click', () => { pilihGame(true); el('s-cari').focus(); });
+    el('s-barang').addEventListener('click', (ev) => {
+      const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-barang]');
+      const x = b && barang.find((y) => y.id === Number(b.dataset.barang));
+      if (x) sambungkan(x);
+    });
+    el('s-produk').addEventListener('click', (ev) => {
+      const d = (ev.target as HTMLElement).closest<HTMLButtonElement>('button')?.dataset;
+      if (!d) return;
+      if (d.pack) void simpanSancay({ nama: d.nama, lepas: d.pack }, 'Pack dihapus dari produk ini.');
+      else if (d.cadangan) cariCadangan(d.cadangan);
+      else if (d.lepas && confirm(`Lepaskan "${d.lepas}" dari Sancay? Harganya tidak dijaga lagi.`)) void simpanSancay({ nama: d.lepas }, `${d.lepas} dilepas.`);
+    });
+    el('s-cadangan-isi').addEventListener('click', (ev) => {
+      const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-tambah]');
+      const x = b && cadangan.isi.find((y) => kodeBarang(y) === b.dataset.tambah);
+      if (x) tambahCadangan([x]);
+    });
+    el('s-semua').addEventListener('click', () => tambahCadangan(cadangan.isi.filter((b) => lebih(b) <= BATAS_CADANGAN)));
     el('muat').innerHTML = stateBlock('loading', '');
     void jalankan('', muat);
   });
@@ -137,11 +193,129 @@ const BAGIAN = 'space-y-4 border-t border-ink-900/10 dark:border-cream-100/10 pt
     el('semua').classList.toggle('hidden', n < 2);
     const lewat = [
       x.kembar.length ? `Tidak dijaga karena namanya dipakai lebih dari satu produk: ${x.kembar.join(', ')}.` : '',
-      x.tidakAda.length ? `Terdaftar sebagai gift, tetapi namanya tidak ditemukan di Eragim: ${x.tidakAda.join(', ')}.` : '',
+      x.tidakAda.length ? `Terdaftar, tetapi namanya tidak ditemukan di Eragim: ${x.tidakAda.join(', ')}.` : '',
     ].filter(Boolean).join(' ');
     el('lewat').textContent = lewat;
     el('lewat').classList.toggle('hidden', !lewat);
     isiUsulan(urutUsulan(x.tunggu)); isiProduk(urutProduk(x.produk)); isiRiwayat(x.riwayat);
+    el('sancay').classList.toggle('hidden', !x.sancay);
+    if (!x.sancay) return;
+    const halangan = halanganSancay(x.sancay);
+    el('s-halangan').textContent = halangan;
+    el('s-halangan').classList.toggle('hidden', !halangan);
+    el('s-belum').innerHTML = (x.belum ?? []).map((n) => `<option value="${esc(n)}"></option>`).join('');
+    isiSambungan(x.sancay.produk ?? []);
+  }
+
+  /** Daftar game atau daftar nominal, tidak pernah keduanya. */
+  function pilihGame(ya: boolean) {
+    el('s-pilih').classList.toggle('hidden', ya);
+    el('s-game').classList.toggle('hidden', !ya);
+    if (!ya) el('g-alat').classList.add('hidden');
+    else if (el('s-game').querySelector('li')) el('g-alat').classList.remove('hidden');
+  }
+
+  function cariGame() {
+    const q = el<HTMLInputElement>('s-cari').value.trim();
+    if (!q) { pesan('Tulis nama game dulu.'); return; }
+    void jalankan('Mencari di Sancay...', async () => {
+      const o = await kirimPerintah<{ game: GameSancay[] }>('sys.eragim.sancay.search', { q });
+      if (!o.ok || !o.result?.game) return o.error ?? 'Pencarian gagal. Coba lagi.';
+      el<HTMLInputElement>('g-q').value = '';
+      isiGame(o.result.game);
+      if (!o.result.game.length) el('s-game').innerHTML = stateBlock('empty', 'Tidak ada game Sancay yang cocok.');
+      pilihGame(true);
+      return '';
+    });
+  }
+
+  function lihatBarang(slug: string) {
+    void jalankan('Membaca nominal...', async () => {
+      const o = await kirimPerintah<{ game: string; barang: CariSancay[] }>('sys.eragim.sancay.items', { slug });
+      if (!o.ok || !o.result?.barang) return o.error ?? 'Nominal tidak terbaca. Coba lagi.';
+      barang = o.result.barang;
+      el<HTMLInputElement>('b-q').value = '';
+      el('s-game-nama').textContent = o.result.game;
+      isiBarang(barang);
+      pilihGame(false);
+      el('s-game-nama').focus();
+      return '';
+    });
+  }
+
+  function sambungkan(b: CariSancay) {
+    const nama = el<HTMLInputElement>('s-nama').value.trim().replace(/\s+/g, ' ');
+    if (!nama) { pesan('Isi nama produk di Eragim dulu.'); el('s-nama').focus(); return; }
+    const sudah = s?.sancay?.produk?.some((p) => p.nama === nama);
+    if (!confirm(sudah ? `Tambahkan ${b.item} (${b.game}) sebagai cadangan untuk "${nama}"? Modalnya sekarang ${rp(b.harga)}.` : `Harga "${nama}" akan mengikuti modal ${b.item} (${b.game}), sekarang ${rp(b.harga)}. Sudah benar?`)) return;
+    void simpanSancay({ nama, tambah: [kirimBarang(b)] }, sudah ? 'Cadangan ditambahkan.' : `${nama} tersambung.`).then((ok) => { if (ok && !sudah) cariCadangan(nama, true); });
+  }
+
+  const kirimBarang = ({ id, slug, item }: BarangSancay) => ({ id, slug, item });
+
+  async function simpanSancay(payload: Record<string, unknown>, berhasil: string): Promise<boolean> {
+    let ok = false;
+    await jalankan('Menyimpan...', async () => {
+      const o = await kirimPerintah<StatusHarga>('sys.eragim.sancay.map', payload);
+      if (!o.ok || !o.result?.mode) return o.error ?? 'Belum tersimpan. Muat ulang untuk memeriksa.';
+      tampil(gabungHarga(s, o.result));
+      if (payload.nama === cadangan.nama && !payload.tambah) tampilCadangan('', []);
+      ok = true;
+      return berhasil;
+    });
+    return ok;
+  }
+
+  function tampilCadangan(nama: string, isi: CariSancay[]) {
+    cadangan = { nama, isi };
+    el('s-cadangan').classList.toggle('hidden', !isi.length);
+    el('s-semua').classList.toggle('hidden', !isi.some((b) => lebih(b) <= BATAS_CADANGAN));
+    el('s-cadangan-judul').textContent = `Cadangan untuk ${nama}`;
+    el('s-cadangan-isi').innerHTML = `<ul class="divide-y divide-ink-900/5 dark:divide-cream-100/5 text-sm">${isi.map((b) => `<li class="py-3 flex items-center gap-3"><div class="min-w-0 flex-1 [overflow-wrap:anywhere]"><p class="font-medium">${esc(b.item)}</p><p class="${KECIL}">${esc(b.game)}. Modal terakhir ${rp(b.harga)}${lebih(b) ? `, ${lebih(b)}% di atas termurah` : ''}</p></div>
+      <button type="button" data-tambah="${esc(kodeBarang(b))}" aria-label="Tambahkan ${esc(b.item)}, ${esc(b.game)}" class="${TOMBOL} border border-ink-900/15 dark:border-cream-100/15">Tambahkan</button></li>`).join('')}</ul>`;
+  }
+
+  /** Nominal yang sama di pack lain, dari katalog toko di CMS. Lima SELECT kecil, hanya saat diminta. */
+  function cariCadangan(nama: string, otomatis = false) {
+    const p = s?.sancay?.produk?.find((x) => x.nama === nama);
+    if (!p) return;
+    void jalankan('Mencari pack cadangan...', async () => {
+      tampilCadangan('', []);
+      const sisa = MAKS_PACK - p.barang.length;
+      const awal = otomatis ? `${nama} tersambung. ` : '';
+      if (sisa < 1) return `Sudah ${MAKS_PACK} pack, batas untuk satu produk.`;
+      const sb = getSupabase()!;
+      const gagal = `${awal}Cadangan tidak terbaca. Coba lagi, atau cari game packnya di atas.`;
+      const KOLOM = 'id, game_slug, name, denom_label, cost, match_key, match_ok';
+      const [a, g] = await Promise.all([
+        sb.from('topup_products').select(KOLOM).in('id', p.barang.map((b) => b.id)),
+        sb.from('topup_games').select('slug, merge_into').in('slug', p.barang.map((b) => b.slug)),
+      ]);
+      if (a.error || g.error) return gagal;
+      const induk = [...new Set((g.data as { slug: string; merge_into: string | null }[]).map((x) => x.merge_into ?? x.slug))];
+      const kunciNominal = [...new Set((a.data as BarisToko[]).filter((x) => x.match_ok && x.match_key).map((x) => x.match_key!))];
+      const kosong = `${awal}Tidak ada pack lain yang dikenal toko untuk nominal ini. Cari game packnya di atas bila ada.`;
+      if (!induk.length || !kunciNominal.length) return kosong;
+      const [k1, k2] = await Promise.all([
+        sb.from('topup_games').select('slug, name, sancay_pack').in('slug', induk),
+        sb.from('topup_games').select('slug, name, sancay_pack').in('merge_into', induk),
+      ]);
+      if (k1.error || k2.error) return gagal;
+      const game = [...k1.data, ...k2.data] as { slug: string; name: string; sancay_pack: string | null }[];
+      const c = await sb.from('topup_products').select(KOLOM).in('game_slug', game.map((x) => x.slug)).in('match_key', kunciNominal).eq('gone', false).limit(100);
+      if (c.error) return gagal;
+      const isi = pilihCadangan(p.barang, a.data as BarisToko[], c.data as BarisToko[], Object.fromEntries(game.map((x) => [x.slug, x.sancay_pack ? `${x.name}, pack ${x.sancay_pack}` : x.name]))).slice(0, sisa);
+      if (!isi.length) return kosong;
+      tampilCadangan(nama, isi);
+      el('s-cadangan-judul').focus();
+      return `${awal}${isi.length} pack lain ditemukan.`;
+    });
+  }
+
+  function tambahCadangan(x: CariSancay[]) {
+    const { nama, isi } = cadangan;
+    void simpanSancay({ nama, tambah: x.map(kirimBarang) }, x.length > 1 ? `${x.length} cadangan ditambahkan.` : 'Cadangan ditambahkan.')
+      .then((ok) => { if (ok) tampilCadangan(nama, isi.filter((y) => !x.includes(y))); });
   }
 
   function gantiMode(mode: string) {
