@@ -14,7 +14,7 @@ import AdminPageHeader from '@components/AdminPageHeader.astro';
   <AdminPageHeader
     eyebrow="FAQ"
     title="FAQ Bot Discord"
-    description="Isi menu FAQ di Pusat Bantuan bot Vanillate.ID (/help › Pusat Bantuan dan DM bot). Terpisah dari FAQ website. Perubahan sampai ke Discord dalam ±2 menit."
+    description="Isi menu FAQ di Pusat Bantuan bot Vanillate.ID (/help › Pusat Bantuan dan DM bot). Terpisah dari FAQ website. Perubahan sampai ke Discord dalam ±1 menit."
   />
 
   <div id="bf-root" class="px-6 lg:px-10 py-8 max-w-4xl">
@@ -230,7 +230,7 @@ import AdminPageHeader from '@components/AdminPageHeader.astro';
       : await supabase.from('bot_faqs').insert({ ...isi, bot_slug: BOT_SLUG_WRITE, sort: current.sort, updated_by: uid });
     sibuk = false;
     if (error) { toast(pesanError(error), false); return; }
-    toast(current.id ? 'Tersimpan. Bot memperbarui menu FAQ dalam ±2 menit.' : 'FAQ dibuat. Bot memperbarui menu FAQ dalam ±2 menit.');
+    toast(current.id ? 'Tersimpan. Bot memperbarui menu FAQ dalam ±1 menit.' : 'FAQ dibuat. Bot memperbarui menu FAQ dalam ±1 menit.');
     await muatDaftar();
   }
 

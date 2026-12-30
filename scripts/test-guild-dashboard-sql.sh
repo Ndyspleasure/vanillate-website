@@ -172,3 +172,8 @@ echo "✓ Tes SQL Pemantauan Layanan Partner lulus."
 # supabase/blog-writers.sql dua kali (idempoten) lalu rollback.
 run "${PSQL[@]}" -t -f "$ROOT/supabase/tests/blog-writers.test.sql" 2>&1 | grep -E "NOTICE|ERROR|GAGAL|LULUS|CONTEXT" | sed -E "s/^psql:[^ ]+ (NOTICE|ERROR): +/  /"
 echo "✓ Tes SQL Portal Penulis Blog lulus."
+
+# Kabar perubahan CMS ke bot (cms.changed): supabase/cms-ping.sql dua kali
+# (idempoten) lalu rollback. Paling akhir karena memasang trigger lintas tabel.
+run "${PSQL[@]}" -t -f "$ROOT/supabase/tests/cms-ping.test.sql" 2>&1 | grep -E "NOTICE|ERROR|GAGAL|LULUS|CONTEXT" | sed -E "s/^psql:[^ ]+ (NOTICE|ERROR): +/  /"
+echo "✓ Tes SQL kabar perubahan CMS lulus."

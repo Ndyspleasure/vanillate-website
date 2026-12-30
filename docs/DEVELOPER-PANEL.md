@@ -132,6 +132,27 @@ migrasi `developer_panel_v3_*`). `developer-panel-settings.sql` diterapkan
 **setelah** website v3 live — halaman Kontrol lama menyimpan semua field saat
 Simpan dan akan menimpa nilai NULL; halaman v3 hanya menulis field yang diubah.
 
+### Kabar perubahan (`cms.changed`)
+
+Sejak 2026-12-30 (keputusan pemilik, hemat kuota log Supabase 1 GB per bulan) bot tidak lagi
+menanyakan setelan, FAQ, isi partnership, campaign, dan live chat berulang-ulang. Bot menariknya
+sekali sehari, dan trigger `cms_ping` (`supabase/cms-ping.sql`) menaruh perintah sistem
+`cms.changed` `{ topic }` di `bot_commands` saat datanya berubah.
+
+| Topik | Pemicu |
+|---|---|
+| `settings` | `bot_settings` |
+| `faq` | `bot_faqs` |
+| `lobby` | `partnership_slots`, `_lobby`, `_products`, `_categories`, `_settings` |
+| `campaign` | penerima baru di `partnership_recipients`, atau `cancel_requested` menjadi true |
+| `livechat` | pesan customer di `live_chat_messages` |
+
+Kabar yang masih `pending` dipakai bersama, jadi banyak perubahan beruntun tetap satu perintah.
+Isinya hanya nama topik. Biaya per kabar: satu baris kecil dan sekitar empat permintaan bot.
+Tabel CMS baru yang perlu dibaca bot **wajib** memakai trigger ini, bukan polling baru.
+**Urutan pasang:** SQL dulu, lalu update bot. Setelah rollback SQL, bot harus di-restart.
+Tes: `supabase/tests/cms-ping.test.sql`.
+
 ## 6. Menambah aksi
 
 1. Handler di bot (`src/cms/handlers/*`, lihat dokumen pasangan di repo bot).

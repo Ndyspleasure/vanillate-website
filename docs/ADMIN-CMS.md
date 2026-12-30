@@ -493,7 +493,7 @@ Dua tabel Supabase (dibuat oleh `supabase/schema.sql` bagian 7):
               ▼                                             ▼
    Supabase: bot_settings                        Supabase: bot_commands (pending)
               │                                             │
-              │  bot menarik tiap ± 1 menit                 │ bot menarik tiap 2,5–6 dtk
+              │  bot dikabari saat berubah (cms.changed)    │ bot menarik tiap 2,5–6 dtk
               ▼                                             ▼
    remoteConfig menerapkan LIVE:                 remoteCommands: cek peran pembuat,
    maintenance, pengumuman, toggle mode,         eksekusi handler src/cms/handlers/*
