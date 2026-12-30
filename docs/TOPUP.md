@@ -611,6 +611,12 @@ menampilkan dan mengirim keputusan.
   `sys.eragim.harga.status`, `.mode`, `.decide`. Menyalakannya meminta izin owner agar bot mencentang
   Syarat dan Ketentuan Eragim setiap menyimpan harga. Aturannya: `docs/eragim-bot.md` §10 di repo bot.
   Biaya: satu baris `bot_commands` per muat atau aksi, tanpa polling dan tanpa tabel.
+- **Sambungkan ke Sancay** (pemilik, 2026-12-30): di halaman yang sama, satu produk Eragim disambungkan ke
+  barang Sancay supaya harganya ikut dijaga, dengan paling banyak 10 pack (utama dan cadangan). Saran
+  cadangan memakai Gabung Pack toko (`match_key`), lima SELECT kecil hanya saat diminta.
+  Harga jual dipatok ke modal pack termahal yang disambungkan, dan halaman menunjukkan pack untuk dibeli sekarang. Hanya harga, pesanannya tetap diproses owner. Perintah
+  `sys.eragim.sancay.search`, `.items`, `.map`, dibaca bot lewat relay di VPS (`docs/eragim-bot.md` §10.1
+  di repo bot), tanpa Edge Function dan tanpa tabel.
 
 ## 4. Biaya sumber daya
 
