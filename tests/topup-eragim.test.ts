@@ -20,7 +20,7 @@ test('gift: keadaannya dijelaskan, tahapnya berlabel, dan bot versi lama tetap t
   assert.match(keadaanGift(g({ produk: [] })), /belum ada produk/);
   assert.match(keadaanGift(g({ selesai: 0 })), /menunggu persetujuanmu/);
   assert.match(keadaanGift(g()), /mengikuti mode/);
-  for (const t of ['cek', 'nama', 'yakin', 'tahan', 'siapkan', 'teman', 'buka', 'masuk', 'lapor', 'gift']) assert.notEqual(labelTahap(t), t);
+  for (const t of ['cek', 'nama', 'yakin', 'tahan', 'koreksi', 'periksa', 'pastikan', 'minta', 'refund', 'siapkan', 'teman', 'buka', 'masuk', 'lapor', 'gift']) assert.notEqual(labelTahap(t), t);
   assert.equal(judulPesanan({ robux: 1000 }), '1.000 Robux');
   assert.equal(judulPesanan({ judul: 'VIP Rojek', robux: 0 }), 'VIP Rojek');
 });

@@ -599,6 +599,9 @@ menampilkan dan mengirim keputusan.
   Perintah `sys.eragim.gift.set`, `sys.eragim.gift.search`, `sys.eragim.gift.map`. Setelannya
   disimpan di berkas VPS, bukan tabel. Aturannya: `docs/eragim-bot.md` §9 di repo bot. Bila bot di
   VPS belum memuat fitur ini, bagian Gift tidak tampil.
+- **Gift langsung dibeli** (pemilik, 2026-12-30): tidak lagi ditahan sampai admin RierBux aktif. Pembeli yang
+  salah akun direfund lewat chat admin lalu dibelikan ulang, dan tahapnya tampil di sini, contoh "Menunggu
+  refund RierBux". Aturannya: `docs/eragim-bot.md` §9.2a di repo bot. Pesan umum untuk produk lain (§7.2) tidak tampil di sini.
 - **AI Vani** (pemilik, 2026-12-30, bawaan mati): sakelar `sys.eragim.ai.set`. AI hanya memeriksa username
   dan konfirmasi pembeli saat bot buntu (`docs/eragim-bot.md` §9.6 di repo bot). Kuncinya di `.env` VPS.
 - **Pencarian dan halaman** (pemilik, 2026-12-30): pesanan dan produk gift tampil 10, 25, 50, atau 100
