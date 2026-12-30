@@ -58,7 +58,10 @@ import AdminPageHeader from '@components/AdminPageHeader.astro';
           <button type="button" id="ks-restart" class="${KELAS.tombolBahaya}">Restart bot</button>
         </div>
         <div id="ks-out" class="space-y-3"></div>
-      </div>`, 'Update = git fetch → pratinjau → fast-forward ke SHA yang dipratinjau → restart. Dependensi dipasang saat boot bila berubah; gagal boot → rollback otomatis.')),
+      </div>`, 'Update = git fetch → pratinjau → fast-forward ke SHA yang dipratinjau → restart. Dependensi dipasang saat boot bila berubah; gagal boot → rollback otomatis.') + '<div class="h-6"></div>' + section('Bot Eragim', `<div class="${KELAS.kartu} space-y-4">
+        <button type="button" id="ks-eragim" class="${KELAS.tombolBahaya}">Restart bot Eragim</button>
+        <div id="ks-eragim-out" role="status" aria-live="polite"></div>
+      </div>`, 'Sama dengan pm2 restart "vanillate eragim". Jalankan setelah Update & Restart selesai, supaya bot Eragim memakai kode terbaru. Bot Discord tidak ikut berhenti.')),
       tab('command', 'Slash Command', section('Slash Command', `<div class="${KELAS.kartu} space-y-4">
         <div class="flex flex-wrap gap-3">
           <button type="button" id="ks-cmd-check" class="${KELAS.tombol}">Cek slash command</button>
@@ -98,6 +101,7 @@ import AdminPageHeader from '@components/AdminPageHeader.astro';
     });
     document.getElementById('ks-check')!.addEventListener('click', cekUpdate);
     document.getElementById('ks-restart')!.addEventListener('click', restart);
+    document.getElementById('ks-eragim')!.addEventListener('click', restartEragim);
     document.getElementById('ks-backup')!.addEventListener('click', backup);
     document.getElementById('ks-cmd-check')!.addEventListener('click', cekCommand);
     void daftarBackup();
@@ -167,6 +171,19 @@ import AdminPageHeader from '@components/AdminPageHeader.astro';
     out().innerHTML = '<p id="ks-restart-status" class="text-xs"></p>';
     await tungguDeferred('sys.bot.restart', {}, document.getElementById('ks-restart-status')!);
     b.disabled = false;
+  }
+
+  async function restartEragim(ev: Event) {
+    const b = ev.currentTarget as HTMLButtonElement;
+    const el = document.getElementById('ks-eragim-out')!;
+    if (!window.confirm('Restart bot Eragim? Pesanan yang sedang berjalan dilanjutkan setelah hidup lagi.')) return;
+    b.disabled = true;
+    el.innerHTML = notice('info', 'Me-restart bot Eragim...');
+    const o = await kirimPerintah('sys.eragim.restart', {}, { timeoutMs: 60_000 });
+    b.disabled = false;
+    el.innerHTML = o.ok
+      ? notice('ok', `${o.result?.message ?? 'Selesai.'} Keadaannya bisa dilihat di Top Up, Bot Eragim, sekitar satu menit lagi.`)
+      : notice(o.timedOut ? 'warn' : 'error', o.error ?? 'Gagal.');
   }
 
   const cmdOut = () => document.getElementById('ks-cmd-out')!;
