@@ -610,6 +610,7 @@ menampilkan dan mengirim keputusan.
   sakelar, usulan yang menunggu persetujuan, riwayat, dan produk yang dijaga. Perintah
   `sys.eragim.harga.status`, `.mode`, `.decide`. Menyalakannya meminta izin owner agar bot mencentang
   Syarat dan Ketentuan Eragim setiap menyimpan harga. Aturannya: `docs/eragim-bot.md` §10 di repo bot.
+  Mode Otomatis tidak meminta persetujuan (pemilik, 2026-12-30), kecuali perubahan pertama dan kenaikan lebih dari dua kali lipat.
   Biaya: satu baris `bot_commands` per muat atau aksi, tanpa polling dan tanpa tabel.
 - **Sambungkan ke Sancay** (pemilik, 2026-12-30): di halaman yang sama, satu produk Eragim disambungkan ke
   barang Sancay supaya harganya ikut dijaga, dengan paling banyak 10 pack (utama dan cadangan). Saran
