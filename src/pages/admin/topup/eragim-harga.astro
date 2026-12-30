@@ -1,0 +1,168 @@
+---
+// Top Up: Harga Eragim (khusus owner). Bot menaikkan harga di Eragim saat modal RierBux naik.
+// Datanya dibaca bot utama dari berkas di VPS lewat bot_commands, hanya saat diminta.
+// docs/TOPUP.md §3o, aturan: docs/eragim-bot.md §10 di repo bot.
+import AdminLayout from '@layouts/AdminLayout.astro';
+import AdminPageHeader from '@components/AdminPageHeader.astro';
+import AlatDaftar from '@components/AlatDaftar.astro';
+const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5';
+const PILIH = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-4 text-left hover:bg-ink-900/5 dark:hover:bg-cream-100/5 aria-pressed:!border-amber-500 aria-pressed:bg-amber-500/10 disabled:opacity-60';
+const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
+const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
+const BAGIAN = 'space-y-4 border-t border-ink-900/10 dark:border-cream-100/10 pt-6';
+---
+
+<AdminLayout title="Top Up: Harga Eragim" active="topup-eragim-harga">
+  <AdminPageHeader eyebrow="Top Up" title="Harga Eragim" description="Saat modal RierBux naik, bot menaikkan harga di Eragim supaya untung rupiahnya tetap. Bot tidak pernah menurunkan harga." />
+  <div class="px-6 lg:px-10 py-8 max-w-4xl space-y-6">
+    <p id="kunci" class={`hidden ${KOTAK} text-sm`}>Halaman ini hanya untuk owner, karena bot mengganti harga toko.</p>
+    <div id="isi" class="hidden space-y-6">
+      <div id="muat"></div>
+      <div id="badan" class="hidden space-y-6">
+        <p id="keadaan" class={`${KOTAK} text-sm font-semibold [overflow-wrap:anywhere]`}></p>
+        <label id="izin-kotak" class={`${KOTAK} flex items-start gap-3 text-sm`}><input id="izin" type="checkbox" class="mt-1 h-4 w-4 shrink-0" /><span>Saya mengizinkan bot mencentang "Saya telah membaca dan menyetujui Syarat & Ketentuan" di Eragim atas nama saya setiap kali menyimpan harga. Eragim mewajibkannya untuk menyimpan produk.</span></label>
+        <div class="grid gap-3 sm:grid-cols-3" role="group" aria-label="Mode harga otomatis">
+          <button type="button" data-mode="mati" class={PILIH}><span class="block font-semibold">Mati</span><span class={REDUP}>Harga tidak dipantau. Bot tetap menolak membeli pesanan yang rugi.</span></button>
+          <button type="button" data-mode="setuju" class={PILIH}><span class="block font-semibold">Dengan persetujuan</span><span class={REDUP}>Setiap harga baru menunggu kamu tekan Setujui.</span></button>
+          <button type="button" data-mode="otomatis" class={PILIH}><span class="block font-semibold">Otomatis</span><span id="ket-otomatis" class={REDUP}></span></button>
+        </div>
+        <div class="flex flex-wrap items-center gap-3"><button id="segarkan" type="button" class={BTN}>Muat ulang</button><p id="pesan" class="text-sm" role="status"></p></div>
+
+        <section class="space-y-4" aria-labelledby="u-judul">
+          <div class="flex flex-wrap items-center justify-between gap-3"><h2 id="u-judul" class="text-lg font-semibold">Harga yang perlu diganti</h2><button id="semua" type="button" class={`hidden ${BTN}`}></button></div>
+          <AlatDaftar id="u" label="Cari usulan" contoh="Nama produk atau status" />
+          <div id="usulan"></div>
+        </section>
+        <section class={BAGIAN} aria-labelledby="p-judul">
+          <div><h2 id="p-judul" class="text-lg font-semibold">Produk yang dijaga</h2><p class="text-sm">Robux via Username dan produk gift yang terdaftar di <a class="underline" href="/admin/topup/eragim/">Bot Eragim</a>. Modal produk lain tidak diketahui bot. Untung paling kecil di atas.</p></div>
+          <p id="lewat" class="hidden text-sm [overflow-wrap:anywhere]"></p>
+          <AlatDaftar id="p" label="Cari produk" contoh="Nama produk" />
+          <div id="produk"></div>
+        </section>
+        <section class={BAGIAN} aria-labelledby="r-judul">
+          <h2 id="r-judul" class="text-lg font-semibold">Riwayat 50 perubahan terakhir</h2>
+          <AlatDaftar id="r" label="Cari riwayat" contoh="Nama produk" />
+          <div id="riwayat"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+</AdminLayout>
+
+<script>
+  import { esc, stateBlock } from '@/lib/admin-ui';
+  import { kirimPerintah } from '@/lib/dev-panel/client';
+  import { rp } from '@/lib/topup/admin';
+  import { buatDaftar } from '@/lib/topup/daftar-cari';
+  import { bisaDiputus, gabungHarga, keadaanHarga, labelUsulan, urutProduk, urutUsulan, type ProdukHarga, type Riwayat, type StatusHarga, type Usulan } from '@/lib/topup/eragim-harga';
+
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const pesan = (t: string) => { el('pesan').textContent = t; };
+  const KECIL = 'text-xs text-ink-500 dark:text-cream-300/60';
+  const TOMBOL = 'rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-60';
+  const PER_KIRIM = 200; // batas satu perintah di bot
+  let s: StatusHarga | null = null;
+  let sibuk = false;
+
+  const naik = (modalLama: number, modal: number) => (modalLama === modal ? `Modal ${rp(modal)}` : `Modal ${rp(modalLama)} menjadi ${rp(modal)}`);
+  const isiUsulan = buatDaftar<Usulan>('u', 'usulan', (u) => `${u.nama} ${labelUsulan(u)}`, (u) => `<li class="py-4 flex flex-wrap items-start gap-3"><div class="min-w-0 flex-1 basis-60 [overflow-wrap:anywhere]">
+      <p class="font-medium">${esc(u.nama)}</p><p>${rp(u.harga)} menjadi <strong>${rp(u.target)}</strong></p>
+      <p class="${KECIL}">${naik(u.modalLama, u.modal)}. ${esc(labelUsulan(u))}</p>${u.alasan ? `<p class="mt-1">${esc(u.alasan)}</p>` : ''}</div>
+      ${bisaDiputus(u) ? `<div class="flex gap-2"><button type="button" data-putus="setuju" data-nama="${esc(u.nama)}" aria-label="Setujui ${esc(u.nama)}" class="${TOMBOL} bg-amber-500 text-ink-900 hover:bg-amber-400">Setujui</button>
+      <button type="button" data-putus="tolak" data-nama="${esc(u.nama)}" aria-label="Tolak ${esc(u.nama)}" class="${TOMBOL} border border-ink-900/15 dark:border-cream-100/15">Tolak</button></div>` : ''}</li>`, 'Tidak ada harga yang perlu diganti.', kunci);
+  const isiProduk = buatDaftar<ProdukHarga>('p', 'produk', (p) => p.nama, (p) => `<li class="py-3 [overflow-wrap:anywhere]"><p class="font-medium">${esc(p.nama)}</p>
+      <p class="${KECIL}">Harga ${rp(p.harga)}. ${p.modal === null ? 'Modal belum terbaca' : `Modal ${rp(p.modal)}. ${p.untung! < 0 ? `Rugi ${rp(-p.untung!)}` : `Untung ${rp(p.untung!)}`}`}</p></li>`, 'Belum ada harga yang dicatat. Bot mencatatnya setelah harga otomatis dinyalakan.', kunci);
+  const isiRiwayat = buatDaftar<Riwayat>('r', 'riwayat', (r) => r.nama, (r) => `<li class="py-3 [overflow-wrap:anywhere]"><p class="font-medium">${esc(r.nama)}</p><p>${rp(r.lama)} menjadi ${rp(r.baru)}</p>
+      <p class="${KECIL}">${naik(r.modalLama, r.modal)}. ${esc(new Date(r.pada).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }))}</p></li>`, 'Belum ada harga yang diganti bot.', kunci);
+
+  document.addEventListener('admin:ready', (e) => {
+    if ((e as CustomEvent).detail?.role !== 'owner') { el('kunci').classList.remove('hidden'); return; }
+    el('isi').classList.remove('hidden');
+    el('segarkan').addEventListener('click', () => jalankan('Memuat...', muat));
+    el('izin').addEventListener('change', kunci);
+    document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => gantiMode(b.dataset.mode!)));
+    el('usulan').addEventListener('click', (ev) => {
+      const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-putus]');
+      const u = b && s?.tunggu.find((x) => x.nama === b.dataset.nama);
+      if (u) putuskan([u], b.dataset.putus!);
+    });
+    el('semua').addEventListener('click', () => {
+      const x = s!.tunggu.filter(bisaDiputus).slice(0, PER_KIRIM);
+      if (confirm(`Setujui ${x.length} harga baru? Bot menggantinya bertahap di Eragim, paling banyak 5 setiap putaran.`)) putuskan(x, 'setuju');
+    });
+    el('muat').innerHTML = stateBlock('loading', '');
+    void jalankan('', muat);
+  });
+
+  /** Satu aksi pada satu waktu. Tombol dikunci sampai bot menjawab. */
+  async function jalankan(teks: string, fn: () => Promise<string>) {
+    if (sibuk) return;
+    sibuk = true; pesan(teks); kunci();
+    try { pesan(await fn()); } finally { sibuk = false; kunci(); }
+  }
+
+  function kunci() {
+    const siap = Boolean(s && keadaanHarga(s).siap);
+    const izin = s?.mode !== 'mati' || el<HTMLInputElement>('izin').checked;
+    el('badan').querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
+      const m = b.dataset.mode;
+      b.disabled = sibuk || b.hasAttribute('data-habis') || (m !== undefined && m !== 'mati' && (!siap || !izin || (m === 'otomatis' && s!.selesai < s!.minSelesai)))
+        || ((b.dataset.putus !== undefined || b.id === 'semua') && s?.mode === 'mati');
+    });
+  }
+
+  async function muat(): Promise<string> {
+    const o = await kirimPerintah<StatusHarga>('sys.eragim.harga.status');
+    if (!o.ok || !o.result?.mode) {
+      const galat = o.error ?? 'Data bot tidak terbaca. Coba muat ulang.';
+      if (!s) el('muat').innerHTML = `${stateBlock('error', galat)}<p class="text-center"><a class="text-sm underline" href="">Coba lagi</a></p>`;
+      return galat;
+    }
+    tampil(o.result);
+    return '';
+  }
+
+  function tampil(x: StatusHarga) {
+    s = x;
+    el('muat').innerHTML = '';
+    el('badan').classList.remove('hidden');
+    el('keadaan').textContent = keadaanHarga(x).teks;
+    el('izin-kotak').classList.toggle('hidden', x.mode !== 'mati');
+    el('ket-otomatis').textContent = x.selesai < x.minSelesai
+      ? `Terbuka setelah ${x.minSelesai} harga berhasil diganti lewat persetujuan. Sekarang ${x.selesai}.`
+      : 'Harga langsung diganti. Kenaikan di atas 30% dan produk yang sudah rugi sejak awal tetap menunggu kamu.';
+    document.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === x.mode)));
+    const n = Math.min(PER_KIRIM, x.tunggu.filter(bisaDiputus).length);
+    el('semua').textContent = `Setujui ${n} harga`;
+    el('semua').classList.toggle('hidden', n < 2);
+    const lewat = [
+      x.kembar.length ? `Tidak dijaga karena namanya dipakai lebih dari satu produk: ${x.kembar.join(', ')}.` : '',
+      x.tidakAda.length ? `Terdaftar sebagai gift, tetapi namanya tidak ditemukan di Eragim: ${x.tidakAda.join(', ')}.` : '',
+    ].filter(Boolean).join(' ');
+    el('lewat').textContent = lewat;
+    el('lewat').classList.toggle('hidden', !lewat);
+    isiUsulan(urutUsulan(x.tunggu)); isiProduk(urutProduk(x.produk)); isiRiwayat(x.riwayat);
+  }
+
+  function gantiMode(mode: string) {
+    if (mode === s?.mode) return;
+    if (mode === 'otomatis' && !confirm('Nyalakan harga otomatis? Bot langsung mengganti harga di Eragim saat modal naik, tanpa menunggu kamu.')) return;
+    void jalankan('Menyimpan...', async () => {
+      const o = await kirimPerintah<StatusHarga>('sys.eragim.harga.mode', { mode, ...(mode !== 'mati' && el<HTMLInputElement>('izin').checked ? { setuju_sk: true } : {}) });
+      if (!o.ok || !o.result?.mode) return o.error ?? 'Mode belum tersimpan. Muat ulang untuk memeriksa.';
+      if (mode === 'mati') el<HTMLInputElement>('izin').checked = false;
+      tampil(gabungHarga(s, o.result));
+      return mode === 'mati' ? 'Harga otomatis dimatikan.' : 'Mode tersimpan.';
+    });
+  }
+
+  function putuskan(x: Usulan[], keputusan: string) {
+    void jalankan('Mengirim keputusan...', async () => {
+      const o = await kirimPerintah<StatusHarga & { diterima: number }>('sys.eragim.harga.decide', { keputusan, pilih: x.map((u) => ({ nama: u.nama, target: u.target })) });
+      if (!o.ok || !o.result?.mode) return o.error ?? 'Keputusan belum terkirim. Muat ulang untuk memeriksa.';
+      tampil(gabungHarga(s, o.result));
+      if (keputusan === 'tolak') return 'Ditolak. Harganya tidak diganti.';
+      return o.result.diterima < x.length ? `${o.result.diterima} disetujui, sisanya sudah berubah. Periksa lagi daftarnya.` : 'Disetujui. Hasilnya dikabarkan di Discord.';
+    });
+  }
+</script>
