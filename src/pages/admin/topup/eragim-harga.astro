@@ -186,7 +186,7 @@ const BAGIAN = 'space-y-4 border-t border-ink-900/10 dark:border-cream-100/10 pt
     el('izin-kotak').classList.toggle('hidden', x.mode !== 'mati');
     el('ket-otomatis').textContent = x.selesai < x.minSelesai
       ? `Terbuka setelah ${x.minSelesai} harga berhasil diganti lewat persetujuan. Sekarang ${x.selesai}.`
-      : 'Harga langsung diganti. Kenaikan di atas 30% dan produk yang sudah rugi sejak awal tetap menunggu kamu.';
+      : 'Harga langsung diganti tanpa persetujuan, termasuk usulan yang sedang menunggu. Hanya kenaikan lebih dari dua kali lipat yang tetap menunggu kamu.';
     document.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === x.mode)));
     const n = Math.min(PER_KIRIM, x.tunggu.filter(bisaDiputus).length);
     el('semua').textContent = `Setujui ${n} harga`;
@@ -320,7 +320,7 @@ const BAGIAN = 'space-y-4 border-t border-ink-900/10 dark:border-cream-100/10 pt
 
   function gantiMode(mode: string) {
     if (mode === s?.mode) return;
-    if (mode === 'otomatis' && !confirm('Nyalakan harga otomatis? Bot langsung mengganti harga di Eragim saat modal naik, tanpa menunggu kamu.')) return;
+    if (mode === 'otomatis' && !confirm('Nyalakan harga otomatis? Usulan yang sedang menunggu ikut diganti, dan setelah ini harga di Eragim langsung naik saat modal naik, tanpa menunggu kamu.')) return;
     void jalankan('Menyimpan...', async () => {
       const o = await kirimPerintah<StatusHarga>('sys.eragim.harga.mode', { mode, ...(mode !== 'mati' && el<HTMLInputElement>('izin').checked ? { setuju_sk: true } : {}) });
       if (!o.ok || !o.result?.mode) return o.error ?? 'Mode belum tersimpan. Muat ulang untuk memeriksa.';
