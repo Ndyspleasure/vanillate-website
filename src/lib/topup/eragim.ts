@@ -39,13 +39,16 @@ const TAHAP: Record<string, string> = {
   minta: 'Meminta refund ke admin RierBux', refund: 'Menunggu refund RierBux',
   siapkan: 'Menyiapkan petunjuk untuk pembeli', teman: 'Menunggu pembeli menambahkan teman', buka: 'Menunggu admin RierBux aktif', masuk: 'Menunggu pembeli masuk server',
   lapor: 'Mengabari admin RierBux', gift: 'Menunggu admin RierBux mengirim',
+  kosong: 'Menunggu stok akun', akun: 'Mengirim akun lewat chat',
   membayar: 'Membayar di RierBux', diproses: 'Menunggu barang terkirim', terkirim: 'Barang terkirim, menandai di Eragim', mengirim: 'Menandai di Eragim',
   selesai: 'Selesai', ditolak: 'Ditolak', henti: 'Perlu kamu tangani',
 };
 export const labelTahap = (t: string, toko = 'RierBux') => (TAHAP[t] ?? t).replace('RierBux', toko);
 
 /** Teks dan tautan menurut supplier tempat pesanan ini dibeli. */
-export const tokoPesanan = (p: Pick<PesananBot, 'toko' | 'rb'>) => (p.toko === 'VCGamers'
+export const tokoPesanan = (p: Pick<PesananBot, 'toko' | 'rb'>) => (p.toko === 'Stok Akun'
+  ? { nama: 'Stok Akun', uang: '', tautan: '/admin/topup/eragim-akun/' }
+  : p.toko === 'VCGamers'
   ? { nama: 'VCGamers', uang: 'saldo VCGamers', tautan: 'https://mitra.vcgamers.com/list-transaction' }
   : { nama: 'RierBux', uang: 'RierCoins', tautan: `https://rierbux.com/orders/${encodeURIComponent(p.rb ?? '')}` });
 

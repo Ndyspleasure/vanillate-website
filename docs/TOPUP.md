@@ -694,6 +694,25 @@ yang merujuk ke baris supplier di `topup_suppliers` (mis. **RierBux**). Skema `s
   mengubah tarif per 1 Robux sekaligus (`topup_custom_reprice_rate`).
 - **Biaya:** nol polling dan nol panggilan relay Sancay; satu kolom `supplier_id` di game dan pesanan.
 
+### 3t. Stok Akun Eragim
+
+`/admin/topup/eragim-akun`, khusus owner (keputusan pemilik 2026-12-31, bawaan mati). Tipe produk "Akun" di
+Eragim hanya boleh satu stok, jadi stoknya diisi di sini dan bot Eragim mengirim satu akun per unit yang dibeli.
+Satu **Data** untuk satu produk Eragim, satu catatan bernomor untuk satu akun. Aturan pengiriman dan
+penyimpanannya: `docs/eragim-bot.md` §12 di repo bot.
+
+- **Isi akun** disimpan terkunci di PostgreSQL VPS dan **tidak pernah terbaca di Supabase**. Di `bot_commands`
+  isinya tersandi dengan kunci sekali pakai antara halaman dan bot (`src/lib/topup/amplop.ts`, pasangan
+  `eragim/amplop.js` di repo bot). Dua berkas itu diubah bersamaan, kecocokannya dijaga `tests/topup-stok-akun.test.ts`.
+- **Tempelan** (`src/lib/topup/stok-akun.ts`): bila ada nomor, setiap nomor satu akun dan baris tanpa nomor ikut akun
+  di atasnya. Tanpa nomor, setiap baris satu akun. Teks sebelum nomor pertama ditolak, tidak ditebak.
+- **Terkunci**: akun sudah diambil untuk satu pesanan. Bila pesanannya berhenti, owner memeriksa chat lalu memilih
+  Tandai terkirim atau Kembalikan ke stok. Bot menolak selama pesanannya masih dikerjakan.
+- **Bot Eragim** (`/admin/topup/eragim`): pesanan akun punya tahap `kosong` (tombol Coba lagi, perintah
+  `sys.eragim.akun.ulang`) dan `akun`. Pesanan pertama selalu menunggu Setujui.
+- **Biaya**: satu `bot_commands` per tombol, dan jawabannya sudah membawa daftar terbaru. Tanpa polling dan tanpa
+  tabel Supabase baru. Hasilnya dikosongkan bot setelah dibaca.
+
 ## 4. Biaya sumber daya
 
 - **Tanpa polling latar.** Tidak ada cron yang memanggil Sancay atau Duitku.
