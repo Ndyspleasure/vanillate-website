@@ -1,0 +1,88 @@
+---
+// Top Up: Komputer VCGamers (khusus owner). Memasangkan komputer owner tempat VCGamers dibuka dan dipesan.
+// Yang dikirim hanya kunci publik komputernya. Dibaca hanya saat diminta. docs/TOPUP.md §3r.
+import AdminLayout from '@layouts/AdminLayout.astro';
+import AdminPageHeader from '@components/AdminPageHeader.astro';
+const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5';
+const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
+const BAGIAN = 'space-y-3 border-t border-ink-900/10 dark:border-cream-100/10 pt-6';
+---
+<AdminLayout title="Top Up: Komputer VCGamers" active="topup-komputer-vcgamers">
+  <AdminPageHeader eyebrow="Top Up" title="Komputer VCGamers" description="Pesanan VCGamers dikerjakan di Chrome pada komputermu yang selalu menyala. Bot di VPS hanya mengirim permintaannya." />
+  <div class="px-4 sm:px-6 lg:px-10 py-8 max-w-3xl space-y-6">
+    <p id="kunci" class={`hidden ${KOTAK} text-sm`}>Halaman ini hanya untuk owner, karena komputernya membelanjakan saldo VCGamers.</p>
+    <div id="isi" class="hidden space-y-6">
+      <p id="keadaan" class={`${KOTAK} text-sm font-semibold [overflow-wrap:anywhere]`} role="status">Memuat...</p>
+      <div class="flex flex-wrap items-center gap-3"><button id="segarkan" type="button" class={BTN}>Muat ulang</button><button id="lepas" type="button" class={`${BTN} hidden`}>Lepaskan komputer</button><a class="text-sm underline" href="/admin/topup/vcgamers/">Supplier VCGamers</a></div>
+
+      <section class={BAGIAN} aria-labelledby="c-judul">
+        <h2 id="c-judul" class="text-lg font-semibold">Cara memasang</h2>
+        <ol class="list-decimal pl-5 space-y-2 text-sm">
+          <li>Di komputer Windows yang selalu menyala, buka berkas VCGamers Lokal, lalu klik dua kali <strong>Pasang</strong> di folder <strong>eragim, lokal</strong>. Komputer itu perlu Google Chrome dan Node.js.</li>
+          <li>Login di jendela Chrome yang terbuka, lalu tutup jendela Chrome itu.</li>
+          <li>Salin kode dari jendela VCGamers Lokal, tempel di bawah, lalu tekan Pasangkan.</li>
+          <li>Bila akun VCGamers memakai PIN transaksi, klik dua kali <strong>Isi PIN</strong> di folder yang sama.</li>
+        </ol>
+        <p class="text-sm">Matikan mode tidur (sleep) di komputer itu. Selama komputernya mati, pesanan VCGamers menunggu dan kamu dikabari di Discord.</p>
+      </section>
+
+      <section class={BAGIAN} aria-labelledby="k-judul">
+        <h2 id="k-judul" class="text-lg font-semibold">Pasangkan komputer</h2>
+        <form id="pasang" class="space-y-3">
+          <label class="block text-sm" for="kode">Kode dari jendela VCGamers Lokal</label>
+          <textarea id="kode" rows="3" maxlength="200" spellcheck="false" autocomplete="off" class="w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm font-mono outline-none focus:border-amber-500 disabled:opacity-60"></textarea>
+          <button type="submit" class="rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-ink-900 hover:bg-amber-400 disabled:opacity-60">Pasangkan</button>
+        </form>
+        <p id="pesan" class="text-sm min-h-5" role="status"></p>
+        <p class="text-xs text-ink-500 dark:text-cream-300/60">Kode ini bukan sandi. Email, sandi, OTP, dan PIN VCGamers tetap di komputermu dan tidak pernah dikirim ke sini.</p>
+      </section>
+    </div>
+  </div>
+</AdminLayout>
+
+<script>
+  import { kirimPerintah } from '@/lib/dev-panel/client';
+  import { keadaanLokal, rapikanKode, type StatusVcg } from '@/lib/topup/vcgamers';
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const pesan = (t: string) => { el('pesan').textContent = t; };
+  let sibuk = false;
+
+  /** Satu aksi pada satu waktu. Kedua perintahnya menjawab dengan status terbaru. */
+  async function jalankan(aksi: 'status' | 'pasangkan', isi: Record<string, unknown>, sukses: string) {
+    if (sibuk) return false;
+    sibuk = true; pesan('Sebentar...');
+    el('isi').querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    try {
+      const o = await kirimPerintah<StatusVcg>(`sys.eragim.vcgamers.${aksi}`, isi);
+      if (!o.ok || !o.result?.produk) {
+        pesan(o.error ?? 'Data bot tidak terbaca. Coba lagi.');
+        if (aksi === 'status') el('keadaan').textContent = 'Keadaan komputer belum terbaca. Tekan Muat ulang.';
+        return false;
+      }
+      el('keadaan').textContent = keadaanLokal(o.result);
+      el('lepas').classList.toggle('hidden', !o.result.lokal?.sidik);
+      pesan(sukses);
+      return true;
+    } finally {
+      sibuk = false;
+      el('isi').querySelectorAll('button').forEach((b) => { b.disabled = false; });
+    }
+  }
+
+  document.addEventListener('admin:ready', (e) => {
+    if ((e as CustomEvent).detail?.role !== 'owner') { el('kunci').classList.remove('hidden'); return; }
+    el('isi').classList.remove('hidden');
+    el('segarkan').addEventListener('click', () => void jalankan('status', {}, ''));
+    el('lepas').addEventListener('click', () => {
+      if (confirm('Lepaskan komputer ini? Pesanan VCGamers menunggu sampai ada komputer yang dipasangkan lagi.')) void jalankan('pasangkan', { kunci: '' }, 'Komputer dilepas.');
+    });
+    el('pasang').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const kotak = el<HTMLTextAreaElement>('kode');
+      const kunci = rapikanKode(kotak.value);
+      if (!kunci) { pesan('Kodenya belum lengkap. Salin seluruh barisnya, sampai tanda = di akhir.'); kotak.focus(); return; }
+      if (await jalankan('pasangkan', { kunci }, 'Terpasang. Tunggu sampai 3 menit, lalu tekan Muat ulang.')) kotak.value = '';
+    });
+    void jalankan('status', {}, '');
+  });
+</script>
