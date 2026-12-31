@@ -1,0 +1,136 @@
+---
+// Top Up: Login Browser (khusus owner). Menampilkan browser Bot Eragim di VPS supaya owner login sendiri.
+// Email, sandi, dan OTP dikirim langsung ke VPS, tidak lewat database. docs/TOPUP.md §3r.
+import AdminLayout from '@layouts/AdminLayout.astro';
+import AdminPageHeader from '@components/AdminPageHeader.astro';
+const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5';
+const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
+const INPUT = 'w-full min-w-0 rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-base outline-none focus:border-amber-500 disabled:opacity-60';
+---
+
+<AdminLayout title="Top Up: Login Browser" active="topup-login-browser">
+  <AdminPageHeader eyebrow="Top Up" title="Login Browser" description="Layar di bawah adalah browser Bot Eragim di VPS. Login di sini satu kali, lalu ulangi hanya bila sesinya habis." />
+  <div class="px-4 sm:px-6 lg:px-10 py-8 max-w-5xl space-y-5">
+    <p id="kunci" class={`hidden ${KOTAK} text-sm`}>Halaman ini hanya untuk owner, karena akunnya memegang saldo VCGamers.</p>
+    <div id="isi" class="hidden space-y-5">
+      <ol id="cara" class={`${KOTAK} list-decimal pl-9 space-y-1 text-sm`}>
+        <li>Tekan Buka layar login, lalu tunggu halaman VCGamers tampil.</li>
+        <li>Ketuk kolom email di layar, tulis di kotak ketikan, lalu tekan Kirim. Ulangi untuk sandi.</li>
+        <li>Selesaikan reCAPTCHA dan OTP. Layar menutup sendiri setelah login berhasil.</li>
+      </ol>
+      <div class="flex flex-wrap items-center gap-3"><button id="buka" type="button" class="rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-ink-900 hover:bg-amber-400 disabled:opacity-60">Buka layar login</button><a class="text-sm underline" href="/admin/topup/vcgamers/">Supplier VCGamers</a></div>
+      <p id="pesan" class="text-sm min-h-5" role="status"></p>
+      <div id="layar" class="hidden space-y-3">
+        <canvas id="gambar" tabindex="0" aria-label="Layar browser bot. Ketuk untuk mengeklik." class="block w-full touch-pan-y rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100 outline-none focus:border-amber-500"></canvas>
+        <form id="ketik" class="flex gap-2" autocomplete="off">
+          <label class="sr-only" for="teks">Ketikan untuk layar bot</label>
+          <input id="teks" type="text" maxlength="200" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" class={INPUT} placeholder="Ketuk kolom di layar, lalu tulis di sini" />
+          <button type="submit" class={BTN}>Kirim</button>
+        </form>
+        <label class="flex items-center gap-2 text-sm"><input id="samar" type="checkbox" class="h-4 w-4" />Samarkan ketikan</label>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" data-k="Backspace" class={BTN}>Hapus huruf</button><button type="button" data-k="Tab" class={BTN}>Kolom berikutnya</button><button type="button" data-k="Enter" class={BTN}>Enter</button>
+          <button type="button" data-gulir="-300" class={BTN}>Gulir ke atas</button><button type="button" data-gulir="300" class={BTN}>Gulir ke bawah</button><button type="button" id="muat" class={BTN}>Muat ulang layar</button>
+        </div>
+      </div>
+      <p class="text-xs text-ink-500 dark:text-cream-300/60">Yang kamu ketik dikirim langsung ke VPS dan tidak disimpan di CMS, database, atau log. Pakai email dan sandi VCGamers, karena masuk lewat Google atau situs lain diblokir di layar ini.</p>
+    </div>
+  </div>
+</AdminLayout>
+
+<script>
+  import { kirimPerintah } from '@/lib/dev-panel/client';
+  import { sebabLogin, titik, type StatusVcg } from '@/lib/topup/vcgamers';
+
+  const ALAMAT = (import.meta.env.PUBLIC_VCGAMERS_LOGIN_URL as string | undefined) || 'wss://vcgamers-login.vanillate.id';
+  const TUNGGU_MS = 3 * 60_000;
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const pesan = (t: string) => { el('pesan').textContent = t; };
+  const b64 = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b)));
+  let ws: WebSocket | null = null;
+  let sampai = 0;
+
+  document.addEventListener('admin:ready', (e) => {
+    if ((e as CustomEvent).detail?.role !== 'owner') { el('kunci').classList.remove('hidden'); return; }
+    el('isi').classList.remove('hidden');
+    el('buka').addEventListener('click', () => void buka());
+    const gambar = el<HTMLCanvasElement>('gambar'), teks = el<HTMLInputElement>('teks');
+    const di = (ev: MouseEvent) => titik(ev.clientX, ev.clientY, gambar.getBoundingClientRect(), { lebar: gambar.width, tinggi: gambar.height });
+    gambar.addEventListener('click', (ev) => kirim({ t: 'klik', ...di(ev) }));
+    gambar.addEventListener('wheel', (ev) => { ev.preventDefault(); kirim({ t: 'gulir', ...di(ev), dy: ev.deltaY }); }, { passive: false });
+    // Di komputer, setelah mengeklik kolom di layar bisa langsung mengetik.
+    gambar.addEventListener('keydown', (ev) => {
+      if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      if (ev.key.length === 1) kirim({ t: 'teks', teks: ev.key }); else if (!['Shift', 'CapsLock'].includes(ev.key)) kirim({ t: 'tombol', k: ev.key }); else return;
+      ev.preventDefault();
+    });
+    gambar.addEventListener('paste', (ev) => { const t = ev.clipboardData?.getData('text'); if (t) kirim({ t: 'teks', teks: t }); ev.preventDefault(); });
+    el('ketik').addEventListener('submit', (ev) => { ev.preventDefault(); if (teks.value && kirim({ t: 'teks', teks: teks.value })) teks.value = ''; });
+    el('samar').addEventListener('change', () => { teks.type = el<HTMLInputElement>('samar').checked ? 'password' : 'text'; });
+    el('muat').addEventListener('click', () => kirim({ t: 'muat' }));
+    el('layar').querySelectorAll<HTMLButtonElement>('[data-k]').forEach((b) => b.addEventListener('click', () => kirim({ t: 'tombol', k: b.dataset.k })));
+    el('layar').querySelectorAll<HTMLButtonElement>('[data-gulir]').forEach((b) => b.addEventListener('click', () => kirim({ t: 'gulir', x: gambar.width / 2, y: gambar.height / 2, dy: Number(b.dataset.gulir) })));
+  });
+
+  function kirim(o: Record<string, unknown>) {
+    if (ws?.readyState !== WebSocket.OPEN) return false;
+    ws.send(JSON.stringify(o));
+    return true;
+  }
+
+  async function buka() {
+    const tombol = el<HTMLButtonElement>('buka');
+    tombol.disabled = true;
+    pesan('Meminta bot membuka layar...');
+    try {
+      // Kunci rahasianya tetap di halaman ini dan hilang saat halaman ditutup. Database hanya memegang kunci publik.
+      const k = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
+      const o = await kirimPerintah<{ pada: number }>('sys.eragim.vcgamers.login', { kunci: b64(await crypto.subtle.exportKey('raw', k.publicKey)) });
+      if (!o.ok || !o.result?.pada) { pesan(o.error ?? 'Permintaan gagal. Coba lagi.'); return; }
+      const batas = Date.now() + TUNGGU_MS;
+      sampai = 0;
+      let pernah = false;
+      pesan('Menunggu bot membuka VCGamers. Bisa sampai 3 menit bila bot sedang memproses pesanan.');
+      // Sambungan yang putus disambung lagi, misalnya setelah pindah ke aplikasi OTP di HP.
+      while (Date.now() < (sampai || batas)) {
+        const h = await sambung(k.privateKey);
+        if (h === 'selesai') { pesan('Login berhasil. Bot bisa memesan di VCGamers, tanpa restart.'); return; }
+        if (h === 'habis') { pesan('Waktu login habis. Buka lagi layarnya.'); return; }
+        if (h === 'diganti') { pesan('Layar ini dibuka di tab lain.'); return; }
+        if (h === 'putus') { pernah = true; pesan('Sambungan terputus, menyambung lagi...'); }
+        else if (pernah && sampai) break; // bot sudah menutup layarnya
+        await new Promise((r) => setTimeout(r, pernah ? 1_000 : 3_000));
+      }
+      const st = await kirimPerintah<StatusVcg>('sys.eragim.vcgamers.status');
+      pesan(sebabLogin(st.result, o.result.pada));
+    } finally { el('layar').classList.add('hidden'); el<HTMLInputElement>('teks').value = ''; tombol.disabled = false; }
+  }
+
+  type Hasil = 'selesai' | 'habis' | 'diganti' | 'putus' | 'gagal';
+  function sambung(rahasia: CryptoKey) {
+    return new Promise<Hasil>((selesai) => {
+      const s = new WebSocket(ALAMAT);
+      s.binaryType = 'arraybuffer';
+      const gambar = el<HTMLCanvasElement>('gambar');
+      let hasil: Hasil = 'gagal';
+      s.onclose = (ev) => { if (ws === s) ws = null; selesai(ev.code === 4002 ? 'diganti' : hasil); };
+      s.onmessage = async (ev) => {
+        if (typeof ev.data !== 'string') {
+          const b = await createImageBitmap(new Blob([ev.data], { type: 'image/jpeg' })).catch(() => null);
+          if (!b) return;
+          if (gambar.width !== b.width || gambar.height !== b.height) { gambar.width = b.width; gambar.height = b.height; }
+          gambar.getContext('2d')!.drawImage(b, 0, 0); b.close();
+          return;
+        }
+        const m = JSON.parse(ev.data);
+        if (m.t === 'tanya') s.send(JSON.stringify({ t: 'jawab', tanda: b64(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, rahasia, new TextEncoder().encode(`vcgamers-login:${m.nonce}`))) }));
+        else if (m.t === 'siap') {
+          ws = s; hasil = 'putus'; sampai = m.sampai;
+          el('layar').classList.remove('hidden');
+          pesan(`Tersambung. Selesaikan login sebelum ${new Date(sampai).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}.`);
+          kirim({ t: 'ukuran', lebar: gambar.clientWidth, tinggi: Math.round(window.innerHeight * 0.75) });
+        } else if (m.t === 'selesai' || m.t === 'habis') hasil = m.t;
+      };
+    });
+  }
+</script>

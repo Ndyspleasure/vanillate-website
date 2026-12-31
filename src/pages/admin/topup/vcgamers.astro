@@ -1,0 +1,145 @@
+---
+// Top Up: Supplier VCGamers (khusus owner). Menyambungkan produk Eragim ke variasi VCGamers Mitra yang
+// dibeli Bot Eragim lewat halaman web. Datanya dibaca lewat bot_commands, hanya saat diminta.
+// docs/TOPUP.md §3r, aturan: docs/eragim-bot.md §11 di repo bot.
+import AdminLayout from '@layouts/AdminLayout.astro';
+import AdminPageHeader from '@components/AdminPageHeader.astro';
+import AlatDaftar from '@components/AlatDaftar.astro';
+const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5';
+const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
+const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
+const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500 disabled:opacity-60';
+const BAGIAN = 'space-y-4 border-t border-ink-900/10 dark:border-cream-100/10 pt-6';
+---
+
+<AdminLayout title="Top Up: Supplier VCGamers" active="topup-vcgamers">
+  <AdminPageHeader eyebrow="Top Up" title="Supplier VCGamers" description="Produk Eragim yang kamu sambungkan di sini dibelikan Bot Eragim di VCGamers Mitra, lalu ditandai dikirim setelah statusnya Berhasil." />
+  <div class="px-6 lg:px-10 py-8 max-w-4xl space-y-6">
+    <p id="kunci" class={`hidden ${KOTAK} text-sm`}>Halaman ini hanya untuk owner, karena bot membelanjakan saldo VCGamers.</p>
+    <div id="isi" class="hidden space-y-6">
+      <div id="muat"></div>
+      <div id="badan" class="hidden space-y-6">
+        <p id="keadaan" class={`${KOTAK} text-sm font-semibold [overflow-wrap:anywhere]`}></p>
+        <label id="izin-kotak" class={`${KOTAK} flex items-start gap-3 text-sm`}><input id="izin" type="checkbox" class="mt-1 h-4 w-4 shrink-0" /><span>VCGamers sudah mengizinkan akun saya memakai bot secara tertulis. Ketentuan mereka melarang bot tanpa izin, dan akun yang melanggar bisa diblokir bersama saldonya.</span></label>
+        <div class="flex flex-wrap items-center gap-3"><button id="sakelar" type="button" class={BTN}></button><button id="segarkan" type="button" class={BTN}>Muat ulang</button><a class="text-sm underline" href="/admin/topup/login-browser/">Login Browser</a><a class="text-sm underline" href="/admin/topup/eragim/">Mode dan persetujuan</a><a class="text-sm underline" href="/admin/topup/batas-belanja/">Batas belanja</a></div>
+        <p id="pesan" class="text-sm min-h-5" role="status"></p>
+
+        <section id="sambung" class={BAGIAN} aria-labelledby="s-judul">
+          <div><h2 id="s-judul" class="text-lg font-semibold">Sambungkan produk</h2><p class="text-sm">Hanya produk yang diisi lewat ID akun, satu barang per pesanan. Voucher dan produk via Login tetap kamu proses sendiri.</p></div>
+          <div class={`${KOTAK} space-y-4`}>
+            <div><label class="block text-sm mb-1" for="nama">1. Nama produk di Eragim, harus persis</label><input id="nama" list="belum" maxlength="200" autocomplete="off" class={INPUT} placeholder="Contoh: 86 Diamonds Mobile Legends" /><datalist id="belum"></datalist></div>
+            <form id="baca"><label class="block text-sm mb-1" for="tautan">2. Alamat halaman produk di VCGamers Mitra</label><div class="flex gap-2"><input id="tautan" type="url" maxlength="300" autocomplete="off" class={INPUT} placeholder="https://mitra.vcgamers.com/transaction-form?q=..." /><button type="submit" class={BTN}>Baca</button></div></form>
+            <p id="baca-info" class="text-sm [overflow-wrap:anywhere]"></p>
+            <form id="cari" class="hidden"><label class="block text-sm mb-1" for="q">3. Variasi</label><div class="flex gap-2"><input id="q" type="search" maxlength="100" autocomplete="off" class={INPUT} placeholder="Contoh: 86 diamonds" /><button type="submit" class={BTN}>Cari</button></div></form>
+            <AlatDaftar id="v" label="Saring hasil" contoh="Nama variasi atau region" />
+            <div id="variasi"></div>
+          </div>
+        </section>
+        <section class={BAGIAN} aria-labelledby="p-judul">
+          <h2 id="p-judul" class="text-lg font-semibold">Sudah tersambung</h2>
+          <AlatDaftar id="p" label="Cari sambungan" contoh="Nama produk atau variasi" />
+          <div id="produk"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+</AdminLayout>
+
+<script>
+  import { esc, stateBlock } from '@/lib/admin-ui';
+  import { kirimPerintah } from '@/lib/dev-panel/client';
+  import { rp } from '@/lib/topup/admin';
+  import { buatDaftar } from '@/lib/topup/daftar-cari';
+  import { keadaanBaca, keadaanVcg, type HasilVariasi, type SambunganVcg, type StatusVcg, type VariasiVcg } from '@/lib/topup/vcgamers';
+
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const pesan = (t: string) => { el('pesan').textContent = t; };
+  const KECIL = 'text-xs text-ink-500 dark:text-cream-300/60';
+  const TOMBOL = 'rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-60';
+  let s: StatusVcg | null = null;
+  let hasil: HasilVariasi | null = null;
+  let sibuk = false;
+
+  const isiVariasi = buatDaftar<VariasiVcg>('v', 'variasi', (x) => `${x.item} ${x.grup}`, (x) => `<li class="py-3 flex items-center gap-3"><div class="min-w-0 flex-1 [overflow-wrap:anywhere]"><p class="font-medium">${esc(x.item)}</p><p class="${KECIL}">${esc(x.grup)}. Modal ${rp(x.harga)}${x.aktif ? '' : '. Tidak bisa dipesan sekarang'}</p></div>
+      <button type="button" data-id="${esc(x.id)}" aria-label="Sambungkan ${esc(x.item)}, ${rp(x.harga)}" class="${TOMBOL} bg-amber-500 text-ink-900 hover:bg-amber-400">Sambungkan</button></li>`, 'Tidak ada variasi yang cocok.', kunci);
+  const isiProduk = buatDaftar<SambunganVcg>('p', 'produk', (x) => `${x.nama} ${x.item} ${x.kategori}`, (x) => `<li class="py-3 flex items-center gap-3"><div class="min-w-0 flex-1 [overflow-wrap:anywhere]"><p class="font-medium">${esc(x.nama)}</p><p class="${KECIL}">${esc(x.item)}, ${esc(x.kategori)}</p></div>
+      <button type="button" data-lepas="${esc(x.nama)}" aria-label="Lepaskan ${esc(x.nama)}" class="${TOMBOL} border border-ink-900/15 dark:border-cream-100/15">Lepaskan</button></li>`, 'Belum ada produk yang disambungkan.', kunci);
+
+  document.addEventListener('admin:ready', (e) => {
+    if ((e as CustomEvent).detail?.role !== 'owner') { el('kunci').classList.remove('hidden'); return; }
+    el('isi').classList.remove('hidden');
+    el('segarkan').addEventListener('click', () => void jalankan('Memuat...', 'status', {}, ''));
+    el('izin').addEventListener('change', kunci);
+    el('sakelar').addEventListener('click', () => {
+      const aktif = !s?.aktif;
+      void jalankan('Menyimpan...', 'set', { aktif: aktif ? 'ya' : 'tidak', izin: el<HTMLInputElement>('izin').checked }, aktif ? 'VCGamers dinyalakan.' : 'VCGamers dimatikan.');
+    });
+    el('baca').addEventListener('submit', (ev) => {
+      ev.preventDefault(); hasil = null; isiVariasi([]);
+      void jalankan('Mengirim...', 'baca', { tautan: el<HTMLInputElement>('tautan').value.trim() }, 'Permintaan terkirim.');
+    });
+    el('cari').addEventListener('submit', (ev) => { ev.preventDefault(); void cari(); });
+    el('variasi').addEventListener('click', (ev) => {
+      const id = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-id]')?.dataset.id;
+      const x = hasil?.variasi.find((y) => y.id === id);
+      const nama = el<HTMLInputElement>('nama').value.trim();
+      if (!x || !hasil) return;
+      if (!nama) { pesan('Isi nama produk di Eragim dulu.'); el('nama').focus(); return; }
+      if (confirm(`Pesanan "${nama}" akan dibelikan ${x.item}, ${hasil.kategori}, ${x.grup}, modal ${rp(x.harga)}. Sudah benar?`)) void jalankan('Menyimpan...', 'map', { nama, q: hasil.q, region: hasil.region, id: x.id, item: x.item }, `${nama} tersambung.`);
+    });
+    el('produk').addEventListener('click', (ev) => {
+      const nama = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-lepas]')?.dataset.lepas;
+      if (nama && confirm(`Lepaskan "${nama}"? Pesanan barunya hanya dikabarkan di Discord.`)) void jalankan('Menyimpan...', 'map', { nama }, `${nama} dilepas.`);
+    });
+    el('muat').innerHTML = stateBlock('loading', '');
+    void jalankan('', 'status', {}, '');
+  });
+
+  function kunci() {
+    const siap = Boolean(s && keadaanVcg(s).siap);
+    el('badan').querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
+      b.disabled = sibuk || b.hasAttribute('data-habis') || (b.id === 'sakelar' && !s?.aktif && (!siap || !el<HTMLInputElement>('izin').checked));
+    });
+  }
+
+  /** Satu aksi pada satu waktu. Semua perintah ini menjawab dengan status terbaru. */
+  async function jalankan(teks: string, aksi: string, isi: Record<string, unknown>, sukses: string) {
+    if (sibuk) return;
+    sibuk = true; pesan(teks); kunci();
+    try {
+      const o = await kirimPerintah<StatusVcg>(`sys.eragim.vcgamers.${aksi}`, isi);
+      if (o.ok && o.result?.produk) { tampil(o.result); pesan(sukses); return; }
+      const galat = o.error ?? 'Data bot tidak terbaca. Coba muat ulang.';
+      if (!s) el('muat').innerHTML = `${stateBlock('error', galat)}<p class="text-center"><a class="text-sm underline" href="">Coba lagi</a></p>`;
+      pesan(galat);
+    } finally { sibuk = false; kunci(); }
+  }
+
+  async function cari() {
+    if (sibuk) return;
+    sibuk = true; pesan('Mencari...'); kunci();
+    try {
+      const o = await kirimPerintah<HasilVariasi>('sys.eragim.vcgamers.variasi', { cari: el<HTMLInputElement>('q').value.trim() });
+      if (!o.ok || !o.result?.variasi) { pesan(o.error ?? 'Pencarian gagal. Coba lagi.'); return; }
+      hasil = o.result;
+      el<HTMLInputElement>('v-q').value = '';
+      isiVariasi(hasil.variasi);
+      if (!hasil.variasi.length) el('variasi').innerHTML = stateBlock('empty', 'Tidak ada variasi yang cocok.');
+      pesan(hasil.jumlah > hasil.variasi.length ? `Menampilkan ${hasil.variasi.length} dari ${hasil.jumlah}. Tulis nama yang lebih lengkap.` : '');
+    } finally { sibuk = false; kunci(); }
+  }
+
+  function tampil(x: StatusVcg) {
+    s = x;
+    el('muat').innerHTML = '';
+    el('badan').classList.remove('hidden');
+    el('keadaan').textContent = keadaanVcg(x).teks;
+    el('izin-kotak').classList.toggle('hidden', x.aktif);
+    el('sakelar').textContent = x.aktif ? 'Matikan VCGamers' : 'Nyalakan VCGamers';
+    el('sambung').classList.toggle('hidden', !x.aktif);
+    el('belum').innerHTML = x.belum.map((n) => `<option value="${esc(n)}"></option>`).join('');
+    el('baca-info').textContent = keadaanBaca(x.baca);
+    el('cari').classList.toggle('hidden', !x.baca || x.baca.menunggu || !x.baca.kategori);
+    isiProduk(x.produk);
+  }
+</script>

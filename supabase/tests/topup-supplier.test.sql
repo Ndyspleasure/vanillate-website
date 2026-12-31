@@ -584,6 +584,7 @@ do $$ begin
   -- Owner pun tidak boleh melewati jalur bot dari browser.
   perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000b0a1"}', true);
   perform pg_temp.ditolak('select public.topup_outside_bot(''{}'')');
+  perform pg_temp.ditolak('select public.topup_outside_bot_vcgamers(''{}'')');
   perform pg_temp.ditolak('select public.topup_outside_insert(''{}'', null)');
 end $$;
 reset role;
@@ -610,6 +611,17 @@ begin
   r := public.topup_outside_bot(p || jsonb_build_object('platform_ref', 'ERG/TR-BOT2', 'supplier_ref', 'RB-BOT2', 'coins', 999999999, 'request_id', gen_random_uuid()));
   if (r->>'ok')::boolean then raise exception 'GAGAL: bot melewati saldo'; end if;
   if (select coins from public.topup_suppliers where id = s.id) <> x.coins then raise exception 'GAGAL: saldo berubah'; end if;
+  -- VCGamers: terdaftar sekali walau SQL diulang, saldo kosong ditolak, lalu hanya saldonya yang terpotong.
+  p := p || jsonb_build_object('platform_ref', 'ERG/TR-BOT3', 'supplier_ref', 'TRX-1', 'game', 'Mobile Legends', 'request_id', gen_random_uuid());
+  r := public.topup_outside_bot_vcgamers(p);
+  if (r->>'ok')::boolean then raise exception 'GAGAL: saldo VCGamers kosong diterima'; end if;
+  if (select count(*) from public.topup_suppliers where name = 'VCGamers Mitra' and unit = 'Rp' and not auto and not direct) <> 1 then raise exception 'GAGAL: supplier VCGamers Mitra'; end if;
+  update public.topup_suppliers set coins = 1000, value = 1000 where name = 'VCGamers Mitra';
+  r := public.topup_outside_bot_vcgamers(p);
+  if not (r->>'ok')::boolean then raise exception 'GAGAL: bot mencatat VCGamers: %', r; end if;
+  if (select coins from public.topup_suppliers where name = 'VCGamers Mitra') <> 990 or (select coins from public.topup_suppliers where id = s.id) <> x.coins then raise exception 'GAGAL: saldo VCGamers'; end if;
+  if (select game from public.topup_outside_orders where id = (r->>'id')::bigint) <> 'Mobile Legends' then raise exception 'GAGAL: game VCGamers'; end if;
+  if not (public.topup_outside_bot_vcgamers(p)->>'repeat')::boolean then raise exception 'GAGAL: VCGamers dobel'; end if;
   raise notice 'LULUS: dicatat bot Eragim';
 end $$;
 reset role;
