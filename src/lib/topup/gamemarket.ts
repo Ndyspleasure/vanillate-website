@@ -1,6 +1,8 @@
 // Bot GameMarket di CMS: teks tampilan untuk hasil perintah `sys.gamemarket.*` (docs/TOPUP.md §3p).
 // Aturan pembelian ada di repo bot (gamemarket/proses.js), di sini hanya menerjemahkan keadaannya.
 
+import { kalimatKurang, type Beli } from './batas.ts';
+
 export interface PesananGm {
   ref: string; robux: number; usd: number; username: string | null; bersih: number | null; total: number | null;
   tahap: string; alasan: string | null; galat: string | null; rb: string | null; dibayar: boolean;
@@ -8,7 +10,7 @@ export interface PesananGm {
 export interface StatusGm {
   mode: 'mati' | 'setuju' | 'otomatis'; kurs: number | null; potongan: number; listing: number;
   hidupPada: number | null; rierbuxHenti: string | null;
-  beli: { kurang: string[]; batasHarian: number; batasPesanan: number } | null;
+  beli: Beli | null;
   terpakai: number; selesai: number; minSelesai: number; pesanan: PesananGm[];
 }
 export interface ListingGm {
@@ -40,7 +42,7 @@ const LAMA_MS = 15 * 60_000;
 /** Satu kalimat keadaan bot, dan apakah pembelian bisa dinyalakan. */
 export function keadaan(s: StatusGm, kini = Date.now()): { teks: string; siap: boolean } {
   if (!s.beli) return { teks: 'Bot GameMarket belum berjalan di VPS.', siap: false };
-  if (s.beli.kurang.length) return { teks: `Pembelian belum bisa dinyalakan. Isi dulu di .env VPS: ${s.beli.kurang.join(', ')}.`, siap: false };
+  if (s.beli.kurang.length) return { teks: `Pembelian belum bisa dinyalakan. ${kalimatKurang(s.beli.kurang)}`, siap: false };
   if (!s.kurs) return { teks: 'Pembelian belum bisa dinyalakan. Isi kurs dolar di Listing & Kurs.', siap: false };
   if (!s.hidupPada || kini - s.hidupPada > LAMA_MS) return { teks: 'Bot GameMarket tidak memberi kabar lebih dari 15 menit. Periksa prosesnya di VPS.', siap: true };
   if (s.rierbuxHenti) return { teks: `Pembelian berhenti: ${s.rierbuxHenti} Setelah diperbaiki, restart bot GameMarket.`, siap: true };

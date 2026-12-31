@@ -634,6 +634,9 @@ kelompok **Marketplace Eragim** dan **Marketplace GameMarket**. Khusus owner, ba
 - Aturan pembelian dan pengamannya: `docs/gamemarket-bot.md` di repo bot. API key hanya di `.env` VPS.
 - **Biaya:** satu baris `bot_commands` per muat atau aksi, tanpa polling dan tanpa tabel.
 - Pesanan selesai belum tercatat otomatis, jadi catat di Pesanan Luar.
+- **Batas belanja** (pemilik, 2026-12-31) diisi di halaman Bot GameMarket dan Bot Eragim, masing-masing dengan
+  angka sendiri: `sys.gamemarket.batas` dan `sys.eragim.batas`. Angkanya mengalahkan `.env`, disimpan di berkas
+  VPS, dan berlaku tanpa restart. Formulirnya `BatasBelanja.astro` dan `lib/topup/batas.ts`.
 
 ## 4. Biaya sumber daya
 
