@@ -243,8 +243,9 @@ async function runImport(io: IO, job: Job): Promise<JobOutcome> {
 
 async function runSyncAll(io: IO, p: Record<string, any>): Promise<JobOutcome> {
   const offset = Number(p.offset) || 0;
-  // only_active = game yang dijual beserta sumber harganya (anggota Gabung Pack).
-  const filter = (p.only_active ? '&or=(active.eq.true,merge_into.not.is.null)' : '') + CATEGORY_FILTER;
+  // only_active = game Sancay yang dijual beserta sumber harganya (anggota Gabung Pack).
+  // Game supplier luar (supplier_id non-null) tidak disinkron dari Sancay.
+  const filter = (p.only_active ? '&or=(active.eq.true,merge_into.not.is.null)' : '') + '&supplier_id=is.null' + CATEGORY_FILTER;
   const games = await io.select(`topup_games?select=slug${filter}&order=slug&offset=${offset}&limit=${LIMITS.syncGames}`);
   const report = { synced: 0, failed: [] as unknown[], new: 0, cost_changed: 0, stock_changed: 0, gone: 0 };
   const start = Date.now();

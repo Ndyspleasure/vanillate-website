@@ -105,6 +105,7 @@ const PANDUAN: [RegExp, string][] = [
   [/free fire/, 'Ketuk foto profil di lobi game. ID berupa angka di bawah nama akunmu.'],
   [/pubg mobile/, 'Buka profil di game. ID berupa angka di dekat nama akunmu.'],
   [/^(genshin impact|honkai: star rail|zenless zone zero)/, 'UID berupa angka di pojok layar saat bermain. Pilih server yang sama dengan akunmu.'],
+  [/^roblox(?!.*gift card)/, 'Tulis Username Roblox (bukan Display Name), diawali huruf atau angka tanpa tanda @. Pastikan ejaan benar sebelum membayar.'],
 ];
 export function panduanId(namaGame: string, adaIsian: boolean): string {
   if (!adaIsian) return '';
