@@ -1,6 +1,8 @@
 // Bot Eragim di CMS: teks tampilan untuk hasil perintah `sys.eragim.*` (docs/TOPUP.md §3o).
 // Aturan pembelian ada di repo bot (eragim/proses.js), di sini hanya menerjemahkan keadaannya.
 
+import { kalimatKurang, type Beli } from './batas.ts';
+
 export interface PesananBot {
   ref: string; judul?: string; robux: number; username: string | null; bersih: number; total: number | null;
   tahap: string; alasan: string | null; catatan?: string | null; rb: string | null; sejak: number; dibayar: boolean;
@@ -23,7 +25,7 @@ export interface StatusBot {
   /** Kosong bila bot utama di VPS belum memuat fitur gift. */
   gift?: GiftBot;
   mode: 'mati' | 'setuju' | 'otomatis'; hidupPada: number | null; rierbuxHenti: string | null;
-  beli: { kurang: string[]; batasHarian: number; batasPesanan: number } | null;
+  beli: Beli | null;
   terpakai: number; selesai: number; minSelesai: number; pesanan: PesananBot[];
 }
 
@@ -87,7 +89,7 @@ const LAMA_MS = 15 * 60_000;
 export function keadaan(s: StatusBot, kini = Date.now()): { teks: string; siap: boolean } {
   if (!s.beli) return { teks: 'Bot Eragim versi baru belum berjalan di VPS.', siap: false };
   if (!s.hidupPada || kini - s.hidupPada > LAMA_MS) return { teks: 'Bot Eragim tidak memberi kabar lebih dari 15 menit. Periksa prosesnya di VPS.', siap: true };
-  if (s.beli.kurang.length) return { teks: `Pembelian belum bisa dinyalakan. Isi dulu di .env VPS: ${s.beli.kurang.join(', ')}.`, siap: false };
+  if (s.beli.kurang.length) return { teks: `Pembelian belum bisa dinyalakan. ${kalimatKurang(s.beli.kurang)}`, siap: false };
   if (s.rierbuxHenti) return { teks: `Pembelian berhenti: ${s.rierbuxHenti} Setelah diperbaiki, restart bot Eragim.`, siap: true };
   return { teks: 'Bot Eragim berjalan.', siap: true };
 }

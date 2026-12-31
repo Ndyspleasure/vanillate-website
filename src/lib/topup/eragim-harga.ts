@@ -36,7 +36,7 @@ const LAMA_MS = 15 * 60_000;
 /** Satu kalimat keadaan, dan apakah harga otomatis bisa dinyalakan. */
 export function keadaanHarga(s: StatusHarga, kini = Date.now()): { teks: string; siap: boolean } {
   if (!s.siap) return { teks: 'Bot Eragim di VPS belum memuat harga otomatis. Jalankan Update & Restart, lalu Restart bot Eragim.', siap: false };
-  if (s.kurang.length) return { teks: `Belum bisa dinyalakan. Isi dulu di .env VPS: ${s.kurang.join(', ')}.`, siap: false };
+  if (s.kurang.length) return { teks: `Belum bisa dinyalakan. ${s.kurang.every((x) => x.includes('_BATAS_')) ? 'Isi Batas belanja dulu di halaman Bot Eragim.' : `Isi dulu di .env VPS: ${s.kurang.join(', ')}.`}`, siap: false };
   if (s.henti) return { teks: `Harga otomatis berhenti. ${s.henti} Setelah diperiksa, restart bot Eragim.`, siap: true };
   if (!s.hidupPada || kini - s.hidupPada > LAMA_MS) return { teks: 'Bot Eragim tidak memberi kabar lebih dari 15 menit. Periksa prosesnya di VPS.', siap: true };
   if (s.mode === 'mati') return { teks: 'Harga otomatis mati. Tidak ada harga yang dipantau atau diganti.', siap: true };
