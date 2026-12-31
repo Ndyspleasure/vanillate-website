@@ -152,6 +152,7 @@ set client_min_messages = warning;
 \i supabase/topup.sql
 \i supabase/topup-supplier.sql
 \i supabase/topup-supplier-store.sql
+delete from public.topup_supplier_ledger where invoice = 'VT261231RB000001';
 delete from public.topup_games where slug = 'roblox-via-username-test';
 delete from public.topup_orders where invoice = 'VT261231RB000001';
 set client_min_messages = notice;
