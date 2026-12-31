@@ -663,12 +663,13 @@ izin tertulis dari VCGamers, dan daftar produk Eragim yang dibelikan variasi VCG
 pesanan tetap di Bot Eragim, batasnya tetap di Batas Belanja. Aturan: `docs/eragim-bot.md` §11 di repo bot.
 
 - Perintah `sys.eragim.vcgamers.status`, `.set`, `.baca`, `.variasi`, `.map`. Bot membaca satu halaman produk
-  hanya saat diminta. PIN VCGamers hanya di `.env` VPS.
+  hanya saat diminta.
 - Pesanan selesai dicatat lewat RPC `topup_outside_bot_vcgamers` (hanya `service_role`). Supplier
   `VCGamers Mitra` didaftarkan SQL yang sama dengan saldo 0, lalu diisi owner di halaman Supplier.
-- **Login Browser** `/admin/topup/login-browser`: menampilkan browser bot di VPS supaya owner login sendiri.
-  Hanya kunci publik sekali pakai yang lewat `bot_commands` (`.login`). Ketikan lewat WebSocket
-  `wss://vcgamers-login.vanillate.id` langsung ke VPS, tidak pernah disimpan. Pengamannya: `docs/eragim-bot.md` §11.2a.
+- **Komputer VCGamers** `/admin/topup/komputer-vcgamers` (keputusan pemilik 2027-01-01, pengganti Login Browser):
+  VCGamers dibuka dan dipesan di komputer owner, bukan di VPS. Halaman ini memasangkan komputernya
+  (`.pasangkan`, hanya kunci publik) dan menampilkan apakah komputernya tersambung dan sudah login. Sandi,
+  OTP, sesi, dan PIN tidak pernah keluar dari komputer itu. Pengamannya: `docs/eragim-bot.md` §11.2.
 - **Biaya:** satu baris `bot_commands` per muat atau aksi, tanpa polling dan tanpa tabel.
 
 ### 3s. Produk toko dari supplier luar Sancay (contoh: Roblox via Username, RierBux)
