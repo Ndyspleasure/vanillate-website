@@ -68,7 +68,7 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
   import { kirimPerintah } from '@/lib/dev-panel/client';
   import { rp } from '@/lib/topup/admin';
   import { buatDaftar } from '@/lib/topup/daftar-cari';
-  import { gabungStatus, judulPesanan, keadaan, keadaanAi, keadaanGift, labelTahap, type BarangCari, type PesananBot, type StatusBot, type StatusRingkas } from '@/lib/topup/eragim';
+  import { gabungStatus, judulPesanan, keadaan, keadaanAi, keadaanGift, labelTahap, tokoPesanan, type BarangCari, type PesananBot, type StatusBot, type StatusRingkas } from '@/lib/topup/eragim';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   // Ditulis di atas dan di bagian Gift, supaya terlihat dari tombol mana pun.
@@ -217,13 +217,14 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
 
   function baris(p: PesananBot) {
     const redup = 'text-xs text-ink-500 dark:text-cream-300/60';
+    const t = tokoPesanan(p);
     const rincian = [p.username ? `Username ${esc(p.username)}` : '', p.total === null ? `Pendapatan bersih ${rp(p.bersih)}` : `Modal ${rp(p.total)}, pendapatan bersih ${rp(p.bersih)}`].filter(Boolean).join('. ');
     return `<li class="py-4 flex flex-wrap items-start gap-3"><div class="min-w-0 flex-1 basis-60 [overflow-wrap:anywhere]">
         <p class="font-medium">${esc(judulPesanan(p))} <span class="${redup}">${esc(p.ref)}</span></p>
-        <p>${esc(labelTahap(p.tahap))}</p><p class="${redup}">${rincian}</p>
+        <p>${esc(labelTahap(p.tahap, t.nama))}</p><p class="${redup}">${rincian}</p>
         ${p.alasan || p.catatan ? `<p class="mt-1">${esc(p.alasan || p.catatan)}</p>` : ''}
-        ${p.tahap === 'henti' ? `<p class="mt-1">${p.dibayar ? 'RierCoins mungkin sudah terpotong. Periksa RierBux sebelum membeli lagi.' : 'Bot tidak membayar apa pun untuk pesanan ini.'}</p>` : ''}
-        ${p.rb ? `<a class="inline-block py-1 underline" target="_blank" rel="noopener" href="https://rierbux.com/orders/${encodeURIComponent(p.rb)}">Buka di RierBux</a>` : ''}</div>
+        ${p.tahap === 'henti' ? `<p class="mt-1">${p.dibayar ? `${t.uang[0].toUpperCase()}${t.uang.slice(1)} mungkin sudah terpotong. Periksa ${t.nama} sebelum membeli lagi.` : 'Bot tidak membayar apa pun untuk pesanan ini.'}</p>` : ''}
+        ${p.rb ? `<a class="inline-block py-1 underline" target="_blank" rel="noopener" href="${t.tautan}">Buka di ${t.nama}</a>` : ''}</div>
       ${p.tahap === 'menunggu' ? `<div class="flex gap-2"><button type="button" data-putus="setuju" data-ref="${esc(p.ref)}" class="${TOMBOL} bg-amber-500 text-ink-900 hover:bg-amber-400">Setujui</button>
         <button type="button" data-putus="tolak" data-ref="${esc(p.ref)}" class="${TOMBOL} border border-ink-900/15 dark:border-cream-100/15">Tolak</button></div>` : ''}</li>`;
   }
@@ -242,7 +243,7 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
   function putuskan(ref: string, keputusan: string) {
     const p = s?.pesanan.find((x) => x.ref === ref);
     if (!p) return;
-    if (keputusan === 'setuju' && !confirm(`Beli ${judulPesanan(p)} untuk ${p.username ?? 'pembeli yang username-nya akan ditanyakan'}? Dibayar dengan RierCoins dan tidak bisa dibatalkan setelah terkirim.`)) return;
+    if (keputusan === 'setuju' && !confirm(`Beli ${judulPesanan(p)} untuk ${p.username ?? (p.toko === 'VCGamers' ? 'akun pembeli di pesanan ini' : 'pembeli yang username-nya akan ditanyakan')}? Dibayar dengan ${tokoPesanan(p).uang} dan tidak bisa dibatalkan setelah terkirim.`)) return;
     void jalankan('Mengirim keputusan...', async () => {
       const o = await kirimPerintah('sys.eragim.decide', { ref, keputusan });
       if (!o.ok) return o.error ?? 'Keputusan belum terkirim. Muat ulang untuk memeriksa.';

@@ -543,6 +543,24 @@ begin
 end;
 $$;
 
+-- Sama dengan topup_outside_bot, untuk pesanan yang dibeli bot di VCGamers. Terpisah supaya bot versi
+-- mana pun tidak bisa memotong saldo supplier yang salah.
+create or replace function public.topup_outside_bot_vcgamers(p jsonb)
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare v_sup integer; v_plat integer; v_id bigint;
+begin
+  select id into v_sup from public.topup_suppliers where lower(btrim(name)) in ('vcgamers mitra', 'vcgamers') and not auto and not direct order by id limit 1;
+  select id into v_plat from public.topup_platforms where lower(btrim(name)) = 'eragim';
+  if v_sup is null then return jsonb_build_object('ok', false, 'error', 'Supplier VCGamers Mitra tidak ada di halaman Supplier.'); end if;
+  if v_plat is null then return jsonb_build_object('ok', false, 'error', 'Marketplace Eragim tidak ada di Order Manual.'); end if;
+  select id into v_id from public.topup_outside_orders
+    where status = 'success' and platform_id = v_plat and lower(platform_ref) = lower(btrim(p->>'platform_ref'));
+  if v_id is not null then return jsonb_build_object('ok', true, 'repeat', true, 'id', v_id); end if;
+  return public.topup_outside_insert(p || jsonb_build_object('supplier_id', v_sup, 'platform_id', v_plat, 'note', 'Dicatat bot Eragim'), null);
+end;
+$$;
+
 -- Melengkapi data pembeli dan mengoreksi jam. Uang, saldo, dan nomor invoice tidak ikut berubah: nomor itu
 -- memuat tanggal WIB, jadi waktu pesanan hanya bisa diganti di hari yang sama. Tanpa occurred_at = tetap.
 create or replace function public.topup_outside_details(p_id bigint, p jsonb)
@@ -930,10 +948,11 @@ begin
     'topup_supplier_append_only()', 'topup_supplier_post(integer, text, numeric, bigint, jsonb)',
     'topup_supplier_value_out(public.topup_suppliers, numeric)', 'topup_supplier_guard()', 'topup_supplier_input_error(jsonb)', 'topup_outside_info_error(jsonb, timestamptz)', 'topup_outside_qty_error(numeric, bigint)',
     'topup_sancay_book(text)', 'topup_sancay_track()', 'topup_funds_all()', 'topup_platform_name_keep()',
-    'topup_outside_insert(jsonb, uuid)', 'topup_outside_bot(jsonb)'] loop
+    'topup_outside_insert(jsonb, uuid)', 'topup_outside_bot(jsonb)', 'topup_outside_bot_vcgamers(jsonb)'] loop
     execute format('revoke execute on function public.%s from public, anon, authenticated', f);
   end loop;
   grant execute on function public.topup_outside_bot(jsonb) to service_role;
+  grant execute on function public.topup_outside_bot_vcgamers(jsonb) to service_role;
   foreach f in array array[
     'topup_supplier_save(integer, text, text, boolean)', 'topup_supplier_topup(jsonb)', 'topup_supplier_bonus(jsonb)',
     'topup_supplier_calibrate(jsonb)', 'topup_supplier_void(bigint, uuid)', 'topup_supplier_sancay_start(bigint)',
@@ -944,3 +963,8 @@ begin
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;
 end $$;
+
+-- Supplier VCGamers Mitra (keputusan pemilik 2026-12-31), saldo awal 0. Tidak dibuat lagi bila namanya
+-- sudah diganti owner tetapi masih memuat VCGamers. Saldonya diisi owner di halaman Supplier.
+insert into public.topup_suppliers (name, unit)
+select 'VCGamers Mitra', 'Rp' where not exists (select 1 from public.topup_suppliers where name ilike '%vcgamers%');

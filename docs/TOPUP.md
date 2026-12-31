@@ -656,6 +656,21 @@ halaman tiap bot). Angka kedua bot tetap terpisah. Perintah `sys.eragim.batas` d
 hanya untuk bot yang angkanya berubah. Angkanya mengalahkan `.env`, disimpan di berkas VPS, dan berlaku
 tanpa restart. **Biaya:** dua baris `bot_commands` saat dibuka, satu atau dua saat disimpan, tanpa polling.
 
+### 3r. Supplier VCGamers
+
+`/admin/topup/vcgamers`, khusus owner (keputusan pemilik 2026-12-31, bawaan mati): sakelar dengan pernyataan
+izin tertulis dari VCGamers, dan daftar produk Eragim yang dibelikan variasi VCGamers tertentu. Persetujuan
+pesanan tetap di Bot Eragim, batasnya tetap di Batas Belanja. Aturan: `docs/eragim-bot.md` §11 di repo bot.
+
+- Perintah `sys.eragim.vcgamers.status`, `.set`, `.baca`, `.variasi`, `.map`. Bot membaca satu halaman produk
+  hanya saat diminta. PIN VCGamers hanya di `.env` VPS.
+- Pesanan selesai dicatat lewat RPC `topup_outside_bot_vcgamers` (hanya `service_role`). Supplier
+  `VCGamers Mitra` didaftarkan SQL yang sama dengan saldo 0, lalu diisi owner di halaman Supplier.
+- **Login Browser** `/admin/topup/login-browser`: menampilkan browser bot di VPS supaya owner login sendiri.
+  Hanya kunci publik sekali pakai yang lewat `bot_commands` (`.login`). Ketikan lewat WebSocket
+  `wss://vcgamers-login.vanillate.id` langsung ke VPS, tidak pernah disimpan. Pengamannya: `docs/eragim-bot.md` §11.2a.
+- **Biaya:** satu baris `bot_commands` per muat atau aksi, tanpa polling dan tanpa tabel.
+
 ## 4. Biaya sumber daya
 
 - **Tanpa polling latar.** Tidak ada cron yang memanggil Sancay atau Duitku.

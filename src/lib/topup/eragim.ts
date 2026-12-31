@@ -4,6 +4,8 @@
 import { kalimatKurang, type Beli } from './batas.ts';
 
 export interface PesananBot {
+  /** Kosong dari bot lama = RierBux. */
+  toko?: string;
   ref: string; judul?: string; robux: number; username: string | null; bersih: number; total: number | null;
   tahap: string; alasan: string | null; catatan?: string | null; rb: string | null; sejak: number; dibayar: boolean;
 }
@@ -40,7 +42,12 @@ const TAHAP: Record<string, string> = {
   membayar: 'Membayar di RierBux', diproses: 'Menunggu barang terkirim', terkirim: 'Barang terkirim, menandai di Eragim', mengirim: 'Menandai di Eragim',
   selesai: 'Selesai', ditolak: 'Ditolak', henti: 'Perlu kamu tangani',
 };
-export const labelTahap = (t: string) => TAHAP[t] ?? t;
+export const labelTahap = (t: string, toko = 'RierBux') => (TAHAP[t] ?? t).replace('RierBux', toko);
+
+/** Teks dan tautan menurut supplier tempat pesanan ini dibeli. */
+export const tokoPesanan = (p: Pick<PesananBot, 'toko' | 'rb'>) => (p.toko === 'VCGamers'
+  ? { nama: 'VCGamers', uang: 'saldo VCGamers', tautan: 'https://mitra.vcgamers.com/list-transaction' }
+  : { nama: 'RierBux', uang: 'RierCoins', tautan: `https://rierbux.com/orders/${encodeURIComponent(p.rb ?? '')}` });
 
 export const judulPesanan = (p: Pick<PesananBot, 'judul' | 'robux'>) => p.judul ?? `${p.robux.toLocaleString('id-ID')} Robux`;
 
