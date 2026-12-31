@@ -201,8 +201,20 @@ export const adminMenu: MenuNode[] = [
       { key: "topup-pesanan", label: "Pesanan", href: "/admin/topup" },
       { key: "topup-manual", label: "Order Manual", href: "/admin/topup/manual" },
       { key: "topup-luar", label: "Pesanan Luar", href: "/admin/topup/luar" },
-      { key: "topup-eragim", label: "Bot Eragim", href: "/admin/topup/eragim" },
-      { key: "topup-eragim-harga", label: "Harga Eragim", href: "/admin/topup/eragim-harga" },
+      {
+        key: "marketplace-eragim", label: "Marketplace Eragim",
+        items: [
+          { key: "topup-eragim", label: "Bot Eragim", href: "/admin/topup/eragim" },
+          { key: "topup-eragim-harga", label: "Harga & Produk Tersambung", href: "/admin/topup/eragim-harga" }
+        ],
+      },
+      {
+        key: "marketplace-gamemarket", label: "Marketplace GameMarket",
+        items: [
+          { key: "topup-gamemarket", label: "Bot GameMarket", href: "/admin/topup/gamemarket" },
+          { key: "topup-gamemarket-listing", label: "Listing & Kurs", href: "/admin/topup/gamemarket-listing" }
+        ],
+      },
       { key: "topup-supplier", label: "Supplier", href: "/admin/topup/supplier" },
       { key: "topup-dana", label: "Dana Marketplace", href: "/admin/topup/dana" },
       { key: "topup-katalog", label: "Katalog & Pengaturan", href: "/admin/topup/katalog" },
