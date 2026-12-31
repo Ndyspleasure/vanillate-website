@@ -8,6 +8,7 @@ drop function if exists public.topup_custom_game_save(jsonb);
 drop function if exists public.topup_custom_product_save(jsonb);
 drop function if exists public.topup_custom_product_delete(integer);
 drop function if exists public.topup_custom_reprice_rate(text, numeric);
+drop function if exists public.topup_custom_reprice_bot(jsonb);
 
 drop index if exists public.topup_games_supplier_idx;
 drop index if exists public.topup_orders_supplier_idx;

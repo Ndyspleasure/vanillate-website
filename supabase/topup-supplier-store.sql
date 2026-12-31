@@ -862,10 +862,69 @@ begin
 end;
 $$;
 
+-- Sinkron otomatis kurs Rp/Robux dan status stok dari bot VPS (hanya service_role).
+-- Hanya menulis baris yang modal, koin supplier, atau status stoknya benar-benar berubah.
+create or replace function public.topup_custom_reprice_bot(p jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_slug text := lower(btrim(coalesce(nullif(p->>'slug', ''), 'roblox-via-username')));
+  v_rate numeric := case when (p->>'rate') ~ '^[0-9]+(\.[0-9]+)?$' then (p->>'rate')::numeric end;
+  v_avail boolean := coalesce((p->>'available')::boolean, true);
+  v_stock integer := case when (p->>'stock') ~ '^[0-9]{1,9}$' then (p->>'stock')::integer end;
+  v_min integer := coalesce(case when (p->>'min_qty') ~ '^[0-9]{1,9}$' then greatest(1, (p->>'min_qty')::integer) end, 1);
+  g public.topup_games;
+  v_updated integer;
+begin
+  if v_rate is null or v_rate <= 0 or v_rate > 100000 then
+    return jsonb_build_object('ok', false, 'error', 'Tarif per unit tidak valid.');
+  end if;
+  select * into g from public.topup_games where slug = v_slug and supplier_id is not null;
+  if g.slug is null then
+    return jsonb_build_object('ok', false, 'error', 'Game supplier luar tidak ditemukan.');
+  end if;
+
+  with calc as (
+    select id,
+           greatest(1, ceil(qty::numeric * v_rate)::integer) as new_cost,
+           round(qty::numeric * v_rate, 2) as new_coins,
+           (v_avail and qty >= v_min and (v_stock is null or qty <= v_stock)) as new_stock
+      from (
+        select id, substring(code from '^robux:([0-9]+)$')::integer as qty
+          from public.topup_products
+         where game_slug = g.slug and code ~ '^robux:[0-9]+$'
+      ) q
+  )
+  update public.topup_products t
+     set cost = c.new_cost,
+         supplier_coins = c.new_coins,
+         in_stock = c.new_stock,
+         synced_at = now()
+    from calc c
+   where t.id = c.id
+     and (t.cost is distinct from c.new_cost
+       or t.supplier_coins is distinct from c.new_coins
+       or t.in_stock is distinct from c.new_stock);
+
+  get diagnostics v_updated = row_count;
+  if v_updated > 0 then
+    perform public.topup_reprice(g.slug);
+    perform public.topup_refresh_price(g.slug);
+    update public.topup_games set synced_at = now() where slug = g.slug;
+  end if;
+  return jsonb_build_object('ok', true, 'slug', g.slug, 'updated', v_updated, 'changed', v_updated > 0);
+end;
+$$;
+
 -- ─── Hak akses ──────────────────────────────────────────────────────────────
 
 revoke execute on function public.topup_order_fulfill(text, text, text, text, integer, numeric, text, uuid) from public, anon, authenticated;
 grant execute on function public.topup_order_fulfill(text, text, text, text, integer, numeric, text, uuid) to service_role;
+revoke execute on function public.topup_custom_reprice_bot(jsonb) from public, anon, authenticated;
+grant execute on function public.topup_custom_reprice_bot(jsonb) to service_role;
 
 revoke execute on function public.topup_custom_game_save(jsonb) from public, anon;
 grant execute on function public.topup_custom_game_save(jsonb) to authenticated;

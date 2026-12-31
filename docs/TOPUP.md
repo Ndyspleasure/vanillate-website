@@ -693,7 +693,11 @@ yang merujuk ke baris supplier di `topup_suppliers` (mis. **RierBux**). Skema `s
 - **CMS Katalog (`/admin/topup/katalog`):** editor bisa menambah game supplier luar (`topup_custom_game_save`),
   menambah/mengubah/menghapus nominal (`topup_custom_product_save`, `topup_custom_product_delete`), dan
   mengubah tarif per 1 Robux sekaligus (`topup_custom_reprice_rate`).
-- **Biaya:** nol polling dan nol panggilan relay Sancay; satu kolom `supplier_id` di game dan pesanan.
+- **Sinkron otomatis dari bot VPS:** RPC `topup_custom_reprice_bot` (khusus `service_role`) menerima kurs per unit,
+  status `available`, `stock`, dan `min_qty` hasil bacaan bot Eragim dari API RierBux, lalu hanya memperbarui baris
+  yang modal atau status stoknya benar-benar berubah.
+- **Biaya:** nol polling dan nol panggilan relay Sancay; satu kolom `supplier_id` di game dan pesanan; sinkron bot
+  menumpang bacaan RierBux 10 menitan yang sudah ada dan hanya menulis saat kurs atau stok berubah.
 
 ### 3t. Stok Akun Eragim
 
