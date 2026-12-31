@@ -43,7 +43,7 @@ test('kurs otomatis: angka yang dipakai bot dan penghalangnya selalu dijelaskan'
 });
 
 test('harga otomatis: keadaan dan usulannya dijelaskan', () => {
-  const o = { mode: 'setuju', siap: true, selesai: 0, minSelesai: 1, henti: null, riwayat: [] } as const;
+  const o = { mode: 'setuju', siap: true, henti: null, riwayat: [] } as const;
   const x = { code: 'A', judul: '100 Robux', market: 'roblox', status: 'active', harga: 1.5, stok: 1, robux: 100, berubah: false, terima: 1, untung: 1 };
   const d = { kurs: 18_000, potongan: 5, satuan: 1, listing: [x, { ...x, diskon: true }, { ...x, robux: null }], otomatis: { ...o, riwayat: [] } };
   assert.deepEqual(infoHarga(d), { teks: '1 listing dijaga harganya, dicek tiap 10 menit.', siap: true });

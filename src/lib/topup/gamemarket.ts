@@ -19,7 +19,7 @@ export interface ListingGm {
   diskon?: boolean; usulan?: UsulanGm | null;
 }
 export interface UsulanGm { target: number; rugi: boolean; alasan: string; keputusan: 'setuju' | 'tolak' | null; gagal: boolean }
-export interface HargaGm { mode: 'mati' | 'setuju' | 'otomatis'; siap: boolean; selesai: number; minSelesai: number; henti: string | null; riwayat: { code: string; judul: string; lama: number; baru: number; pada: number }[] }
+export interface HargaGm { mode: 'mati' | 'setuju' | 'otomatis'; siap: boolean; henti: string | null; riwayat: { code: string; judul: string; lama: number; baru: number; pada: number }[] }
 /** `bisaOtomatis` tidak ada = bot utama versi lama, false = Bot GameMarket belum di-restart. */
 export interface DaftarListing {
   kurs: number | null; kursOtomatis?: boolean; bisaOtomatis?: boolean; aman?: number; pasar?: { nilai: number; tanggal: string } | null; potongan: number; satuan: number | null; listing: ListingGm[];

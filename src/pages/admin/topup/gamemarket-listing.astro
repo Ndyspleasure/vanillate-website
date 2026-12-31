@@ -35,9 +35,9 @@ const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/
           <div class="grid gap-3 sm:grid-cols-3" role="group" aria-label="Mode harga otomatis">
             <button type="button" data-harga="mati" class={PILIH}><span class="block font-semibold">Mati</span><span class={REDUP}>Harga tidak dipantau.</span></button>
             <button type="button" data-harga="setuju" class={PILIH}><span class="block font-semibold">Dengan persetujuan</span><span class={REDUP}>Setiap kenaikan menunggu kamu tekan Setujui.</span></button>
-            <button type="button" data-harga="otomatis" class={PILIH}><span class="block font-semibold">Otomatis</span><span id="ket-harga" class={REDUP}></span></button>
+            <button type="button" data-harga="otomatis" class={PILIH}><span class="block font-semibold">Otomatis</span><span class={REDUP}>Langsung diganti. Kenaikan di atas 30% tetap menunggu kamu.</span></button>
           </div>
-          <p class={REDUP}>Saat modal RierBux naik atau kurs dolar turun, harga listing dinaikkan supaya untung rupiahmu tetap. Harga tidak pernah diturunkan. Harga yang kamu ganti sendiri menjadi patokan baru.</p>
+          <p class={REDUP}>Saat modal RierBux naik atau kurs dolar turun, harga listing dinaikkan supaya untung rupiahmu tetap. Harga tidak pernah diturunkan. Harga yang kamu ganti sendiri menjadi patokan baru. Setiap perubahan dikabarkan di Discord.</p>
           <details id="w-riwayat" class="hidden text-sm"><summary class="cursor-pointer py-1">Perubahan terakhir</summary><ul id="riwayat" class="mt-2 space-y-1"></ul></details>
         </section>
         <div class="flex flex-wrap items-center gap-3"><button id="segarkan" type="button" class={BTN}>Muat ulang</button><a href="/admin/topup/gamemarket/" class="text-sm underline py-2">Bot GameMarket</a></div>
@@ -102,7 +102,7 @@ const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/
   function kunci() {
     el('badan').querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
       const m = b.dataset.harga, o = data?.otomatis;
-      b.disabled = sibuk || b.hasAttribute('data-habis') || (m !== undefined && (!o || (m !== 'mati' && !infoHarga(data!).siap) || (m === 'otomatis' && o.selesai < o.minSelesai)));
+      b.disabled = sibuk || b.hasAttribute('data-habis') || (m !== undefined && (!o || (m !== 'mati' && !infoHarga(data!).siap)));
     });
   }
 
@@ -140,7 +140,6 @@ const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/
   function tampilHarga(d: DaftarListing) {
     const o = d.otomatis;
     el('info-harga').textContent = infoHarga(d).teks;
-    el('ket-harga').textContent = o && o.selesai < o.minSelesai ? `Terbuka setelah ${o.minSelesai} harga berhasil diganti lewat persetujuan.` : 'Langsung diganti. Kenaikan di atas 30% tetap menunggu kamu.';
     document.querySelectorAll<HTMLElement>('[data-harga]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.harga === (o?.mode ?? 'mati'))));
     el('w-riwayat').classList.toggle('hidden', !o?.riwayat.length);
     el('riwayat').innerHTML = (o?.riwayat ?? []).map((r) => `<li class="[overflow-wrap:anywhere]">${esc(r.judul)}: ${usd(r.lama)} menjadi ${usd(r.baru)} <span class="${REDUP}">${esc(new Date(r.pada).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }))}</span></li>`).join('');
