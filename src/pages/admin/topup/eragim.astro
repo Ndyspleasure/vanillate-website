@@ -5,7 +5,6 @@
 import AdminLayout from '@layouts/AdminLayout.astro';
 import AdminPageHeader from '@components/AdminPageHeader.astro';
 import AlatDaftar from '@components/AlatDaftar.astro';
-import BatasBelanja from '@components/BatasBelanja.astro';
 const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5';
 const PILIH = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-4 text-left hover:bg-ink-900/5 dark:hover:bg-cream-100/5 aria-pressed:!border-amber-500 aria-pressed:bg-amber-500/10 disabled:opacity-60';
 const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
@@ -26,8 +25,7 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
           <button type="button" data-mode="setuju" class={PILIH}><span class="block font-semibold">Dengan persetujuan</span><span class={REDUP}>Setiap pesanan menunggu kamu tekan Setujui.</span></button>
           <button type="button" data-mode="otomatis" class={PILIH}><span class="block font-semibold">Otomatis</span><span id="ket-otomatis" class={REDUP}></span></button>
         </div>
-        <div class="flex flex-wrap items-center gap-3"><button id="segarkan" type="button" class={BTN}>Muat ulang</button><a href="/admin/topup/eragim-harga/" class="text-sm underline py-2">Harga otomatis</a><p data-pesan class="text-sm" role="status"></p></div>
-        <BatasBelanja lain="Bot GameMarket" />
+        <div class="flex flex-wrap items-center gap-3"><button id="segarkan" type="button" class={BTN}>Muat ulang</button><a href="/admin/topup/batas-belanja/" class="text-sm underline py-2">Batas belanja</a><a href="/admin/topup/eragim-harga/" class="text-sm underline py-2">Harga otomatis</a><p data-pesan class="text-sm" role="status"></p></div>
         <AlatDaftar id="d" label="Cari pesanan" contoh="Nomor pesanan, barang, username, atau status" />
         <div id="daftar"></div>
 
@@ -68,7 +66,6 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
   import { esc, stateBlock } from '@/lib/admin-ui';
   import { kirimPerintah } from '@/lib/dev-panel/client';
   import { rp } from '@/lib/topup/admin';
-  import { buatBatas } from '@/lib/topup/batas';
   import { buatDaftar } from '@/lib/topup/daftar-cari';
   import { gabungStatus, judulPesanan, keadaan, keadaanAi, keadaanGift, labelTahap, type BarangCari, type PesananBot, type StatusBot, type StatusRingkas } from '@/lib/topup/eragim';
 
@@ -84,18 +81,6 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
   type Produk = NonNullable<StatusBot['gift']>['produk'][number];
   const isiPesanan = buatDaftar<PesananBot>('d', 'daftar', (p) => `${p.ref} ${judulPesanan(p)} ${p.username ?? ''} ${labelTahap(p.tahap)} ${p.rb ?? ''}`, baris, 'Belum ada pesanan yang tercatat.', kunci);
   const isiProduk = buatDaftar<Produk>('p', 'g-produk', (p) => `${p.nama} ${p.item} ${p.game} ${p.variasi}`, barisProduk, 'Belum ada produk gift yang didaftarkan.', kunci);
-  const isiBatas = buatBatas(async (b) => {
-    let hasil = 'Bot sedang mengerjakan perintah lain. Coba lagi sebentar.';
-    await jalankan('Menyimpan...', async () => {
-      const o = await kirimPerintah<StatusRingkas>('sys.eragim.batas', { ...b, ringkas: true });
-      if (!o.ok || !o.result?.mode) { hasil = o.error ?? 'Belum tersimpan. Muat ulang untuk memeriksa.'; return ''; }
-      tampil(gabungStatus(s, o.result));
-      isiBatas(s!.beli, true);
-      hasil = `Tersimpan dan langsung berlaku. Paling banyak ${rp(b.pesanan)} per pesanan dan ${rp(b.harian)} per hari.`;
-      return '';
-    });
-    return hasil;
-  });
 
   document.addEventListener('admin:ready', (e) => {
     if ((e as CustomEvent).detail?.role !== 'owner') { el('kunci').classList.remove('hidden'); return; }
@@ -164,7 +149,6 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
     el('ket-otomatis').textContent = x.selesai < x.minSelesai
       ? `Terbuka setelah ${x.minSelesai} pesanan berhasil lewat persetujuan. Sekarang ${x.selesai}.` : 'Pesanan baru langsung dibeli sampai batas belanja.';
     document.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === x.mode)));
-    isiBatas(x.beli);
     isiPesanan(x.pesanan);
     tampilGift(x);
   }

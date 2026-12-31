@@ -65,6 +65,7 @@ test('jejak konsisten: bot per produk, komunikasi terpusat, konten di satu grup'
     assert.deepEqual(jejak(adminMenu, key).map((n) => n.key), ['grup-topup', `marketplace-${grup}`, key]);
     assert.equal(jejak(adminMenu, key).at(-1)?.href, `/admin/topup/${h}`);
   }
+  assert.equal(jejak(adminMenu, 'topup-batas').at(-1)?.href, '/admin/topup/batas-belanja');
   assert.deepEqual(jejak(adminMenu, 'tidak-ada'), []);
   assert.deepEqual(jejak(adminMenu, undefined), []);
 });

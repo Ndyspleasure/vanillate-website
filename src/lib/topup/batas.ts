@@ -17,29 +17,12 @@ export function bacaBatas(harian: string, pesanan: string): { harian: number; pe
 
 /** Kalimat untuk setelan yang belum ada. */
 export const kalimatKurang = (kurang: string[]) => (kurang.every((x) => x.includes('_BATAS_'))
-  ? 'Isi Batas belanja di bawah.' : `Isi dulu di .env VPS: ${kurang.join(', ')}.`);
+  ? 'Isi dulu di halaman Batas Belanja.' : `Isi dulu di .env VPS: ${kurang.join(', ')}.`);
 
-/** Hidupkan formulir. `simpan` menjawab dengan teks hasil. Mengembalikan pengisi yang dipanggil setiap status dimuat. */
-export function buatBatas(simpan: (b: { harian: number; pesanan: number }) => Promise<string> | string) {
-  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-  const h = el<HTMLInputElement>('batas-harian'), p = el<HTMLInputElement>('batas-pesanan'), info = el('batas-pesan');
-  for (const x of [h, p]) x.addEventListener('input', () => { x.value = rapikanAngka(x.value, 0); x.dataset.diubah = '1'; });
-  el('batas').addEventListener('submit', async (ev) => {
-    ev.preventDefault();
-    const b = bacaBatas(h.value, p.value);
-    if (typeof b === 'string') { info.textContent = b; return; }
-    info.textContent = 'Menyimpan...';
-    info.textContent = await simpan(b);
-  });
-  return (beli: Beli | null, tersimpan = false) => {
-    // Isian yang sedang diketik tidak ditimpa oleh muat ulang.
-    for (const [x, n] of [[h, beli?.batasHarian], [p, beli?.batasPesanan]] as const) {
-      if (tersimpan) delete x.dataset.diubah;
-      if (!x.dataset.diubah) x.value = n ? n.toLocaleString('id-ID') : '';
-      x.disabled = !beli?.batasCms;
-    }
-    el('batas').querySelector('button')!.toggleAttribute('data-habis', !beli?.batasCms);
-    if (beli?.batasCms) return;
-    info.textContent = 'Belum bisa diubah dari sini. Jalankan Update & Restart, lalu restart bot ini di VPS.';
-  };
+export interface StatusBatas { mode: string; terpakai: number; beli: Beli | null }
+/** Keadaan satu bot di halaman Batas Belanja. */
+export function infoBatas({ beli, terpakai }: StatusBatas, nama: string): string {
+  if (!beli) return `${nama} belum berjalan di VPS, jadi batasnya belum bisa diisi. Pasang prosesnya dulu.`;
+  if (!beli.batasCms) return `Belum bisa diubah dari sini. Jalankan Update & Restart, lalu restart ${nama}.`;
+  return beli.kurang.some((x) => x.includes('_BATAS_')) ? 'Batasnya belum lengkap, jadi bot belum bisa membeli.' : `Belanja hari ini ${tulis(terpakai)}.`;
 }
