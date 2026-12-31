@@ -1,4 +1,4 @@
-// Stok Akun Eragim di CMS: membaca tempelan dan teks tampilan (docs/TOPUP.md §3s).
+// Stok Akun Eragim di CMS: membaca tempelan dan teks tampilan (docs/TOPUP.md §3t).
 // Aturan stok dan pengirimannya ada di repo bot (eragim/stok.js). Murni, dites.
 
 export interface DataStok { id: number; produk: string; tersedia: number; terkunci: number; terkirim: number }

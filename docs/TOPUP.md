@@ -671,7 +671,30 @@ pesanan tetap di Bot Eragim, batasnya tetap di Batas Belanja. Aturan: `docs/erag
   `wss://vcgamers-login.vanillate.id` langsung ke VPS, tidak pernah disimpan. Pengamannya: `docs/eragim-bot.md` §11.2a.
 - **Biaya:** satu baris `bot_commands` per muat atau aksi, tanpa polling dan tanpa tabel.
 
-### 3s. Stok Akun Eragim
+### 3s. Produk toko dari supplier luar Sancay (contoh: Roblox via Username, RierBux)
+
+Produk Vanillate Store yang tidak memakai Sancay Vault ditandai lewat kolom `topup_games.supplier_id`
+yang merujuk ke baris supplier di `topup_suppliers` (mis. **RierBux**). Skema `supabase/topup-supplier-store.sql`
+(rollback `topup-supplier-store-rollback.sql`, tes `supabase/tests/topup-supplier-store.test.sql`).
+
+- **Bebas dari Sancay:** `topup_game()`, `topup_order_create()`, `ensureFreshPrice()`, `dispatch()`, `refresh()`,
+  `advance()`, dan `sync_all` tidak mengecek saldo Vault, tidak menyinkron ke Sancay, dan tidak mengirim
+  pesanan ke Sancay. Trigger `topup_sancay_book` juga melewati pesanan dengan `supplier_id IS NOT NULL`
+  sehingga buku Sancay tidak pernah terpotong.
+- **Checkout & pembayaran:** pembeli memakai halaman beli dan empat payment gateway yang sama (QRIS, VA,
+  e-wallet, dan Saldo Vanillate Store). Begitu lunas, kabar masuk ke Discord dengan tautan `/admin/topup/?q=<invoice>`.
+- **Penyelesaian & buku saldo:** owner memproses pesanan di supplier asalnya (mis. RierBux) lalu memperbarui
+  status (`processing` / `success` / `failed`) dari bagian **Proses Supplier** di Detail `/admin/topup`
+  (aksi `fulfill_supplier` di `topup-admin`, RPC `topup_order_fulfill`). Menandai Berhasil otomatis memotong
+  saldo supplier di `topup_supplier_ledger` (modal rata-rata bergerak) dan mengirim email bukti ke pembeli;
+  menandai Gagal membuka pilihan refund (saldo toko atau transfer). Laporan per supplier (`topup_supplier_report`)
+  menghitung penjualan ini di supplier asalnya, bukan Sancay.
+- **CMS Katalog (`/admin/topup/katalog`):** editor bisa menambah game supplier luar (`topup_custom_game_save`),
+  menambah/mengubah/menghapus nominal (`topup_custom_product_save`, `topup_custom_product_delete`), dan
+  mengubah tarif per 1 Robux sekaligus (`topup_custom_reprice_rate`).
+- **Biaya:** nol polling dan nol panggilan relay Sancay; satu kolom `supplier_id` di game dan pesanan.
+
+### 3t. Stok Akun Eragim
 
 `/admin/topup/eragim-akun`, khusus owner (keputusan pemilik 2026-12-31, bawaan mati). Tipe produk "Akun" di
 Eragim hanya boleh satu stok, jadi stoknya diisi di sini dan bot Eragim mengirim satu akun per unit yang dibeli.

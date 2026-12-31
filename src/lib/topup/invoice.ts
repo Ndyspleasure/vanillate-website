@@ -231,6 +231,7 @@ export function jejak(kind: string, d: any): { judul: string; isi: string } {
     case 'manual_cancelled': return { judul: 'Dibatalkan sebelum masuk ke Sancay', isi: '' };
     case 'admin_check': return { judul: 'Status dicek admin', isi: '' };
     case 'admin_retry': return { judul: 'Dikirim ulang oleh admin', isi: '' };
+    case 'supplier_fulfill': return { judul: 'Diproses lewat supplier', isi: bagian(x.status && `status ${x.status}`, ref, x.cost && `modal ${rp(x.cost)}`) };
     default: return { judul: kind.replaceAll('_', ' '), isi: Object.entries(x).filter(([k, v]) => k !== 'actor' && v !== null && v !== '').map(([k, v]) => `${k.replaceAll('_', ' ')}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(', ') };
   }
 }
