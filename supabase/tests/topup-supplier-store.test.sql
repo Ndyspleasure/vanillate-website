@@ -54,7 +54,7 @@ begin
     'supplier_id', v_sup,
     'publisher', 'Roblox Corporation',
     'active', true,
-    'store_tags', jsonb_build_array('game')
+    'store_tags', jsonb_build_array('mobile', 'pc')
   ));
   if coalesce((v_res->>'ok')::boolean, false) is not true then
     raise exception 'GAGAL: topup_custom_game_save: %', v_res;

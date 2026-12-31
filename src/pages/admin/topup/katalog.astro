@@ -244,7 +244,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 
         image: el<HTMLInputElement>('cg-img').value.trim(),
         note: el<HTMLInputElement>('cg-note').value.trim(),
         fields: [{ name: 'target', label, required: true }],
-        store_tags: ['game'],
+        store_tags: ['mobile', 'pc'],
       },
     });
     btn.disabled = false;

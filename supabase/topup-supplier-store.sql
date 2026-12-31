@@ -694,7 +694,13 @@ declare
   v_fields jsonb := case when jsonb_typeof(p->'fields') = 'array' and jsonb_array_length(p->'fields') > 0
                          then p->'fields'
                          else '[{"name":"target","label":"Username","required":true}]'::jsonb end;
-  v_tags text[] := coalesce(array(select jsonb_array_elements_text(p->'store_tags') limit 4), array['game']::text[]);
+  v_tags text[] := coalesce(
+    nullif(array(
+      select t from jsonb_array_elements_text(coalesce(p->'store_tags', '[]'::jsonb)) t
+       where t in ('mobile','pc','konsol','rpg','voucher','aplikasi','lainnya')
+       limit 4
+    ), '{}'::text[]),
+    array['mobile']::text[]);
 begin
   if not public.is_admin_editor() then raise exception 'khusus editor' using errcode = '42501'; end if;
   if v_slug !~ '^[a-z0-9][a-z0-9-]{0,99}$' then return jsonb_build_object('ok', false, 'error', 'Slug hanya huruf kecil, angka, dan tanda hubung.'); end if;
