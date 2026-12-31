@@ -215,6 +215,7 @@ export const adminMenu: MenuNode[] = [
           { key: "topup-gamemarket-listing", label: "Listing & Kurs", href: "/admin/topup/gamemarket-listing" }
         ],
       },
+      { key: "topup-batas", label: "Batas Belanja", href: "/admin/topup/batas-belanja" },
       { key: "topup-supplier", label: "Supplier", href: "/admin/topup/supplier" },
       { key: "topup-dana", label: "Dana Marketplace", href: "/admin/topup/dana" },
       { key: "topup-katalog", label: "Katalog & Pengaturan", href: "/admin/topup/katalog" },

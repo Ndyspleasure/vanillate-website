@@ -1,0 +1,115 @@
+---
+// Top Up: batas belanja Bot Eragim dan Bot GameMarket dalam satu halaman (pemilik, 2026-12-31), khusus owner.
+// Angkanya disimpan bot di berkas VPS lewat bot_commands. docs/TOPUP.md §3q, penjaganya eragim/batas.js di repo bot.
+import AdminLayout from '@layouts/AdminLayout.astro';
+import AdminPageHeader from '@components/AdminPageHeader.astro';
+const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5';
+const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 pl-10 pr-3 py-2 text-sm outline-none focus:border-amber-500 disabled:opacity-60';
+const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
+const bot = [['eragim', 'Bot Eragim'], ['gamemarket', 'Bot GameMarket']];
+const isian = [['pesanan', 'Per pesanan'], ['harian', 'Per hari']];
+---
+
+<AdminLayout title="Top Up: Batas Belanja" active="topup-batas">
+  <AdminPageHeader eyebrow="Top Up" title="Batas Belanja" description="Bot tidak membeli di RierBux bila modalnya melewati batas ini. Perubahan langsung berlaku tanpa restart." />
+  <div class="px-6 lg:px-10 py-8 max-w-4xl space-y-6">
+    <p id="kunci" class={`hidden ${KOTAK} text-sm`}>Halaman ini hanya untuk owner, karena bot membelanjakan saldo toko.</p>
+    <div id="muat"></div>
+    <form id="batas" novalidate class="hidden space-y-6">
+      {bot.map(([id, nama]) => (
+        <fieldset class={`${KOTAK} min-w-0`}>
+          <legend class="sr-only">{nama}</legend>
+          <h2 class="font-semibold" aria-hidden="true">{nama}</h2>
+          <p id={`${id}-info`} class="text-sm mt-1"></p>
+          <div class="grid gap-3 sm:grid-cols-2 mt-3">
+            {isian.map(([k, label]) => (
+              <div>
+                <label class="block text-sm mb-1" for={`${id}-${k}`}>{label}</label>
+                <div class="relative"><span class="absolute left-3 top-1/2 -translate-y-1/2 text-sm" aria-hidden="true">Rp</span><input id={`${id}-${k}`} type="text" inputmode="numeric" autocomplete="off" maxlength="20" class={INPUT} /></div>
+              </div>
+            ))}
+          </div>
+        </fieldset>
+      ))}
+      <div class="flex flex-wrap items-center gap-3">
+        <button type="submit" class="rounded-xl px-4 py-2 text-sm font-semibold bg-amber-500 text-ink-900 hover:bg-amber-400 disabled:opacity-60">Simpan</button>
+        <button id="segarkan" type="button" class="rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60">Muat ulang</button>
+      </div>
+      <p id="pesan" class="text-sm min-h-5 whitespace-pre-line" role="status"></p>
+      <p class={REDUP}>Hitungan harian mulai lagi pukul 00.00 WIB. Kedua bot memakai saldo RierBux yang sama, jadi belanja sehari bisa sampai jumlah kedua batas harian.</p>
+    </form>
+  </div>
+</AdminLayout>
+
+<script>
+  import { stateBlock } from '@/lib/admin-ui';
+  import { kirimPerintah } from '@/lib/dev-panel/client';
+  import { rp } from '@/lib/topup/admin';
+  import { bacaBatas, infoBatas, type StatusBatas } from '@/lib/topup/batas';
+  import { rapikanAngka } from '@/lib/topup/supplier';
+
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const BOT = [{ id: 'eragim', nama: 'Bot Eragim' }, { id: 'gamemarket', nama: 'Bot GameMarket' }];
+  const isian = (id: string) => ({ pesanan: el<HTMLInputElement>(`${id}-pesanan`), harian: el<HTMLInputElement>(`${id}-harian`) });
+  const tulis = (n?: number) => (n ? n.toLocaleString('id-ID') : '');
+  const kini: Record<string, StatusBatas | null> = {};
+  let sibuk = false;
+
+  document.addEventListener('admin:ready', (e) => {
+    if ((e as CustomEvent).detail?.role !== 'owner') { el('kunci').classList.remove('hidden'); return; }
+    for (const { id } of BOT) for (const x of Object.values(isian(id))) x.addEventListener('input', () => { x.value = rapikanAngka(x.value, 0); });
+    el('segarkan').addEventListener('click', () => jalankan('Memuat...', muat));
+    el('batas').addEventListener('submit', (ev) => { ev.preventDefault(); void simpan(); });
+    el('muat').innerHTML = stateBlock('loading', '');
+    void jalankan('', muat);
+  });
+
+  async function jalankan(teks: string, fn: () => Promise<string>) {
+    if (sibuk) return;
+    sibuk = true; el('pesan').textContent = teks; kunci();
+    try { el('pesan').textContent = await fn(); } finally { sibuk = false; kunci(); }
+  }
+  const bisa = (id: string) => Boolean(kini[id]?.beli?.batasCms);
+  function kunci() {
+    for (const { id } of BOT) for (const x of Object.values(isian(id))) x.disabled = sibuk || !bisa(id);
+    el('batas').querySelector<HTMLButtonElement>('[type=submit]')!.disabled = sibuk || !BOT.some((b) => bisa(b.id));
+    el<HTMLButtonElement>('segarkan').disabled = sibuk;
+  }
+
+  function tampil(id: string, nama: string, s: StatusBatas | null, galat = '') {
+    kini[id] = s;
+    el(`${id}-info`).textContent = galat || infoBatas(s!, nama);
+    const x = isian(id);
+    x.pesanan.value = tulis(s?.beli?.batasPesanan); x.harian.value = tulis(s?.beli?.batasHarian);
+  }
+
+  async function muat(): Promise<string> {
+    await Promise.all(BOT.map(async ({ id, nama }) => {
+      const o = await kirimPerintah<StatusBatas>(`sys.${id}.status`);
+      const ada = o.ok && o.result?.mode;
+      tampil(id, nama, ada ? o.result : null, ada ? '' : o.error ?? 'Datanya tidak terbaca. Coba muat ulang.');
+    }));
+    el('muat').innerHTML = '';
+    el('batas').classList.remove('hidden');
+    return '';
+  }
+
+  /** Hanya bot yang angkanya berubah yang dikirimi perintah. Semua isian diperiksa dulu sebelum ada yang disimpan. */
+  async function simpan() {
+    const kirim: { id: string; nama: string; harian: number; pesanan: number }[] = [];
+    for (const { id, nama } of BOT.filter((b) => bisa(b.id))) {
+      const x = isian(id), beli = kini[id]!.beli!;
+      if (x.harian.value === tulis(beli.batasHarian) && x.pesanan.value === tulis(beli.batasPesanan)) continue;
+      const b = bacaBatas(x.harian.value, x.pesanan.value);
+      if (typeof b === 'string') { el('pesan').textContent = `${nama}: ${b}`; x.pesanan.focus(); return; }
+      kirim.push({ id, nama, ...b });
+    }
+    if (!kirim.length) { el('pesan').textContent = 'Belum ada angka yang berubah.'; return; }
+    await jalankan('Menyimpan...', async () => (await Promise.all(kirim.map(async ({ id, nama, harian, pesanan }) => {
+      const o = await kirimPerintah<StatusBatas>(`sys.${id}.batas`, { harian, pesanan, ringkas: true });
+      if (!o.ok || !o.result?.mode) return `${nama}: ${o.error ?? 'belum tersimpan. Muat ulang untuk memeriksa.'}`;
+      tampil(id, nama, o.result);
+      return `${nama}: tersimpan, paling banyak ${rp(pesanan)} per pesanan dan ${rp(harian)} per hari.`;
+    }))).join('\n'));
+  }
+</script>
