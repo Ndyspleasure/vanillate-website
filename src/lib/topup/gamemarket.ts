@@ -91,7 +91,7 @@ export function infoKurs(d: DaftarListing): string {
 const TAHAP: Record<string, string> = {
   nama: 'Menunggu username dari pembeli', yakin: 'Menunggu pembeli memastikan akunnya', menunggu: 'Menunggu persetujuanmu',
   setuju: 'Disetujui, menunggu giliran', mulai: 'Memulai pengiriman di GameMarket', memesan: 'Memesan di RierBux', belumbayar: 'Memesan di RierBux',
-  membayar: 'Membayar di RierBux', diproses: 'Menunggu barang terkirim', bukti: 'Barang terkirim, unggah bukti di GameMarket',
+  membayar: 'Membayar di RierBux', diproses: 'Menunggu barang terkirim', bukti: 'Barang terkirim, bot mengunggah bukti',
   siapkan: 'Menyiapkan petunjuk masuk server', teman: 'Menunggu pembeli menambahkan teman', buka: 'Menunggu admin RierBux aktif', masuk: 'Menunggu pembeli masuk server',
   lapor: 'Mengabari admin RierBux', gift: 'Menunggu admin RierBux mengirim', koreksi: 'Menunggu username yang benar', periksa: 'Memeriksa akun pengganti', pastikan: 'Menunggu pembeli memastikan akun pengganti',
   minta: 'Meminta refund ke admin RierBux', refund: 'Menunggu refund RierBux', ulang: 'Membeli ulang ke akun yang benar',
