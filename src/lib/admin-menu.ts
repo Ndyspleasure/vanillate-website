@@ -205,6 +205,7 @@ export const adminMenu: MenuNode[] = [
         key: "marketplace-eragim", label: "Marketplace Eragim",
         items: [
           { key: "topup-eragim", label: "Bot Eragim", href: "/admin/topup/eragim" },
+          { key: "topup-eragim-akun", label: "Stok Akun", href: "/admin/topup/eragim-akun" },
           { key: "topup-eragim-harga", label: "Harga & Produk Tersambung", href: "/admin/topup/eragim-harga" },
           { key: "topup-vcgamers", label: "Supplier VCGamers", href: "/admin/topup/vcgamers" },
           { key: "topup-login-browser", label: "Login Browser", href: "/admin/topup/login-browser" }

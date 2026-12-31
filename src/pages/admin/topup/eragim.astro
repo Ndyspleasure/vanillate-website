@@ -25,7 +25,7 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
           <button type="button" data-mode="setuju" class={PILIH}><span class="block font-semibold">Dengan persetujuan</span><span class={REDUP}>Setiap pesanan menunggu kamu tekan Setujui.</span></button>
           <button type="button" data-mode="otomatis" class={PILIH}><span class="block font-semibold">Otomatis</span><span id="ket-otomatis" class={REDUP}></span></button>
         </div>
-        <div class="flex flex-wrap items-center gap-3"><button id="segarkan" type="button" class={BTN}>Muat ulang</button><a href="/admin/topup/batas-belanja/" class="text-sm underline py-2">Batas belanja</a><a href="/admin/topup/eragim-harga/" class="text-sm underline py-2">Harga otomatis</a><p data-pesan class="text-sm" role="status"></p></div>
+        <div class="flex flex-wrap items-center gap-3"><button id="segarkan" type="button" class={BTN}>Muat ulang</button><a href="/admin/topup/batas-belanja/" class="text-sm underline py-2">Batas belanja</a><a href="/admin/topup/eragim-harga/" class="text-sm underline py-2">Harga otomatis</a><a href="/admin/topup/eragim-akun/" class="text-sm underline py-2">Stok Akun</a><p data-pesan class="text-sm" role="status"></p></div>
         <AlatDaftar id="d" label="Cari pesanan" contoh="Nomor pesanan, barang, username, atau status" />
         <div id="daftar"></div>
 
@@ -91,6 +91,8 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
     el('daftar').addEventListener('click', (ev) => {
       const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-putus]');
       if (b) putuskan(b.dataset.ref!, b.dataset.putus!);
+      const u = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-ulang]');
+      if (u) cobaLagi(u.dataset.ulang!);
     });
     el('gift-aktif').addEventListener('click', () => aturGift(!s!.gift!.aktif, s!.gift!.caraServer));
     el('ai-aktif').addEventListener('click', () => {
@@ -125,7 +127,7 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
     el('badan').querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
       const m = b.dataset.mode;
       b.disabled = sibuk || b.hasAttribute('data-habis') || (m !== undefined && m !== 'mati' && (!siap || (m === 'otomatis' && s!.selesai < s!.minSelesai)))
-        || (b.dataset.putus !== undefined && s?.mode === 'mati');
+        || ((b.dataset.putus ?? b.dataset.ulang) !== undefined && s?.mode === 'mati');
     });
   }
 
@@ -223,10 +225,11 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
         <p class="font-medium">${esc(judulPesanan(p))} <span class="${redup}">${esc(p.ref)}</span></p>
         <p>${esc(labelTahap(p.tahap, t.nama))}</p><p class="${redup}">${rincian}</p>
         ${p.alasan || p.catatan ? `<p class="mt-1">${esc(p.alasan || p.catatan)}</p>` : ''}
-        ${p.tahap === 'henti' ? `<p class="mt-1">${p.dibayar ? `${t.uang[0].toUpperCase()}${t.uang.slice(1)} mungkin sudah terpotong. Periksa ${t.nama} sebelum membeli lagi.` : 'Bot tidak membayar apa pun untuk pesanan ini.'}</p>` : ''}
+        ${p.tahap === 'henti' && p.toko === 'Stok Akun' ? '<p class="mt-1">Periksa chat pembeli, lalu putuskan akunnya di <a class="underline" href="/admin/topup/eragim-akun/">Stok Akun</a>.</p>' : p.tahap === 'henti' ? `<p class="mt-1">${p.dibayar ? `${t.uang[0].toUpperCase()}${t.uang.slice(1)} mungkin sudah terpotong. Periksa ${t.nama} sebelum membeli lagi.` : 'Bot tidak membayar apa pun untuk pesanan ini.'}</p>` : ''}
         ${p.rb ? `<a class="inline-block py-1 underline" target="_blank" rel="noopener" href="${t.tautan}">Buka di ${t.nama}</a>` : ''}</div>
       ${p.tahap === 'menunggu' ? `<div class="flex gap-2"><button type="button" data-putus="setuju" data-ref="${esc(p.ref)}" class="${TOMBOL} bg-amber-500 text-ink-900 hover:bg-amber-400">Setujui</button>
-        <button type="button" data-putus="tolak" data-ref="${esc(p.ref)}" class="${TOMBOL} border border-ink-900/15 dark:border-cream-100/15">Tolak</button></div>` : ''}</li>`;
+        <button type="button" data-putus="tolak" data-ref="${esc(p.ref)}" class="${TOMBOL} border border-ink-900/15 dark:border-cream-100/15">Tolak</button></div>` : ''}
+      ${p.tahap === 'kosong' ? `<button type="button" data-ulang="${esc(p.ref)}" class="${TOMBOL} bg-amber-500 text-ink-900 hover:bg-amber-400">Coba lagi</button>` : ''}</li>`;
   }
 
   function gantiMode(mode: string) {
@@ -240,10 +243,18 @@ const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
     });
   }
 
+  /** Pesanan akun yang menunggu stok (docs/TOPUP.md §3s). */
+  function cobaLagi(ref: string) {
+    void jalankan('Mengirim permintaan...', async () => {
+      const o = await kirimPerintah('sys.eragim.akun.ulang', { ref });
+      return o.ok ? 'Bot mencoba lagi pesanan ini sebentar lagi. Hasilnya dikabarkan di Discord.' : o.error ?? 'Permintaan belum terkirim. Coba lagi.';
+    });
+  }
+
   function putuskan(ref: string, keputusan: string) {
     const p = s?.pesanan.find((x) => x.ref === ref);
     if (!p) return;
-    if (keputusan === 'setuju' && !confirm(`Beli ${judulPesanan(p)} untuk ${p.username ?? (p.toko === 'VCGamers' ? 'akun pembeli di pesanan ini' : 'pembeli yang username-nya akan ditanyakan')}? Dibayar dengan ${tokoPesanan(p).uang} dan tidak bisa dibatalkan setelah terkirim.`)) return;
+    if (keputusan === 'setuju' && !confirm(p.toko === 'Stok Akun' ? `Kirim ${judulPesanan(p)} dari Stok Akun ke pembeli lewat chat? Akun yang sudah terkirim tidak bisa ditarik.` : `Beli ${judulPesanan(p)} untuk ${p.username ?? (p.toko === 'VCGamers' ? 'akun pembeli di pesanan ini' : 'pembeli yang username-nya akan ditanyakan')}? Dibayar dengan ${tokoPesanan(p).uang} dan tidak bisa dibatalkan setelah terkirim.`)) return;
     void jalankan('Mengirim keputusan...', async () => {
       const o = await kirimPerintah('sys.eragim.decide', { ref, keputusan });
       if (!o.ok) return o.error ?? 'Keputusan belum terkirim. Muat ulang untuk memeriksa.';
