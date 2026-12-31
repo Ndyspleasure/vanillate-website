@@ -12,7 +12,7 @@ const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/
 ---
 
 <AdminLayout title="Top Up: Listing GameMarket" active="topup-gamemarket-listing">
-  <AdminPageHeader eyebrow="Marketplace GameMarket" title="Listing & Kurs" description="Hanya listing yang didaftarkan di sini yang dibelikan bot. Isi jumlah Robux untuk satu barang yang dibeli." />
+  <AdminPageHeader eyebrow="Marketplace GameMarket" title="Listing & Kurs" description="Hanya listing yang didaftarkan di sini yang dibelikan bot. Isi jumlah Robux per barang, atau sambungkan ke satu barang gift RierBux." />
   <div class="px-6 lg:px-10 py-8 max-w-4xl space-y-6">
     <p id="kunci" class={`hidden ${KOTAK} text-sm`}>Halaman ini hanya untuk owner, karena bot membelanjakan saldo toko.</p>
     <div id="isi" class="hidden space-y-6">
@@ -40,6 +40,32 @@ const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/
           <p class={REDUP}>Saat modal RierBux naik atau kurs dolar turun, harga listing dinaikkan supaya untung rupiahmu tetap. Harga tidak pernah diturunkan. Harga yang kamu ganti sendiri menjadi patokan baru. Setiap perubahan dikabarkan di Discord.</p>
           <details id="w-riwayat" class="hidden text-sm"><summary class="cursor-pointer py-1">Perubahan terakhir</summary><ul id="riwayat" class="mt-2 space-y-1"></ul></details>
         </section>
+        <section class={`${KOTAK} space-y-4`} aria-labelledby="j-gift">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="min-w-0 flex-1 basis-60"><h2 id="j-gift" class="font-semibold">Gift In Game</h2><p id="info-gift" class="text-sm"></p></div>
+            <button id="gift-aktif" type="button" class={BTN}>Nyalakan gift</button>
+          </div>
+          <div>
+            <p class="text-sm mb-2">Cara pembeli masuk server</p>
+            <div class="grid gap-3 sm:grid-cols-2" role="group" aria-label="Cara pembeli masuk server">
+              <button type="button" data-cara="teman" class={PILIH}><span class="block font-semibold">Add friend</span><span class={REDUP}>Pembeli berteman dengan akun admin, lalu masuk lewat tab Servers di game.</span></button>
+              <button type="button" data-cara="tautan" class={PILIH}><span class="block font-semibold">Link server</span><span class={REDUP}>Bot mengirim link server di obrolan. Bila GameMarket menyensornya, pesanan itu kembali memakai add friend.</span></button>
+            </div>
+            <p class={`${REDUP} mt-2`}>Hanya untuk barang Join server. Pesanan yang sedang berjalan tetap memakai cara saat ia dimulai.</p>
+          </div>
+          <div class="space-y-3 border-t border-ink-900/10 dark:border-cream-100/10 pt-4">
+            <h3 class="font-semibold">Sambungkan hasil bulk upload</h3>
+            <p class={REDUP}>Setelah berkas bulk diunggah di GameMarket, semua listingnya disambungkan sekaligus ke barang gift yang sama dengan Bot Eragim. Judul listing jangan diubah sebelum ini. Sambungan yang sudah ada tidak diganti.</p>
+            <button id="g-bulk" type="button" class={BTN}>Periksa dan sambungkan semua</button>
+            <div id="g-bulk-hasil" class="text-sm"></div>
+          </div>
+          <div class="space-y-3 border-t border-ink-900/10 dark:border-cream-100/10 pt-4">
+            <h3 class="font-semibold">Sambungkan listing ke barang gift</h3>
+            <div><label class="block text-sm mb-1" for="g-listing">Listing GameMarket</label><select id="g-listing" class={INPUT}></select></div>
+            <form id="g-form"><label class="block text-sm mb-1" for="g-cari">Barang RierBux</label><div class="flex gap-2"><input id="g-cari" type="search" maxlength="100" autocomplete="off" class={INPUT} placeholder="Cari nama game atau barang" /><button type="submit" class={BTN}>Cari</button></div></form>
+            <div id="g-hasil"></div>
+          </div>
+        </section>
         <div class="flex flex-wrap items-center gap-3"><button id="segarkan" type="button" class={BTN}>Muat ulang</button><a href="/admin/topup/gamemarket/" class="text-sm underline py-2">Bot GameMarket</a></div>
         <p id="pesan" class="text-sm min-h-5" role="status"></p>
         <AlatDaftar id="l" label="Cari listing" contoh="Judul, kode, atau market" />
@@ -54,14 +80,16 @@ const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/
   import { kirimPerintah } from '@/lib/dev-panel/client';
   import { rp } from '@/lib/topup/admin';
   import { buatDaftar } from '@/lib/topup/daftar-cari';
-  import { bisaDiputus, infoHarga, infoKurs, labelStatus, labelUsulan, saranRobux, usd, type DaftarListing, type ListingGm } from '@/lib/topup/gamemarket';
+  import { bisaDiputus, infoBulk, infoGift, infoHarga, infoKurs, isiListing as isiTeks, labelStatus, labelUsulan, saranRobux, terdaftar, usd, type DaftarListing, type HasilBulk, type ListingGm } from '@/lib/topup/gamemarket';
+  import type { BarangCari } from '@/lib/topup/eragim';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
   const TOMBOL = 'rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-60';
   let data: DaftarListing | null = null;
   let sibuk = false;
-  const isiListing = buatDaftar<ListingGm>('l', 'daftar', (x) => `${x.judul} ${x.code} ${x.market}`, baris, 'Belum ada listing di GameMarket.', kunci);
+  let hasil: BarangCari[] = [];
+  const isiListing = buatDaftar<ListingGm>('l', 'daftar', (x) => `${x.judul} ${x.code} ${x.market} ${x.gift?.item ?? ''} ${x.gift?.game ?? ''}`, baris, 'Belum ada listing di GameMarket.', kunci);
 
   document.addEventListener('admin:ready', (e) => {
     if ((e as CustomEvent).detail?.role !== 'owner') { el('kunci').classList.remove('hidden'); return; }
@@ -86,8 +114,20 @@ const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/
     el('daftar').addEventListener('click', (ev) => {
       const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-lepas]');
       if (b) simpan(b.dataset.lepas!, 0);
+      const g = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-gift]');
+      if (g) { el<HTMLSelectElement>('g-listing').value = g.dataset.gift!; el('g-cari').focus(); el('g-listing').scrollIntoView({ block: 'center' }); }
       const u = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-usul]');
       if (u) putuskan(u.dataset.code!, u.dataset.usul!);
+    });
+    el('gift-aktif').addEventListener('click', () => aturGift(!data!.gift!.aktif, data!.gift!.caraServer));
+    document.querySelectorAll<HTMLButtonElement>('[data-cara]').forEach((b) => b.addEventListener('click', () => {
+      if (b.dataset.cara !== data!.gift!.caraServer) aturGift(data!.gift!.aktif, b.dataset.cara!);
+    }));
+    el('g-bulk').addEventListener('click', bulk);
+    el('g-form').addEventListener('submit', (ev) => { ev.preventDefault(); cari(); });
+    el('g-hasil').addEventListener('click', (ev) => {
+      const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-pilih]');
+      if (b) sambungkan(hasil[Number(b.dataset.pilih)]);
     });
     document.querySelectorAll<HTMLButtonElement>('[data-harga]').forEach((b) => b.addEventListener('click', () => gantiMode(b.dataset.harga!)));
     el('muat').innerHTML = stateBlock('loading', '');
@@ -102,7 +142,8 @@ const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/
   function kunci() {
     el('badan').querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
       const m = b.dataset.harga, o = data?.otomatis;
-      b.disabled = sibuk || b.hasAttribute('data-habis') || (m !== undefined && (!o || (m !== 'mati' && !infoHarga(data!).siap)));
+      b.disabled = sibuk || b.hasAttribute('data-habis') || (m !== undefined && (!o || (m !== 'mati' && !infoHarga(data!).siap)))
+        || ((b.id === 'gift-aktif' || b.id === 'g-bulk' || b.dataset.cara !== undefined || b.dataset.pilih !== undefined || b.dataset.gift !== undefined) && !(data && infoGift(data).siap));
     });
   }
 
@@ -133,6 +174,7 @@ const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/
     pilihCara();
     el<HTMLInputElement>('potongan').value = String(data.potongan);
     tampilHarga(data);
+    tampilGift(data);
     isiListing(data.listing);
     return '';
   }
@@ -143,6 +185,67 @@ const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/
     document.querySelectorAll<HTMLElement>('[data-harga]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.harga === (o?.mode ?? 'mati'))));
     el('w-riwayat').classList.toggle('hidden', !o?.riwayat.length);
     el('riwayat').innerHTML = (o?.riwayat ?? []).map((r) => `<li class="[overflow-wrap:anywhere]">${esc(r.judul)}: ${usd(r.lama)} menjadi ${usd(r.baru)} <span class="${REDUP}">${esc(new Date(r.pada).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }))}</span></li>`).join('');
+  }
+
+  function tampilGift(d: DaftarListing) {
+    el('info-gift').textContent = infoGift(d).teks;
+    el('gift-aktif').textContent = d.gift?.aktif ? 'Matikan gift' : 'Nyalakan gift';
+    document.querySelectorAll<HTMLElement>('[data-cara]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cara === (d.gift?.caraServer ?? 'teman'))));
+    const s = el<HTMLSelectElement>('g-listing'), dipilih = s.value;
+    s.innerHTML = '<option value="">Pilih listing</option>' + d.listing.map((x) => `<option value="${esc(x.code)}">${esc(x.judul)} (${esc(x.code)})</option>`).join('');
+    if (d.listing.some((x) => x.code === dipilih)) s.value = dipilih;
+  }
+
+  function aturGift(aktif: boolean, cara: string) {
+    void jalankan('Menyimpan...', async () => {
+      const o = await kirimPerintah('sys.gamemarket.gift.set', { aktif: aktif ? 'ya' : 'tidak', cara_server: cara });
+      if (!o.ok) return o.error ?? 'Belum tersimpan. Muat ulang untuk memeriksa.';
+      return await muat() || 'Setelan gift tersimpan.';
+    });
+  }
+
+  function cari() {
+    const q = el<HTMLInputElement>('g-cari').value.trim();
+    if (!q) { el('pesan').textContent = 'Tulis nama game atau barang dulu.'; return; }
+    el('g-hasil').innerHTML = stateBlock('loading', '');
+    void jalankan('Mencari di RierBux...', async () => {
+      const o = await kirimPerintah<{ barang: BarangCari[] }>('sys.gamemarket.gift.search', { q });
+      if (!o.ok || !o.result?.barang) { const galat = o.error ?? 'Pencarian gagal. Coba lagi.'; el('g-hasil').innerHTML = stateBlock('error', galat); return galat; }
+      hasil = o.result.barang;
+      el('g-hasil').innerHTML = hasil.length
+        ? `<ul class="divide-y divide-ink-900/5 dark:divide-cream-100/5 text-sm max-h-96 overflow-y-auto">${hasil.map((b, i) => `<li class="py-3 flex items-center gap-3"><div class="min-w-0 flex-1 [overflow-wrap:anywhere]"><p class="font-medium">${esc(b.item)}</p><p class="${REDUP}">${esc(b.game)}, ${esc(b.variasi)}. Modal ${rp(b.harga)}${b.tersedia ? '' : '. Sedang tidak tersedia'}</p></div>
+            <button type="button" data-pilih="${i}" aria-label="Sambungkan ke ${esc(b.item)}, ${esc(b.game)}" class="${TOMBOL} bg-amber-500 text-ink-900 hover:bg-amber-400">Sambungkan</button></li>`).join('')}</ul>`
+        : stateBlock('empty', 'Tidak ada barang gift yang cocok.');
+      return '';
+    });
+  }
+
+  function bulk() {
+    // RierBux dibaca pelan supaya tidak melewati batas permintaannya, jadi ratusan listing butuh sampai dua menit.
+    const minta = (simpan: boolean) => kirimPerintah<HasilBulk>('sys.gamemarket.gift.bulk', { simpan }, { timeoutMs: 240_000 });
+    const tampil = (h: HasilBulk) => { el('g-bulk-hasil').innerHTML = `<p>${esc(infoBulk(h))}</p>${h.contoh.length ? `<p class="${REDUP} mt-2">Perlu diperiksa:</p><ul class="${REDUP} list-disc pl-5">${h.contoh.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`; };
+    void jalankan('Mencocokkan listing dengan RierBux. Bisa sampai dua menit...', async () => {
+      const cek = await minta(false);
+      if (!cek.ok || !cek.result) return cek.error ?? 'Pemeriksaan belum selesai. Coba lagi.';
+      tampil(cek.result);
+      if (!cek.result.cocok) return '';
+      if (!confirm(`Sambungkan ${cek.result.cocok.toLocaleString('id-ID')} listing ke barang gift RierBux? Setelah tersambung, pesanannya diproses mengikuti mode Bot GameMarket.`)) return 'Belum ada yang disambungkan.';
+      const o = await minta(true);
+      if (!o.ok || !o.result) return o.error ?? 'Belum tersimpan. Muat ulang untuk memeriksa.';
+      tampil(o.result);
+      return await muat() || `${o.result.cocok.toLocaleString('id-ID')} listing tersambung.`;
+    });
+  }
+
+  function sambungkan(b: BarangCari) {
+    const x = data?.listing.find((y) => y.code === el<HTMLSelectElement>('g-listing').value);
+    if (!x) { el('pesan').textContent = 'Pilih listing GameMarket dulu.'; el('g-listing').focus(); return; }
+    if (!confirm(`Setiap 1 barang "${x.judul}" akan dibelikan gift ${b.item} (${b.game}, ${b.variasi}). Sudah benar?`)) return;
+    void jalankan('Menyimpan...', async () => {
+      const o = await kirimPerintah('sys.gamemarket.listing.map', { code: x.code, judul: x.judul, id: b.id, slug: b.slug, item: b.item });
+      if (!o.ok) return o.error ?? 'Belum tersimpan. Muat ulang untuk memeriksa.';
+      return await muat() || `"${x.judul}" tersambung ke ${b.item}.`;
+    });
   }
 
   function gantiMode(mode: string) {
@@ -177,14 +280,15 @@ const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/
   }
 
   function baris(x: ListingGm) {
-    const angka = [`Harga ${usd(x.harga)}`, x.terima === null ? '' : `perkiraan diterima ${rp(x.terima)}`, x.untung === null ? '' : x.untung < 0 ? `rugi ${rp(-x.untung)}` : `untung ${rp(x.untung)}`].filter(Boolean).join(', ');
+    const angka = [`Harga ${usd(x.harga)}`, x.gift && x.modal ? `modal ${rp(x.modal)}` : '', x.terima === null ? '' : `perkiraan diterima ${rp(x.terima)}`, x.untung === null ? '' : x.untung < 0 ? `rugi ${rp(-x.untung)}` : `untung ${rp(x.untung)}`].filter(Boolean).join(', ');
     const id = `r-${esc(x.code)}`;
     return `<li class="py-4 flex flex-wrap items-end gap-3"><div class="min-w-0 flex-1 basis-60 [overflow-wrap:anywhere]">
         <p class="font-medium">${esc(x.judul)}</p><p class="${REDUP}">${esc(x.code)}, ${esc(x.market)}, ${esc(labelStatus(x.status))}${x.stok === null ? '' : `, stok ${x.stok}`}</p>
-        <p>${angka}</p><p class="${x.berubah || x.robux ? 'mt-1' : `mt-1 ${REDUP}`}">${x.berubah ? 'Judulnya berubah, jadi bot tidak membeli. Periksa lalu simpan lagi.' : x.robux ? `Terdaftar, ${x.robux.toLocaleString('id-ID')} Robux per barang.` : 'Belum terdaftar. Pesanannya hanya dikabarkan.'}</p>${x.robux && x.diskon ? `<p class="${REDUP}">Sedang diskon, jadi harganya tidak dijaga.</p>` : ''}${usulan(x)}</div>
-      <form data-code="${esc(x.code)}" class="flex flex-wrap items-end gap-2"><div><label class="block text-xs mb-1" for="${id}">Robux per barang</label><input id="${id}" type="number" inputmode="numeric" min="1" max="1000000" required value="${x.robux ?? saranRobux(x.judul) ?? ''}" class="w-32 rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500" /></div>
-        <button type="submit" class="${TOMBOL} bg-amber-500 text-ink-900 hover:bg-amber-400">${x.robux ? 'Simpan' : 'Daftarkan'}</button>
-        ${x.robux ? `<button type="button" data-lepas="${esc(x.code)}" class="${TOMBOL} border border-ink-900/15 dark:border-cream-100/15">Lepas</button>` : ''}</form></li>`;
+        <p>${angka}</p><p class="${x.berubah || terdaftar(x) ? 'mt-1' : `mt-1 ${REDUP}`}">${esc(isiTeks(x))}</p>${terdaftar(x) && x.diskon ? `<p class="${REDUP}">Sedang diskon, jadi harganya tidak dijaga.</p>` : ''}${usulan(x)}</div>
+      <form data-code="${esc(x.code)}" class="flex flex-wrap items-end gap-2"><div class="${x.gift ? 'hidden' : ''}"><label class="block text-xs mb-1" for="${id}">Robux per barang</label><input id="${id}" type="number" inputmode="numeric" min="1" max="1000000" required value="${x.robux ?? saranRobux(x.judul) ?? ''}" class="w-32 rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500" /></div>
+        ${x.gift ? '' : `<button type="submit" class="${TOMBOL} bg-amber-500 text-ink-900 hover:bg-amber-400">${x.robux ? 'Simpan' : 'Daftarkan'}</button>`}
+        <button type="button" data-gift="${esc(x.code)}" class="${TOMBOL} border border-ink-900/15 dark:border-cream-100/15">${x.gift ? 'Ganti barang' : 'Pilih gift'}</button>
+        ${terdaftar(x) ? `<button type="button" data-lepas="${esc(x.code)}" class="${TOMBOL} border border-ink-900/15 dark:border-cream-100/15">Lepas</button>` : ''}</form></li>`;
   }
 
   function simpan(code: string, robux: number) {
