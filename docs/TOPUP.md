@@ -633,6 +633,8 @@ kelompok **Marketplace Eragim** dan **Marketplace GameMarket**. Khusus owner, ba
   Perintah `sys.gamemarket.listing.list`, `.listing.map`, `.kurs`.
   Kurs bawaannya otomatis dari bank sentral dikurangi pengaman, diambil bot di VPS (repo bot,
   `docs/gamemarket-bot.md` §3). Bisa diganti isian sendiri.
+  **Harga otomatis** ada di halaman yang sama (pemilik, 2026-12-31), bawaan mati: harga listing dinaikkan saat
+  modal RierBux naik atau kurs turun. Perintah `sys.gamemarket.harga.mode`, `.harga.decide` (repo bot, §9).
 - Aturan pembelian dan pengamannya: `docs/gamemarket-bot.md` di repo bot. API key hanya di `.env` VPS.
 - **Biaya:** satu baris `bot_commands` per muat atau aksi, tanpa polling dan tanpa tabel.
 - Pesanan selesai belum tercatat otomatis, jadi catat di Pesanan Luar.

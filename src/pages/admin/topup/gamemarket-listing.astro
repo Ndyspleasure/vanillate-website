@@ -6,6 +6,8 @@ import AdminPageHeader from '@components/AdminPageHeader.astro';
 import AlatDaftar from '@components/AlatDaftar.astro';
 const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5';
 const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
+const PILIH = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 p-3 text-left text-sm hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60 aria-pressed:border-amber-500 aria-pressed:ring-1 aria-pressed:ring-amber-500';
+const REDUP = 'block text-xs text-ink-500 dark:text-cream-300/60';
 const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500 disabled:opacity-60';
 ---
 
@@ -27,6 +29,17 @@ const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/
           <p class="text-xs text-ink-500 dark:text-cream-300/60">Dipakai untuk mencegah pembelian yang rugi. Kurs penarikan biasanya di bawah kurs bank sentral, jadi pakai pengaman, atau isi sedikit di bawah kurs asli. Biaya tetap per penarikan tidak ikut dihitung.</p>
           <button type="submit" class={BTN}>Simpan kurs</button>
         </form>
+        <section class={`${KOTAK} space-y-3`} aria-labelledby="j-harga">
+          <h2 id="j-harga" class="font-semibold">Harga otomatis</h2>
+          <p id="info-harga" class="text-sm"></p>
+          <div class="grid gap-3 sm:grid-cols-3" role="group" aria-label="Mode harga otomatis">
+            <button type="button" data-harga="mati" class={PILIH}><span class="block font-semibold">Mati</span><span class={REDUP}>Harga tidak dipantau.</span></button>
+            <button type="button" data-harga="setuju" class={PILIH}><span class="block font-semibold">Dengan persetujuan</span><span class={REDUP}>Setiap kenaikan menunggu kamu tekan Setujui.</span></button>
+            <button type="button" data-harga="otomatis" class={PILIH}><span class="block font-semibold">Otomatis</span><span id="ket-harga" class={REDUP}></span></button>
+          </div>
+          <p class={REDUP}>Saat modal RierBux naik atau kurs dolar turun, harga listing dinaikkan supaya untung rupiahmu tetap. Harga tidak pernah diturunkan. Harga yang kamu ganti sendiri menjadi patokan baru.</p>
+          <details id="w-riwayat" class="hidden text-sm"><summary class="cursor-pointer py-1">Perubahan terakhir</summary><ul id="riwayat" class="mt-2 space-y-1"></ul></details>
+        </section>
         <div class="flex flex-wrap items-center gap-3"><button id="segarkan" type="button" class={BTN}>Muat ulang</button><a href="/admin/topup/gamemarket/" class="text-sm underline py-2">Bot GameMarket</a></div>
         <p id="pesan" class="text-sm min-h-5" role="status"></p>
         <AlatDaftar id="l" label="Cari listing" contoh="Judul, kode, atau market" />
@@ -41,7 +54,7 @@ const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/
   import { kirimPerintah } from '@/lib/dev-panel/client';
   import { rp } from '@/lib/topup/admin';
   import { buatDaftar } from '@/lib/topup/daftar-cari';
-  import { infoKurs, labelStatus, saranRobux, usd, type DaftarListing, type ListingGm } from '@/lib/topup/gamemarket';
+  import { bisaDiputus, infoHarga, infoKurs, labelStatus, labelUsulan, saranRobux, usd, type DaftarListing, type ListingGm } from '@/lib/topup/gamemarket';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
@@ -73,7 +86,10 @@ const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/
     el('daftar').addEventListener('click', (ev) => {
       const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-lepas]');
       if (b) simpan(b.dataset.lepas!, 0);
+      const u = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-usul]');
+      if (u) putuskan(u.dataset.code!, u.dataset.usul!);
     });
+    document.querySelectorAll<HTMLButtonElement>('[data-harga]').forEach((b) => b.addEventListener('click', () => gantiMode(b.dataset.harga!)));
     el('muat').innerHTML = stateBlock('loading', '');
     void jalankan('', muat);
   });
@@ -84,7 +100,10 @@ const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/
     try { el('pesan').textContent = await fn(); } finally { sibuk = false; kunci(); }
   }
   function kunci() {
-    el('badan').querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.disabled = sibuk || b.hasAttribute('data-habis'); });
+    el('badan').querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
+      const m = b.dataset.harga, o = data?.otomatis;
+      b.disabled = sibuk || b.hasAttribute('data-habis') || (m !== undefined && (!o || (m !== 'mati' && !infoHarga(data!).siap) || (m === 'otomatis' && o.selesai < o.minSelesai)));
+    });
   }
 
   function pilihCara() {
@@ -113,8 +132,49 @@ const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/
     el<HTMLInputElement>('kurs').value = data.kurs ? String(data.kurs) : '';
     pilihCara();
     el<HTMLInputElement>('potongan').value = String(data.potongan);
+    tampilHarga(data);
     isiListing(data.listing);
     return '';
+  }
+
+  function tampilHarga(d: DaftarListing) {
+    const o = d.otomatis;
+    el('info-harga').textContent = infoHarga(d).teks;
+    el('ket-harga').textContent = o && o.selesai < o.minSelesai ? `Terbuka setelah ${o.minSelesai} harga berhasil diganti lewat persetujuan.` : 'Langsung diganti. Kenaikan di atas 30% tetap menunggu kamu.';
+    document.querySelectorAll<HTMLElement>('[data-harga]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.harga === (o?.mode ?? 'mati'))));
+    el('w-riwayat').classList.toggle('hidden', !o?.riwayat.length);
+    el('riwayat').innerHTML = (o?.riwayat ?? []).map((r) => `<li class="[overflow-wrap:anywhere]">${esc(r.judul)}: ${usd(r.lama)} menjadi ${usd(r.baru)} <span class="${REDUP}">${esc(new Date(r.pada).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }))}</span></li>`).join('');
+  }
+
+  function gantiMode(mode: string) {
+    if (mode === data?.otomatis?.mode) return;
+    if (mode === 'otomatis' && !confirm('Nyalakan harga otomatis? Bot menaikkan harga listing di GameMarket tanpa menunggu kamu.')) return;
+    void jalankan('Menyimpan...', async () => {
+      const o = await kirimPerintah('sys.gamemarket.harga.mode', { mode });
+      if (!o.ok) return o.error ?? 'Mode belum tersimpan. Muat ulang untuk memeriksa.';
+      return await muat() || 'Mode harga tersimpan.';
+    });
+  }
+
+  function putuskan(code: string, keputusan: string) {
+    const x = data?.listing.find((y) => y.code === code);
+    if (!x?.usulan) return;
+    const { target } = x.usulan;
+    if (keputusan === 'setuju' && !confirm(`Naikkan harga "${x.judul}" dari ${usd(x.harga)} menjadi ${usd(target)}?`)) return;
+    void jalankan('Mengirim keputusan...', async () => {
+      const o = await kirimPerintah('sys.gamemarket.harga.decide', { code, target, keputusan });
+      if (!o.ok) return o.error ?? 'Keputusan belum terkirim. Muat ulang untuk memeriksa.';
+      return await muat() || (keputusan === 'setuju' ? 'Disetujui. Hasilnya dikabarkan di Discord.' : 'Ditolak, harga tidak diganti.');
+    });
+  }
+
+  function usulan(x: ListingGm) {
+    const u = x.usulan;
+    if (!u) return '';
+    const teks = [`Usulan harga ${usd(u.target)}.`, u.alasan, labelUsulan(u)].filter(Boolean).join(' ');
+    return `<div class="mt-2 rounded-xl border border-amber-500/50 p-3 space-y-2"><p>${esc(teks)}</p>${bisaDiputus(u) ? `<div class="flex gap-2">
+      <button type="button" data-usul="setuju" data-code="${esc(x.code)}" class="${TOMBOL} bg-amber-500 text-ink-900 hover:bg-amber-400">Setujui</button>
+      <button type="button" data-usul="tolak" data-code="${esc(x.code)}" class="${TOMBOL} border border-ink-900/15 dark:border-cream-100/15">Tolak</button></div>` : ''}</div>`;
   }
 
   function baris(x: ListingGm) {
@@ -122,7 +182,7 @@ const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/
     const id = `r-${esc(x.code)}`;
     return `<li class="py-4 flex flex-wrap items-end gap-3"><div class="min-w-0 flex-1 basis-60 [overflow-wrap:anywhere]">
         <p class="font-medium">${esc(x.judul)}</p><p class="${REDUP}">${esc(x.code)}, ${esc(x.market)}, ${esc(labelStatus(x.status))}${x.stok === null ? '' : `, stok ${x.stok}`}</p>
-        <p>${angka}</p><p class="${x.berubah || x.robux ? 'mt-1' : `mt-1 ${REDUP}`}">${x.berubah ? 'Judulnya berubah, jadi bot tidak membeli. Periksa lalu simpan lagi.' : x.robux ? `Terdaftar, ${x.robux.toLocaleString('id-ID')} Robux per barang.` : 'Belum terdaftar. Pesanannya hanya dikabarkan.'}</p></div>
+        <p>${angka}</p><p class="${x.berubah || x.robux ? 'mt-1' : `mt-1 ${REDUP}`}">${x.berubah ? 'Judulnya berubah, jadi bot tidak membeli. Periksa lalu simpan lagi.' : x.robux ? `Terdaftar, ${x.robux.toLocaleString('id-ID')} Robux per barang.` : 'Belum terdaftar. Pesanannya hanya dikabarkan.'}</p>${x.robux && x.diskon ? `<p class="${REDUP}">Sedang diskon, jadi harganya tidak dijaga.</p>` : ''}${usulan(x)}</div>
       <form data-code="${esc(x.code)}" class="flex flex-wrap items-end gap-2"><div><label class="block text-xs mb-1" for="${id}">Robux per barang</label><input id="${id}" type="number" inputmode="numeric" min="1" max="1000000" required value="${x.robux ?? saranRobux(x.judul) ?? ''}" class="w-32 rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500" /></div>
         <button type="submit" class="${TOMBOL} bg-amber-500 text-ink-900 hover:bg-amber-400">${x.robux ? 'Simpan' : 'Daftarkan'}</button>
         ${x.robux ? `<button type="button" data-lepas="${esc(x.code)}" class="${TOMBOL} border border-ink-900/15 dark:border-cream-100/15">Lepas</button>` : ''}</form></li>`;

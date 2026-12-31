@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bacaBatas, infoBatas, kalimatKurang } from '../src/lib/topup/batas.ts';
-import { infoKurs, keadaan, labelStatus, labelTahap, saranRobux, usd, type StatusGm } from '../src/lib/topup/gamemarket.ts';
+import { bisaDiputus, infoHarga, infoKurs, labelUsulan, keadaan, labelStatus, labelTahap, saranRobux, usd, type StatusGm } from '../src/lib/topup/gamemarket.ts';
 
 const s = (isi: Partial<StatusGm> = {}): StatusGm => ({ mode: 'mati', kurs: 16000, potongan: 4.99, listing: 1, hidupPada: 1e12, rierbuxHenti: null, beli: { kurang: [], batasHarian: 1, batasPesanan: 1 }, terpakai: 0, selesai: 0, minSelesai: 1, pesanan: [], ...isi });
 
@@ -40,4 +40,17 @@ test('kurs otomatis: angka yang dipakai bot dan penghalangnya selalu dijelaskan'
   assert.match(infoKurs({ ...d, pasar: null }), /belum terbaca/);
   assert.match(infoKurs({ ...d, bisaOtomatis: undefined }), /Update & Restart/);
   assert.doesNotMatch(infoKurs({ ...d, kursOtomatis: false }), /dipakai bot/);
+});
+
+test('harga otomatis: keadaan dan usulannya dijelaskan', () => {
+  const o = { mode: 'setuju', siap: true, selesai: 0, minSelesai: 1, henti: null, riwayat: [] } as const;
+  const x = { code: 'A', judul: '100 Robux', market: 'roblox', status: 'active', harga: 1.5, stok: 1, robux: 100, berubah: false, terima: 1, untung: 1 };
+  const d = { kurs: 18_000, potongan: 5, satuan: 1, listing: [x, { ...x, diskon: true }, { ...x, robux: null }], otomatis: { ...o, riwayat: [] } };
+  assert.deepEqual(infoHarga(d), { teks: '1 listing dijaga harganya, dicek tiap 10 menit.', siap: true });
+  assert.match(infoHarga({ ...d, listing: [] }).teks, /Belum ada listing/);
+  assert.deepEqual([{ ...d, otomatis: undefined }, { ...d, kurs: null }].map((y) => infoHarga(y).siap), [false, false]);
+  assert.match(infoHarga({ ...d, otomatis: { ...d.otomatis, henti: 'Harga salah.' } }).teks, /Harga salah/);
+  const u = { target: 1.6, rugi: true, alasan: '', keputusan: null, gagal: false };
+  assert.deepEqual([bisaDiputus(u), bisaDiputus({ ...u, keputusan: 'setuju' }), bisaDiputus({ ...u, gagal: true })], [true, false, false]);
+  assert.match(labelUsulan(u), /rugi/); assert.match(labelUsulan({ ...u, gagal: true }), /Gagal/);
 });
