@@ -1,0 +1,122 @@
+---
+// Top Up: listing GameMarket dan kurs (khusus owner). Dibaca langsung dari GameMarket lewat bot saat diminta.
+// docs/TOPUP.md §3p, docs/gamemarket-bot.md §2 dan §3 di repo bot.
+import AdminLayout from '@layouts/AdminLayout.astro';
+import AdminPageHeader from '@components/AdminPageHeader.astro';
+import AlatDaftar from '@components/AlatDaftar.astro';
+const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5';
+const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
+const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500 disabled:opacity-60';
+---
+
+<AdminLayout title="Top Up: Listing GameMarket" active="topup-gamemarket-listing">
+  <AdminPageHeader eyebrow="Marketplace GameMarket" title="Listing & Kurs" description="Hanya listing yang didaftarkan di sini yang dibelikan bot. Isi jumlah Robux untuk satu barang yang dibeli." />
+  <div class="px-6 lg:px-10 py-8 max-w-4xl space-y-6">
+    <p id="kunci" class={`hidden ${KOTAK} text-sm`}>Halaman ini hanya untuk owner, karena bot membelanjakan saldo toko.</p>
+    <div id="isi" class="hidden space-y-6">
+      <div id="muat"></div>
+      <div id="badan" class="hidden space-y-6">
+        <form id="f-kurs" class={`${KOTAK} space-y-3`}>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div><label class="block text-sm mb-1" for="kurs">Rupiah per 1 dolar</label><input id="kurs" type="number" inputmode="numeric" min="10000" max="30000" step="1" required class={INPUT} /></div>
+            <div><label class="block text-sm mb-1" for="potongan">Potongan penarikan (%)</label><input id="potongan" type="number" inputmode="decimal" min="0" max="20" step="0.01" required class={INPUT} /></div>
+          </div>
+          <p class="text-xs text-ink-500 dark:text-cream-300/60">Dipakai untuk mencegah pembelian yang rugi. Isi kurs sedikit di bawah kurs asli. Biaya tetap per penarikan tidak ikut dihitung.</p>
+          <button type="submit" class={BTN}>Simpan kurs</button>
+        </form>
+        <div class="flex flex-wrap items-center gap-3"><button id="segarkan" type="button" class={BTN}>Muat ulang</button><a href="/admin/topup/gamemarket/" class="text-sm underline py-2">Bot GameMarket</a></div>
+        <p id="pesan" class="text-sm min-h-5" role="status"></p>
+        <AlatDaftar id="l" label="Cari listing" contoh="Judul, kode, atau market" />
+        <div id="daftar"></div>
+      </div>
+    </div>
+  </div>
+</AdminLayout>
+
+<script>
+  import { esc, stateBlock } from '@/lib/admin-ui';
+  import { kirimPerintah } from '@/lib/dev-panel/client';
+  import { rp } from '@/lib/topup/admin';
+  import { buatDaftar } from '@/lib/topup/daftar-cari';
+  import { labelStatus, saranRobux, usd, type DaftarListing, type ListingGm } from '@/lib/topup/gamemarket';
+
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
+  const TOMBOL = 'rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-60';
+  let data: DaftarListing | null = null;
+  let sibuk = false;
+  const isiListing = buatDaftar<ListingGm>('l', 'daftar', (x) => `${x.judul} ${x.code} ${x.market}`, baris, 'Belum ada listing di GameMarket.', kunci);
+
+  document.addEventListener('admin:ready', (e) => {
+    if ((e as CustomEvent).detail?.role !== 'owner') { el('kunci').classList.remove('hidden'); return; }
+    el('isi').classList.remove('hidden');
+    el('segarkan').addEventListener('click', () => jalankan('Memuat...', muat));
+    el('f-kurs').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const [kurs, potongan] = ['kurs', 'potongan'].map((i) => Number(el<HTMLInputElement>(i).value));
+      void jalankan('Menyimpan...', async () => {
+        const o = await kirimPerintah('sys.gamemarket.kurs', { kurs, potongan });
+        if (!o.ok) return o.error ?? 'Kurs belum tersimpan. Muat ulang untuk memeriksa.';
+        return await muat() || 'Kurs tersimpan.';
+      });
+    });
+    el('daftar').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const f = ev.target as HTMLFormElement;
+      simpan(f.dataset.code!, Number(f.querySelector('input')!.value));
+    });
+    el('daftar').addEventListener('click', (ev) => {
+      const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-lepas]');
+      if (b) simpan(b.dataset.lepas!, 0);
+    });
+    el('muat').innerHTML = stateBlock('loading', '');
+    void jalankan('', muat);
+  });
+
+  async function jalankan(teks: string, fn: () => Promise<string>) {
+    if (sibuk) return;
+    sibuk = true; el('pesan').textContent = teks; kunci();
+    try { el('pesan').textContent = await fn(); } finally { sibuk = false; kunci(); }
+  }
+  function kunci() {
+    el('badan').querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.disabled = sibuk || b.hasAttribute('data-habis'); });
+  }
+
+  async function muat(): Promise<string> {
+    const o = await kirimPerintah<DaftarListing>('sys.gamemarket.listing.list');
+    if (!o.ok || !o.result?.listing) {
+      const galat = o.error ?? 'Listing tidak terbaca. Coba muat ulang.';
+      if (!data) el('muat').innerHTML = `${stateBlock('error', galat)}<p class="text-center"><a class="text-sm underline" href="">Coba lagi</a></p>`;
+      return galat;
+    }
+    data = o.result;
+    el('muat').innerHTML = '';
+    el('badan').classList.remove('hidden');
+    el<HTMLInputElement>('kurs').value = data.kurs ? String(data.kurs) : '';
+    el<HTMLInputElement>('potongan').value = String(data.potongan);
+    isiListing(data.listing);
+    return '';
+  }
+
+  function baris(x: ListingGm) {
+    const angka = [`Harga ${usd(x.harga)}`, x.terima === null ? '' : `perkiraan diterima ${rp(x.terima)}`, x.untung === null ? '' : x.untung < 0 ? `rugi ${rp(-x.untung)}` : `untung ${rp(x.untung)}`].filter(Boolean).join(', ');
+    const id = `r-${esc(x.code)}`;
+    return `<li class="py-4 flex flex-wrap items-end gap-3"><div class="min-w-0 flex-1 basis-60 [overflow-wrap:anywhere]">
+        <p class="font-medium">${esc(x.judul)}</p><p class="${REDUP}">${esc(x.code)}, ${esc(x.market)}, ${esc(labelStatus(x.status))}${x.stok === null ? '' : `, stok ${x.stok}`}</p>
+        <p>${angka}</p><p class="${x.berubah || x.robux ? 'mt-1' : `mt-1 ${REDUP}`}">${x.berubah ? 'Judulnya berubah, jadi bot tidak membeli. Periksa lalu simpan lagi.' : x.robux ? `Terdaftar, ${x.robux.toLocaleString('id-ID')} Robux per barang.` : 'Belum terdaftar. Pesanannya hanya dikabarkan.'}</p></div>
+      <form data-code="${esc(x.code)}" class="flex flex-wrap items-end gap-2"><div><label class="block text-xs mb-1" for="${id}">Robux per barang</label><input id="${id}" type="number" inputmode="numeric" min="1" max="1000000" required value="${x.robux ?? saranRobux(x.judul) ?? ''}" class="w-32 rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500" /></div>
+        <button type="submit" class="${TOMBOL} bg-amber-500 text-ink-900 hover:bg-amber-400">${x.robux ? 'Simpan' : 'Daftarkan'}</button>
+        ${x.robux ? `<button type="button" data-lepas="${esc(x.code)}" class="${TOMBOL} border border-ink-900/15 dark:border-cream-100/15">Lepas</button>` : ''}</form></li>`;
+  }
+
+  function simpan(code: string, robux: number) {
+    const x = data?.listing.find((y) => y.code === code);
+    if (!x) return;
+    if (!confirm(robux ? `Setiap 1 barang "${x.judul}" akan dibelikan ${robux.toLocaleString('id-ID')} Robux. Sudah benar?` : `Lepas "${x.judul}"? Pesanan barunya hanya dikabarkan di Discord.`)) return;
+    void jalankan('Menyimpan...', async () => {
+      const o = await kirimPerintah('sys.gamemarket.listing.map', { code, robux, judul: x.judul });
+      if (!o.ok) return o.error ?? 'Belum tersimpan. Muat ulang untuk memeriksa.';
+      return await muat() || (robux ? 'Listing terdaftar.' : 'Listing dilepas.');
+    });
+  }
+</script>

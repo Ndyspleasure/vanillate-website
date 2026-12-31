@@ -1,0 +1,145 @@
+---
+// Top Up: Bot GameMarket (khusus owner). Sakelar dan persetujuan pembelian Robux di RierBux.
+// Datanya dibaca bot utama dari berkas di VPS lewat bot_commands, hanya saat diminta.
+// docs/TOPUP.md §3p, aturan pembelian: docs/gamemarket-bot.md di repo bot.
+import AdminLayout from '@layouts/AdminLayout.astro';
+import AdminPageHeader from '@components/AdminPageHeader.astro';
+import AlatDaftar from '@components/AlatDaftar.astro';
+const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5';
+const PILIH = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-4 text-left hover:bg-ink-900/5 dark:hover:bg-cream-100/5 aria-pressed:!border-amber-500 aria-pressed:bg-amber-500/10 disabled:opacity-60';
+const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
+const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
+---
+
+<AdminLayout title="Top Up: Bot GameMarket" active="topup-gamemarket">
+  <AdminPageHeader eyebrow="Marketplace GameMarket" title="Bot GameMarket" description="Membeli pesanan Robux via Username di RierBux. Bukti kirimnya kamu unggah sendiri di GameMarket." />
+  <div class="px-6 lg:px-10 py-8 max-w-4xl space-y-6">
+    <p id="kunci" class={`hidden ${KOTAK} text-sm`}>Halaman ini hanya untuk owner, karena bot membelanjakan saldo toko.</p>
+    <div id="isi" class="hidden space-y-6">
+      <div id="muat"></div>
+      <div id="badan" class="hidden space-y-6">
+        <div class={`${KOTAK} text-sm space-y-1`}><p id="keadaan" class="font-semibold"></p><p id="belanja"></p></div>
+        <div class="grid gap-3 sm:grid-cols-3" role="group" aria-label="Mode pembelian">
+          <button type="button" data-mode="mati" class={PILIH}><span class="block font-semibold">Mati</span><span class={REDUP}>Hanya mengabari di Discord. Tidak ada yang dibeli.</span></button>
+          <button type="button" data-mode="setuju" class={PILIH}><span class="block font-semibold">Dengan persetujuan</span><span class={REDUP}>Setiap pesanan menunggu kamu tekan Setujui.</span></button>
+          <button type="button" data-mode="otomatis" class={PILIH}><span class="block font-semibold">Otomatis</span><span id="ket-otomatis" class={REDUP}></span></button>
+        </div>
+        <div class="flex flex-wrap items-center gap-3"><button id="segarkan" type="button" class={BTN}>Muat ulang</button><button id="restart" type="button" class={BTN}>Restart bot</button><a href="/admin/topup/gamemarket-listing/" class="text-sm underline py-2">Listing dan kurs</a></div>
+        <p id="pesan" class="text-sm min-h-5" role="status"></p>
+        <AlatDaftar id="d" label="Cari pesanan" contoh="Kode pesanan, username, atau status" />
+        <div id="daftar"></div>
+      </div>
+    </div>
+  </div>
+</AdminLayout>
+
+<script>
+  import { esc, stateBlock } from '@/lib/admin-ui';
+  import { kirimPerintah } from '@/lib/dev-panel/client';
+  import { rp } from '@/lib/topup/admin';
+  import { buatDaftar } from '@/lib/topup/daftar-cari';
+  import { keadaan, labelTahap, usd, type PesananGm, type StatusGm } from '@/lib/topup/gamemarket';
+
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
+  const TOMBOL = 'rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-60';
+  let s: StatusGm | null = null;
+  let sibuk = false;
+  const isiPesanan = buatDaftar<PesananGm>('d', 'daftar', (p) => `${p.ref} ${p.robux} ${p.username ?? ''} ${labelTahap(p.tahap)} ${p.rb ?? ''}`, baris, 'Belum ada pesanan yang diproses bot.', kunci);
+
+  document.addEventListener('admin:ready', (e) => {
+    if ((e as CustomEvent).detail?.role !== 'owner') { el('kunci').classList.remove('hidden'); return; }
+    el('isi').classList.remove('hidden');
+    el('segarkan').addEventListener('click', () => jalankan('Memuat...', muat));
+    el('restart').addEventListener('click', () => {
+      if (!confirm('Restart bot GameMarket? Pesanan yang sedang berjalan dilanjutkan setelah hidup lagi.')) return;
+      void jalankan('Me-restart bot...', async () => {
+        const o = await kirimPerintah<{ message: string }>('sys.gamemarket.restart', {}, { timeoutMs: 60_000 });
+        return o.ok ? o.result?.message ?? 'Bot sudah di-restart.' : o.error ?? 'Restart belum pasti. Muat ulang untuk memeriksa.';
+      });
+    });
+    document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => gantiMode(b.dataset.mode!)));
+    el('daftar').addEventListener('click', (ev) => {
+      const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-putus]');
+      if (b) putuskan(b.dataset.ref!, b.dataset.putus!);
+    });
+    el('muat').innerHTML = stateBlock('loading', '');
+    void jalankan('', muat);
+  });
+
+  /** Satu aksi pada satu waktu. Tombol dikunci sampai bot menjawab. */
+  async function jalankan(teks: string, fn: () => Promise<string>) {
+    if (sibuk) return;
+    sibuk = true; el('pesan').textContent = teks; kunci();
+    try { el('pesan').textContent = await fn(); } finally { sibuk = false; kunci(); }
+  }
+
+  function kunci() {
+    const siap = Boolean(s && keadaan(s).siap);
+    el('badan').querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
+      const m = b.dataset.mode;
+      b.disabled = sibuk || b.hasAttribute('data-habis') || (m !== undefined && m !== 'mati' && (!siap || (m === 'otomatis' && s!.selesai < s!.minSelesai)))
+        || (b.dataset.putus !== undefined && s?.mode === 'mati');
+    });
+  }
+
+  async function muat(): Promise<string> {
+    const o = await kirimPerintah<StatusGm>('sys.gamemarket.status');
+    if (!o.ok || !o.result?.mode) {
+      const galat = o.error ?? 'Data bot tidak terbaca. Coba muat ulang.';
+      if (!s) el('muat').innerHTML = `${stateBlock('error', galat)}<p class="text-center"><a class="text-sm underline" href="">Coba lagi</a></p>`;
+      return galat;
+    }
+    tampil(o.result);
+    return '';
+  }
+
+  function tampil(x: StatusGm) {
+    s = x;
+    el('muat').innerHTML = '';
+    el('badan').classList.remove('hidden');
+    el('keadaan').textContent = keadaan(x).teks;
+    el('belanja').textContent = x.beli && !x.beli.kurang.length
+      ? `Belanja hari ini ${rp(x.terpakai)} dari batas ${rp(x.beli.batasHarian)}. Paling banyak ${rp(x.beli.batasPesanan)} per pesanan. Terpisah dari batas bot Eragim.` : '';
+    el('ket-otomatis').textContent = x.selesai < x.minSelesai
+      ? `Terbuka setelah ${x.minSelesai} pesanan berhasil lewat persetujuan. Sekarang ${x.selesai}.` : 'Pesanan baru langsung dibeli sampai batas belanja.';
+    document.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === x.mode)));
+    isiPesanan(x.pesanan);
+  }
+
+  function baris(p: PesananGm) {
+    const rincian = [p.username ? `Username ${esc(p.username)}` : '', `Harga ${usd(p.usd)}`, p.bersih === null ? '' : `perkiraan diterima ${rp(p.bersih)}`, p.total === null ? '' : `modal ${rp(p.total)}`].filter(Boolean).join(', ');
+    return `<li class="py-4 flex flex-wrap items-start gap-3"><div class="min-w-0 flex-1 basis-60 [overflow-wrap:anywhere]">
+        <p class="font-medium">${p.robux.toLocaleString('id-ID')} Robux <span class="${REDUP}">${esc(p.ref)}</span></p>
+        <p>${esc(labelTahap(p.tahap))}</p><p class="${REDUP}">${rincian}</p>
+        ${p.alasan || p.galat ? `<p class="mt-1">${esc(p.alasan || p.galat || '')}</p>` : ''}
+        ${p.tahap === 'henti' ? `<p class="mt-1">${p.dibayar ? 'RierCoins mungkin sudah terpotong. Periksa RierBux sebelum membeli lagi.' : 'Bot tidak membayar apa pun untuk pesanan ini.'}</p>` : ''}
+        ${p.rb ? `<a class="inline-block py-1 underline" target="_blank" rel="noopener" href="https://rierbux.com/orders/${encodeURIComponent(p.rb)}">Buka di RierBux</a>` : ''}</div>
+      ${p.tahap === 'menunggu' ? `<div class="flex gap-2"><button type="button" data-putus="setuju" data-ref="${esc(p.ref)}" class="${TOMBOL} bg-amber-500 text-ink-900 hover:bg-amber-400">Setujui</button>
+        <button type="button" data-putus="tolak" data-ref="${esc(p.ref)}" class="${TOMBOL} border border-ink-900/15 dark:border-cream-100/15">Tolak</button></div>` : ''}</li>`;
+  }
+
+  function gantiMode(mode: string) {
+    if (mode === s?.mode) return;
+    if (mode === 'otomatis' && !confirm('Nyalakan mode otomatis? Pesanan baru langsung dibeli dengan RierCoins tanpa menunggu kamu.')) return;
+    void jalankan('Menyimpan...', async () => {
+      const o = await kirimPerintah<StatusGm>('sys.gamemarket.mode', { mode });
+      if (!o.ok || !o.result?.mode) return o.error ?? 'Mode belum tersimpan. Muat ulang untuk memeriksa.';
+      tampil(o.result);
+      return mode === 'mati' ? 'Pembelian dimatikan.' : 'Mode tersimpan.';
+    });
+  }
+
+  function putuskan(ref: string, keputusan: string) {
+    const p = s?.pesanan.find((x) => x.ref === ref);
+    if (!p) return;
+    if (keputusan === 'setuju' && !confirm(`Beli ${p.robux.toLocaleString('id-ID')} Robux untuk ${p.username}? Dibayar dengan RierCoins dan tidak bisa dibatalkan setelah terkirim.`)) return;
+    void jalankan('Mengirim keputusan...', async () => {
+      const o = await kirimPerintah('sys.gamemarket.decide', { ref, keputusan });
+      if (!o.ok) return o.error ?? 'Keputusan belum terkirim. Muat ulang untuk memeriksa.';
+      p.tahap = keputusan === 'setuju' ? 'setuju' : 'ditolak';
+      tampil(s!);
+      return keputusan === 'setuju' ? 'Disetujui. Hasilnya dikabarkan di Discord.' : 'Ditolak. Selesaikan pesanan ini sendiri di GameMarket.';
+    });
+  }
+</script>

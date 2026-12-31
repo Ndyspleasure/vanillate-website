@@ -56,9 +56,14 @@ test('jejak konsisten: bot per produk, komunikasi terpusat, konten di satu grup'
   assert.equal(jejak(adminMenu, 'partnership-broadcast')[0].key, 'grup-komunikasi');
   assert.equal(jejak(adminMenu, 'produk')[0].key, 'grup-konten');
   assert.deepEqual(jejak(adminMenu, 'topup-katalog').map((n) => n.key), ['grup-topup', 'topup-katalog']);
-  for (const [key, h] of [['topup-supplier', '/admin/topup/supplier'], ['topup-luar', '/admin/topup/luar'], ['topup-dana', '/admin/topup/dana'], ['topup-eragim', '/admin/topup/eragim'], ['topup-eragim-harga', '/admin/topup/eragim-harga']]) {
+  for (const [key, h] of [['topup-supplier', '/admin/topup/supplier'], ['topup-luar', '/admin/topup/luar'], ['topup-dana', '/admin/topup/dana']]) {
     assert.deepEqual(jejak(adminMenu, key).map((n) => n.key), ['grup-topup', key]);
     assert.equal(jejak(adminMenu, key).at(-1)?.href, h);
+  }
+  // Tiap marketplace punya kelompok sendiri (pemilik, 2026-12-31).
+  for (const [grup, key, h] of [['eragim', 'topup-eragim', 'eragim'], ['eragim', 'topup-eragim-harga', 'eragim-harga'], ['gamemarket', 'topup-gamemarket', 'gamemarket'], ['gamemarket', 'topup-gamemarket-listing', 'gamemarket-listing']]) {
+    assert.deepEqual(jejak(adminMenu, key).map((n) => n.key), ['grup-topup', `marketplace-${grup}`, key]);
+    assert.equal(jejak(adminMenu, key).at(-1)?.href, `/admin/topup/${h}`);
   }
   assert.deepEqual(jejak(adminMenu, 'tidak-ada'), []);
   assert.deepEqual(jejak(adminMenu, undefined), []);

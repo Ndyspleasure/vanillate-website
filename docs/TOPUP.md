@@ -622,6 +622,19 @@ menampilkan dan mengirim keputusan.
   `sys.eragim.sancay.search`, `.items`, `.map`, dibaca bot lewat relay di VPS (`docs/eragim-bot.md` §10.1
   di repo bot), tanpa Edge Function dan tanpa tabel.
 
+### 3p. Bot GameMarket
+
+Marketplace kedua, terpisah dari Eragim (keputusan pemilik 2026-12-31). Di sidebar, Top Up memuat
+kelompok **Marketplace Eragim** dan **Marketplace GameMarket**. Khusus owner, bawaan mati.
+
+- `/admin/topup/gamemarket`: sakelar, Setujui atau Tolak, status pesanan, dan restart. Perintah
+  `sys.gamemarket.status`, `.mode`, `.decide`, `.restart`.
+- `/admin/topup/gamemarket-listing`: kurs, potongan penarikan, dan Robux per barang untuk tiap listing.
+  Perintah `sys.gamemarket.listing.list`, `.listing.map`, `.kurs`.
+- Aturan pembelian dan pengamannya: `docs/gamemarket-bot.md` di repo bot. API key hanya di `.env` VPS.
+- **Biaya:** satu baris `bot_commands` per muat atau aksi, tanpa polling dan tanpa tabel.
+- Pesanan selesai belum tercatat otomatis, jadi catat di Pesanan Luar.
+
 ## 4. Biaya sumber daya
 
 - **Tanpa polling latar.** Tidak ada cron yang memanggil Sancay atau Duitku.
