@@ -631,6 +631,8 @@ kelompok **Marketplace Eragim** dan **Marketplace GameMarket**. Khusus owner, ba
   `sys.gamemarket.status`, `.mode`, `.decide`, `.restart`.
 - `/admin/topup/gamemarket-listing`: kurs, potongan penarikan, dan Robux per barang untuk tiap listing.
   Perintah `sys.gamemarket.listing.list`, `.listing.map`, `.kurs`.
+  Kurs bawaannya otomatis dari bank sentral dikurangi pengaman, diambil bot di VPS (repo bot,
+  `docs/gamemarket-bot.md` §3). Bisa diganti isian sendiri.
 - Aturan pembelian dan pengamannya: `docs/gamemarket-bot.md` di repo bot. API key hanya di `.env` VPS.
 - **Biaya:** satu baris `bot_commands` per muat atau aksi, tanpa polling dan tanpa tabel.
 - Pesanan selesai belum tercatat otomatis, jadi catat di Pesanan Luar.
