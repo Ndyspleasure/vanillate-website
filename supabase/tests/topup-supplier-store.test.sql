@@ -39,8 +39,11 @@ begin
     vault_balance = 0, vault_balance_at = now() where id = 1;
 
   v_sup := (public.topup_supplier_save(null, 'RierBux Test', 'RC', true)->>'id')::integer;
-  perform public.topup_supplier_topup(jsonb_build_object(
-    'supplier_id', v_sup, 'coins', 50000, 'value', 50000, 'request_id', gen_random_uuid(), 'occurred_at', now()));
+  v_res := public.topup_supplier_topup(jsonb_build_object(
+    'supplier_id', v_sup, 'coins', 50000, 'paid', 50000, 'request_id', gen_random_uuid(), 'occurred_at', now()));
+  if coalesce((v_res->>'ok')::boolean, false) is not true then
+    raise exception 'GAGAL: topup_supplier_topup: %', v_res;
+  end if;
 
   if not exists (select 1 from public.topup_suppliers where auto) then
     perform public.topup_supplier_sancay_start(100000);
