@@ -594,6 +594,8 @@ menampilkan dan mengirim keputusan.
 - **Biaya:** satu baris `bot_commands` setiap halaman dibuka atau tombol ditekan. Tanpa polling
   berkala, snapshot, tabel, atau query ke database game.
 - Pesanan selesai dicatat bot ke Pesanan Luar lewat RPC `topup_outside_bot` (§3m).
+- **Produk via Login** (2026-12-31): modal dan harganya tersambung sendiri ke Robux Instan RierBux dari nama
+  produknya, tampil di Harga Eragim. Pesanannya tetap diproses owner. `docs/eragim-bot.md` §10.2 di repo bot.
 - **Gift In Game** (keputusan pemilik 2026-12-29, bawaan mati): sakelar, cara pembeli masuk server
   (Add friend atau Link server), dan daftar produk Eragim yang dibelikan barang RierBux tertentu.
   Perintah `sys.eragim.gift.set`, `sys.eragim.gift.search`, `sys.eragim.gift.map`. Setelannya
