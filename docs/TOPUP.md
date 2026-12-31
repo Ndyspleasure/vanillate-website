@@ -611,7 +611,8 @@ menampilkan dan mengirim keputusan.
   Setelah menyimpan, bot hanya mengirim produk yang berubah (`ringkas: true`, `gabungStatus`), karena
   jumlah produk tidak dibatasi.
 - **Harga otomatis** (pemilik, 2026-12-30, bawaan mati): `/admin/topup/eragim-harga`, khusus owner. Bot
-  menaikkan harga di Eragim saat modal RierBux naik, dengan untung rupiah yang sama. Halaman ini memuat
+  menaikkan harga di Eragim saat modal RierBux naik, dengan untung rupiah yang sama. Bila modalnya turun lagi
+  selama 24 jam, kenaikan dari bot dikembalikan, paling rendah ke harga awal owner (2026-12-31). Halaman ini memuat
   sakelar, usulan yang menunggu persetujuan, riwayat, dan produk yang dijaga. Perintah
   `sys.eragim.harga.status`, `.mode`, `.decide`. Menyalakannya meminta izin owner agar bot mencentang
   Syarat dan Ketentuan Eragim setiap menyimpan harga. Aturannya: `docs/eragim-bot.md` §10 di repo bot.

@@ -3,6 +3,8 @@
 
 export interface Usulan {
   nama: string; target: number; harga: number; modalLama: number; modal: number; rugi: boolean; alasan: string;
+  /** Harga turun ke arah harga awal owner, karena modalnya sudah turun 24 jam. */
+  turun?: boolean;
   perlu: boolean; sejak: number; keputusan: 'setuju' | 'tolak' | null; gagal: boolean;
 }
 export interface Riwayat { nama: string; lama: number; baru: number; modalLama: number; modal: number; pada: number }
