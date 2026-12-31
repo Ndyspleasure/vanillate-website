@@ -1,5 +1,5 @@
 ---
-// Top Up: Harga Eragim (khusus owner). Bot menaikkan harga di Eragim saat modal RierBux atau Sancay naik.
+// Top Up: Harga Eragim (khusus owner). Bot menaikkan harga di Eragim saat modal RierBux atau Sancay naik, dan mengembalikannya saat modal turun.
 // Datanya dibaca bot utama dari berkas di VPS lewat bot_commands, hanya saat diminta.
 // docs/TOPUP.md §3o, aturan: docs/eragim-bot.md §10 di repo bot.
 import AdminLayout from '@layouts/AdminLayout.astro';
@@ -14,7 +14,7 @@ const BAGIAN = 'space-y-4 border-t border-ink-900/10 dark:border-cream-100/10 pt
 ---
 
 <AdminLayout title="Top Up: Harga Eragim" active="topup-eragim-harga">
-  <AdminPageHeader eyebrow="Top Up" title="Harga Eragim" description="Saat modal RierBux atau Sancay naik, bot menaikkan harga di Eragim supaya untung rupiahnya tetap. Bot tidak pernah menurunkan harga." />
+  <AdminPageHeader eyebrow="Top Up" title="Harga Eragim" description="Saat modal RierBux atau Sancay naik, bot menaikkan harga di Eragim supaya untung rupiahnya tetap. Bila modalnya turun lagi selama 24 jam, kenaikan dari bot dikembalikan, paling rendah ke harga awalmu." />
   <div class="px-6 lg:px-10 py-8 max-w-4xl space-y-6">
     <p id="kunci" class={`hidden ${KOTAK} text-sm`}>Halaman ini hanya untuk owner, karena bot mengganti harga toko.</p>
     <div id="isi" class="hidden space-y-6">
@@ -332,7 +332,7 @@ const BAGIAN = 'space-y-4 border-t border-ink-900/10 dark:border-cream-100/10 pt
 
   function putuskan(x: Usulan[], keputusan: string) {
     void jalankan('Mengirim keputusan...', async () => {
-      const o = await kirimPerintah<StatusHarga & { diterima: number }>('sys.eragim.harga.decide', { keputusan, pilih: x.map((u) => ({ nama: u.nama, target: u.target })) });
+      const o = await kirimPerintah<StatusHarga & { diterima: number }>('sys.eragim.harga.decide', { keputusan, pilih: x.map((u) => ({ nama: u.nama, target: u.target, turun: u.turun })) });
       if (!o.ok || !o.result?.mode) return o.error ?? 'Keputusan belum terkirim. Muat ulang untuk memeriksa.';
       tampil(gabungHarga(s, o.result));
       if (keputusan === 'tolak') return 'Ditolak. Harganya tidak diganti.';
