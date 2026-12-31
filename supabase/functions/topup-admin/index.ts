@@ -13,7 +13,7 @@
 
 import { CORS, json, readEnv } from '../_shared/topup/env.ts';
 import { INVOICE_RE, dokuReady, ipaymuReady, midtransReady, newInvoice, newLookupKey, parseManual, packOf, pickCandidate, routeCandidates, sameCategory, sancaySearchPath, searchGames, searchOptions } from '../_shared/topup/logic.ts';
-import { advance, cancelManual, createIO, dispatch, gatewaysAllowed, loadRoutes, manualOrder, parseVaultBalance, paymentMethods, previewSancayGame, refresh, syncGame } from '../_shared/topup/service.ts';
+import { advance, cancelManual, createIO, dispatch, fulfillSupplierOrder, gatewaysAllowed, loadRoutes, manualOrder, parseVaultBalance, paymentMethods, previewSancayGame, refresh, syncGame } from '../_shared/topup/service.ts';
 
 const env = readEnv();
 const io = createIO(env);
@@ -22,7 +22,7 @@ const RANK: Record<string, number> = { viewer: 1, admin: 2, owner: 3 };
 const NEED: Record<string, number> = {
   balance: 1, usage: 1, events: 1, check: 1, pay_preview: 1,
   sancay_search: 2, preview_game: 2, nickname_games: 2, add_game: 2, sync: 2, retry: 2,
-  refund: 3, refund_credit: 3, manual_create: 3, manual_cancel: 3,
+  refund: 3, refund_credit: 3, manual_create: 3, manual_cancel: 3, fulfill_supplier: 3,
 };
 
 async function caller(req: Request): Promise<{ id: string; role: string; name: string } | null> {
@@ -146,6 +146,14 @@ Deno.serve(async (req) => {
         const slug = String(body.slug ?? '').trim();
         if (slug) {
           if (!/^[a-z0-9][a-z0-9-]{0,99}$/.test(slug)) return reply(400, { error: 'Slug game tidak valid.' });
+          if (action === 'sync') {
+            const [g] = await io.select(`topup_games?slug=eq.${encodeURIComponent(slug)}&select=supplier_id`);
+            if (g?.supplier_id != null) {
+              const updated = await io.rpc('topup_reprice', { p_slug: slug });
+              await io.rpc('topup_refresh_price', { p_root: slug });
+              return reply(200, { ok: true, products: Number(updated) || 0, repriced: true });
+            }
+          }
           const r = await syncGame(io, slug, action === 'add_game' ? packOf(body.pack) : null);
           return reply(r.ok ? 200 : 502, r);
         }
@@ -156,8 +164,11 @@ Deno.serve(async (req) => {
       case 'retry': {
         const inv = invoiceOf(body);
         if (!inv) return reply(400, { error: 'Invoice tidak valid.' });
-        const [o] = await io.select(`topup_orders?invoice=eq.${inv}&select=invoice,status`);
+        const [o] = await io.select(`topup_orders?invoice=eq.${inv}&select=invoice,status,supplier_id`);
         if (!o) return reply(404, { error: 'Pesanan tidak ditemukan.' });
+        if (o.supplier_id != null) {
+          return reply(400, { error: 'Pesanan ini memakai supplier luar Sancay. Perbarui statusnya dari bagian Proses Supplier.' });
+        }
         if (action === 'retry') {
           if (o.status !== 'paid' && o.status !== 'processing') return reply(400, { error: 'Hanya pesanan lunas yang belum selesai bisa dikirim ulang.' });
           // Kirim ulang manual tetap bisa setelah batas 20 percobaan otomatis.
@@ -171,6 +182,29 @@ Deno.serve(async (req) => {
         const [after] = await io.select(`topup_orders?invoice=eq.${inv}&select=invoice,status,message,sn,error_code,dispatch_attempts`);
         await io.rpc('topup_log', { p_invoice: inv, p_kind: `admin_${action}`, p_detail: { actor: me.id } });
         return reply(200, { order: after });
+      }
+      case 'fulfill_supplier': {
+        const inv = invoiceOf(body);
+        const st = String(body.status ?? '');
+        if (!inv || !['processing', 'success', 'failed'].includes(st)) {
+          return reply(400, { error: 'Invoice atau status tidak valid.' });
+        }
+        const num = (v: unknown) => (v === '' || v === null || v === undefined ? null : Number(v));
+        const coins = num(body.coins);
+        const costActual = num(body.cost_actual);
+        if (coins !== null && (!Number.isFinite(coins) || coins < 0)) return reply(400, { error: 'Saldo/koin supplier tidak valid.' });
+        if (costActual !== null && (!Number.isInteger(costActual) || costActual < 0)) return reply(400, { error: 'Modal aktual tidak valid.' });
+        const r = await fulfillSupplierOrder(io, {
+          invoice: inv,
+          status: st as 'processing' | 'success' | 'failed',
+          ref: typeof body.ref === 'string' ? body.ref.trim() || null : null,
+          sn: typeof body.sn === 'string' ? body.sn.trim() || null : null,
+          costActual,
+          coins,
+          message: typeof body.message === 'string' ? body.message.trim() || null : null,
+          actor: me.id,
+        });
+        return reply(r.ok ? 200 : 400, r.ok ? { ok: true, order: r.order } : { error: r.error });
       }
       case 'events': {
         const inv = invoiceOf(body);

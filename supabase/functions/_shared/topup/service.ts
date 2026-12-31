@@ -461,32 +461,48 @@ export const PRICE_FRESH_MS = 60_000;
 /** Bila Sancay tidak terjangkau, harga setua ini masih boleh dipakai. */
 export const PRICE_GRACE_MS = 10 * 60_000;
 
+/** Baca slug game, waktu sinkron, dan supplier_id dari satu nominal. null = Sancay. */
+async function productSource(io: IO, productId: number): Promise<{ gameSlug: string; syncedAt: string | null; supplierId: number | null } | null> {
+  const [p] = await io.select(`topup_products?id=eq.${productId}&select=game_slug,synced_at`);
+  if (!p?.game_slug) return null;
+  const [g] = await io.select(`topup_games?slug=eq.${encodeURIComponent(p.game_slug)}&select=supplier_id`);
+  const sup = Number(g?.supplier_id);
+  return {
+    gameSlug: String(p.game_slug),
+    syncedAt: typeof p.synced_at === 'string' ? p.synced_at : null,
+    supplierId: Number.isInteger(sup) && sup > 0 ? sup : null,
+  };
+}
+
 /**
  * Pastikan modal di database sama dengan harga Sancay sekarang SEBELUM pembeli
- * ditagih (docs/TOPUP.md §3e). Tanpa ini, harga yang naik baru ketahuan setelah
- * pembeli membayar (409 PRICE_LIMIT_EXCEEDED). 'stale' = harga lama dan tidak bisa dicek.
+ * ditagih (docs/TOPUP.md §3e). Produk supplier luar (supplier_id non-null)
+ * memakai harga CMS sendiri dan tidak pernah menyinkron ke Sancay.
  */
-export async function ensureFreshPrice(io: IO, productId: number, now = Date.now()): Promise<'fresh' | 'synced' | 'stale'> {
-  const [p] = await io.select(`topup_products?id=eq.${productId}&select=game_slug,synced_at`);
-  if (!p) return 'fresh'; // produk tidak ada: topup_order_create yang menolak
-  const age = now - (Date.parse(p.synced_at ?? '') || 0);
+export async function ensureFreshPrice(io: IO, productId: number, now = Date.now(), src?: { gameSlug: string; syncedAt: string | null; supplierId: number | null } | null): Promise<'fresh' | 'synced' | 'stale'> {
+  const p = src === undefined ? await productSource(io, productId) : src;
+  if (!p || p.supplierId !== null) return 'fresh';
+  const age = now - (Date.parse(p.syncedAt ?? '') || 0);
   if (age < PRICE_FRESH_MS) return 'fresh';
-  let r = await syncGame(io, p.game_slug);
+  let r = await syncGame(io, p.gameSlug);
   // Sancay membatasi laju (misalnya saat admin menyinkron katalog): coba lagi sebentar.
   // Yang lambat atau mati (5xx, timeout) tidak diulang supaya pembeli tidak menunggu lama.
   for (let t = 0; !r.ok && t < 2 && busyWait(null, r.error) !== null && !/(relay_unreachable|upstream_unreachable|internal|50[0234])$/.test(r.error ?? ''); t++) {
     await timing.pause(3000);
-    r = await syncGame(io, p.game_slug);
+    r = await syncGame(io, p.gameSlug);
   }
   if (r.ok) return 'synced';
-  console.error(`[topup] cek harga ${p.game_slug} sebelum checkout gagal: ${String(r.error).slice(0, 160)}`);
+  console.error(`[topup] cek harga ${p.gameSlug} sebelum checkout gagal: ${String(r.error).slice(0, 160)}`);
   return age < PRICE_GRACE_MS ? 'fresh' : 'stale';
 }
 
 export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult> {
-  // Saldo Vault dibaca sebelum pesanan dibuat: nominal yang modalnya melebihi saldo
-  // ditolak di database sebelum pembeli ditagih (docs/TOPUP.md §3d).
-  const [vault, price] = await Promise.all([vaultBalance(io), ensureFreshPrice(io, a.input.product_id)]);
+  // Produk supplier luar (mis. RierBux) tidak mengecek saldo Vault atau harga Sancay.
+  const src = await productSource(io, a.input.product_id);
+  const nonSancay = src?.supplierId != null;
+  const [vault, price] = nonSancay
+    ? [null, 'fresh' as const]
+    : await Promise.all([vaultBalance(io), ensureFreshPrice(io, a.input.product_id, Date.now(), src)]);
   if (price === 'stale') return { ok: false, error: 'Harga terbaru sedang tidak bisa dicek. Kamu belum ditagih. Coba lagi beberapa saat.' };
   const created = await io.rpc('topup_order_create', {
     p: {
@@ -513,8 +529,12 @@ export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult>
 
   // Saldo menutup seluruh harga: pesanan langsung lunas, tanpa tagihan pembayaran.
   if (created.paid) {
-    await io.discord({ content: `💜 Top up **${a.invoice}** dibayar penuh dengan saldo Rp${rupiah(created.credit_used)} (${created.game_name} ${created.product_name}). Mengirim ke Sancay.` });
-    await dispatch(io, a.invoice);
+    if (created.supplier_id != null || nonSancay) {
+      await io.discord({ content: `💜 Top up **${a.invoice}** dibayar penuh dengan saldo Rp${rupiah(created.credit_used)} (${created.game_name} ${created.product_name}). Pesanan supplier luar, proses di ${io.env.siteUrl}/admin/topup/?q=${a.invoice}` });
+    } else {
+      await io.discord({ content: `💜 Top up **${a.invoice}** dibayar penuh dengan saldo Rp${rupiah(created.credit_used)} (${created.game_name} ${created.product_name}). Mengirim ke Sancay.` });
+      await dispatch(io, a.invoice);
+    }
     return { ok: true, invoice: a.invoice, key: a.lookupKey, total: 0, payUrl: null };
   }
 
@@ -722,10 +742,13 @@ async function apply(io: IO, invoice: string, status: string, d: any, note: stri
 /**
  * Kirim pesanan yang sudah lunas ke Sancay lewat relay. Aman dipanggil berulang:
  * dikunci 30 detik per pesanan di database, dan ref_id = invoice idempoten di Sancay.
+ * Pesanan supplier luar (supplier_id non-null) dilewati: tidak pernah dikirim ke Sancay.
  */
 export async function dispatch(io: IO, invoice: string): Promise<any> {
+  const [chk] = await io.select(`topup_orders?invoice=eq.${invoice}&select=supplier_id`);
+  if (chk?.supplier_id != null) return null;
   const o = await io.rpc('topup_order_claim_dispatch', { p_invoice: invoice });
-  if (!o) return null;
+  if (!o || o.supplier_id != null) return null;
   const body: Record<string, unknown> = { ref_id: o.invoice, product_id: o.product_id, target: o.target, max_price: o.cost };
   if (o.zone) body.zone = o.zone;
   const { status, data } = await io.relay('POST', '/order', body);
@@ -745,8 +768,10 @@ export async function dispatch(io: IO, invoice: string): Promise<any> {
   return null;
 }
 
-/** Cek status pesanan di Sancay (maks. sekali per 30 detik per pesanan). */
+/** Cek status pesanan di Sancay (maks. sekali per 30 detik per pesanan). Dilewati untuk supplier luar. */
 export async function refresh(io: IO, invoice: string): Promise<any> {
+  const [chk] = await io.select(`topup_orders?invoice=eq.${invoice}&select=supplier_id`);
+  if (chk?.supplier_id != null) return null;
   if (!(await io.rpc('topup_order_claim_check', { p_invoice: invoice }))) return null;
   const { status, data } = await io.relay('GET', `/order/${invoice}`);
   if (status === 404) return dispatch(io, invoice); // belum sampai ke Sancay: kirim (idempoten)
@@ -757,8 +782,29 @@ export async function refresh(io: IO, invoice: string): Promise<any> {
 
 /** Langkah lanjut sesuai status: kirim yang lunas, cek yang diproses. Dipanggil malas dari halaman invoice. */
 export async function advance(io: IO, o: any): Promise<void> {
+  if (o?.supplier_id != null) return;
   if (o.status === 'paid') await dispatch(io, o.invoice);
   else if (o.status === 'processing') await refresh(io, o.invoice);
+}
+
+/** Perbarui status pesanan supplier luar (mis. RierBux) dari CMS owner, dan kirim kabar bila final. */
+export async function fulfillSupplierOrder(
+  io: IO,
+  a: { invoice: string; status: 'processing' | 'success' | 'failed'; ref?: string | null; sn?: string | null; costActual?: number | null; coins?: number | null; message?: string | null; actor: string },
+): Promise<{ ok: true; order: any } | { ok: false; error: string }> {
+  const r = await io.rpc('topup_order_fulfill', {
+    p_invoice: a.invoice,
+    p_status: a.status,
+    p_ref: a.ref ?? null,
+    p_sn: a.sn ?? null,
+    p_cost_actual: a.costActual ?? null,
+    p_coins: a.coins ?? null,
+    p_message: a.message ?? null,
+    p_actor: a.actor,
+  });
+  if (!r?.ok) return { ok: false, error: r?.error ?? 'Status pesanan gagal diperbarui.' };
+  if (r.became_final && r.order) await notify(io, r.order);
+  return { ok: true, order: r.order };
 }
 
 // ─── Order manual owner (docs/TOPUP.md §3j) ──────────────────────────────────
@@ -767,14 +813,18 @@ export type ManualResult = { ok: true; invoice: string; repeat: boolean } | { ok
 
 /**
  * Order tanpa payment gateway: owner sudah menerima uangnya sendiri. Lebih ketat
- * dari checkout pembeli: harga dan saldo Vault wajib bisa dicek sebelum dibuat.
+ * dari checkout pembeli: untuk produk Sancay, harga dan saldo Vault wajib bisa dicek.
  */
 export async function manualOrder(io: IO, a: { invoice: string; lookupKey: string; actor: string; actorName: string; input: ManualInput }): Promise<ManualResult> {
-  const [vault, price] = await Promise.all([vaultBalance(io), ensureFreshPrice(io, a.input.product_id)]);
+  const src = await productSource(io, a.input.product_id);
+  const nonSancay = src?.supplierId != null;
+  const [vault, price] = nonSancay
+    ? [null, 'fresh' as const]
+    : await Promise.all([vaultBalance(io), ensureFreshPrice(io, a.input.product_id, Date.now(), src)]);
   if (price === 'stale') return { ok: false, error: 'Harga terbaru sedang tidak bisa dicek. Order belum dibuat.' };
-  if (vault === null) return { ok: false, error: 'Saldo Vault sedang tidak bisa dicek. Order belum dibuat.' };
+  if (!nonSancay && vault === null) return { ok: false, error: 'Saldo Vault sedang tidak bisa dicek. Order belum dibuat.' };
   const r = await io.rpc('topup_order_create_manual', {
-    p: { ...a.input, invoice: a.invoice, lookup_key: a.lookupKey, actor: a.actor, actor_name: a.actorName, vault_balance: vault },
+    p: { ...a.input, invoice: a.invoice, lookup_key: a.lookupKey, actor: a.actor, actor_name: a.actorName, ...(vault !== null ? { vault_balance: vault } : {}) },
   });
   if (!r?.ok) {
     return {
@@ -784,8 +834,12 @@ export async function manualOrder(io: IO, a: { invoice: string; lookupKey: strin
   }
   // Ulangan formulir yang sama: pesanan pertama tetap satu-satunya, tidak dikirim lagi dari sini.
   if (r.repeat) return { ok: true, invoice: r.invoice, repeat: true };
-  await io.discord({ content: `🧾 Order manual **${r.invoice}** oleh ${a.actorName}: ${r.game_name} ${r.product_name}, diterima Rp${rupiah(a.input.received)}${a.input.platform_id === null ? '' : `, fee platform Rp${rupiah(a.input.fee)}`}. Mengirim ke Sancay.`, allowed_mentions: { parse: [] } });
-  await dispatch(io, r.invoice);
+  if (r.supplier_id != null || nonSancay) {
+    await io.discord({ content: `🧾 Order manual **${r.invoice}** oleh ${a.actorName}: ${r.game_name} ${r.product_name}, diterima Rp${rupiah(a.input.received)}${a.input.platform_id === null ? '' : `, fee platform Rp${rupiah(a.input.fee)}`}. Pesanan supplier luar, proses di ${io.env.siteUrl}/admin/topup/?q=${r.invoice}`, allowed_mentions: { parse: [] } });
+  } else {
+    await io.discord({ content: `🧾 Order manual **${r.invoice}** oleh ${a.actorName}: ${r.game_name} ${r.product_name}, diterima Rp${rupiah(a.input.received)}${a.input.platform_id === null ? '' : `, fee platform Rp${rupiah(a.input.fee)}`}. Mengirim ke Sancay.`, allowed_mentions: { parse: [] } });
+    await dispatch(io, r.invoice);
+  }
   return { ok: true, invoice: r.invoice, repeat: false };
 }
 
@@ -795,20 +849,22 @@ export async function manualOrder(io: IO, a: { invoice: string; lookupKey: strin
  * atau relay mati berarti pesanan mungkin sudah masuk, jadi tidak dibatalkan.
  */
 export async function cancelManual(io: IO, invoice: string, actor: string, now = Date.now()): Promise<{ ok: true } | { ok: false; error: string }> {
-  const [o] = await io.select(`topup_orders?invoice=eq.${invoice}&select=status,manual,last_dispatch_at`);
-  if (!o?.manual || o.status !== 'paid') return { ok: false, error: 'Hanya order manual yang belum masuk ke Sancay bisa dibatalkan.' };
-  if (o.last_dispatch_at && now - Date.parse(o.last_dispatch_at) < 60_000) {
-    return { ok: false, error: 'Order ini baru saja dicoba kirim. Tunggu satu menit lalu coba batalkan lagi.' };
+  const [o] = await io.select(`topup_orders?invoice=eq.${invoice}&select=status,manual,last_dispatch_at,supplier_id`);
+  if (!o?.manual || o.status !== 'paid') return { ok: false, error: 'Hanya order manual yang belum diproses bisa dibatalkan.' };
+  if (o.supplier_id == null) {
+    if (o.last_dispatch_at && now - Date.parse(o.last_dispatch_at) < 60_000) {
+      return { ok: false, error: 'Order ini baru saja dicoba kirim. Tunggu satu menit lalu coba batalkan lagi.' };
+    }
+    const { status, data } = await io.relay('GET', `/order/${invoice}`);
+    if (status === 200 && data && data.status !== false) {
+      await refresh(io, invoice);
+      return { ok: false, error: 'Order ini sudah masuk ke Sancay, jadi tidak bisa dibatalkan. Statusnya sudah diperbarui.' };
+    }
+    if (status !== 404 || data?.status !== false) return { ok: false, error: 'Sancay sedang tidak bisa dicek, jadi order belum dibatalkan. Coba lagi nanti.' };
   }
-  const { status, data } = await io.relay('GET', `/order/${invoice}`);
-  if (status === 200 && data && data.status !== false) {
-    await refresh(io, invoice);
-    return { ok: false, error: 'Order ini sudah masuk ke Sancay, jadi tidak bisa dibatalkan. Statusnya sudah diperbarui.' };
-  }
-  if (status !== 404 || data?.status !== false) return { ok: false, error: 'Sancay sedang tidak bisa dicek, jadi order belum dibatalkan. Coba lagi nanti.' };
   const ok = await io.rpc('topup_order_cancel_manual', { p_invoice: invoice, p_last_dispatch: o.last_dispatch_at ?? null, p_actor: actor });
   if (!ok) return { ok: false, error: 'Status order baru saja berubah. Muat ulang lalu periksa lagi.' };
-  await io.discord({ content: `🚫 Order manual **${invoice}** dibatalkan sebelum masuk ke Sancay. Saldo Vault tidak terpotong.` });
+  await io.discord({ content: `🚫 Order manual **${invoice}** dibatalkan.${o.supplier_id == null ? ' Saldo Vault tidak terpotong.' : ''}` });
   return { ok: true };
 }
 
@@ -816,9 +872,8 @@ export async function cancelManual(io: IO, invoice: string, actor: string, now =
 
 /**
  * Gateway memberi kabar lunas: pastikan pesanan memang ditagih di gateway itu,
- * cek ulang status langsung ke gateway, tandai lunas sekali, lalu kirim ke Sancay.
- * Kabar dari gateway yang bukan milik pesanan diabaikan (tidak ada pesanan yang
- * bisa lunas dua kali lewat dua gateway).
+ * cek ulang status langsung ke gateway, tandai lunas sekali, lalu kirim ke Sancay
+ * (atau beri tahu owner di Discord bila produk memakai supplier luar).
  */
 export async function handlePaid(io: IO, invoice: string, gateway: Gateway = 'duitku'): Promise<'paid' | 'ignored' | 'not_paid' | 'wrong_gateway' | 'sandbox'> {
   const [row] = await io.select(`topup_orders?invoice=eq.${invoice}&select=pay_gateway,pay_ref,total`);
@@ -838,8 +893,12 @@ export async function handlePaid(io: IO, invoice: string, gateway: Gateway = 'du
   }
   const o = await io.rpc('topup_order_mark_paid', { p_invoice: invoice, p_amount: st.amount, p_ref: st.reference });
   if (!o) return 'ignored';
-  await io.discord({ content: `💳 Top up **${invoice}** lunas Rp${rupiah(o.total)} (${o.game_name} ${o.product_name}). Mengirim ke Sancay.` });
-  await dispatch(io, invoice);
+  if (o.supplier_id != null) {
+    await io.discord({ content: `💳 Top up **${invoice}** lunas Rp${rupiah(o.total)} (${o.game_name} ${o.product_name}, akun: ${o.target}). Pesanan supplier luar, proses di ${io.env.siteUrl}/admin/topup/?q=${invoice}` });
+  } else {
+    await io.discord({ content: `💳 Top up **${invoice}** lunas Rp${rupiah(o.total)} (${o.game_name} ${o.product_name}). Mengirim ke Sancay.` });
+    await dispatch(io, invoice);
+  }
   return 'paid';
 }
 

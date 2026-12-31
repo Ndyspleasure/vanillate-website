@@ -153,6 +153,10 @@ echo "✓ Tes SQL Katalog besar Top Up lulus."
 (cd "$ROOT" && run "${PSQL[@]}" -t -f "$ROOT/supabase/tests/topup-supplier.test.sql" 2>&1 | grep -E "NOTICE|ERROR|GAGAL|LULUS|CONTEXT" | sed -E "s/^psql:[^ ]+ (NOTICE|ERROR): +/  /")
 echo "✓ Tes SQL Supplier Top Up lulus."
 
+# Produk Store dari supplier luar Sancay (mis. RierBux).
+(cd "$ROOT" && run "${PSQL[@]}" -t -f "$ROOT/supabase/tests/topup-supplier-store.test.sql" 2>&1 | grep -E "NOTICE|ERROR|GAGAL|LULUS|CONTEXT" | sed -E "s/^psql:[^ ]+ (NOTICE|ERROR): +/  /")
+echo "✓ Tes SQL Produk Store Supplier Luar lulus."
+
 # Suite kesembilan: Portal Partner (/partnership/masuk). Tesnya menjalankan
 # supabase/partner-portal.sql dua kali (idempoten) lalu rollback.
 run "${PSQL[@]}" -t -f "$ROOT/supabase/tests/partner-portal.test.sql" 2>&1 | grep -E "NOTICE|ERROR|GAGAL|LULUS|CONTEXT" | sed -E "s/^psql:[^ ]+ (NOTICE|ERROR): +/  /"

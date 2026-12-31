@@ -62,7 +62,9 @@ test('panduanId: tanpa isian = kosong, teks tanpa tanda pisah', () => {
   assert.equal(panduanId('Google Play', false), '');
   assert.match(panduanId('Mobile Legends', true), /Zone ID/);
   assert.match(panduanId('League of Legends', true), /Riot ID/);
-  for (const g of ['Mobile Legends', 'Free Fire', 'PUBG Mobile', 'Honkai : Star Rail', 'X']) assert.doesNotMatch(panduanId(g, true), /[—–]| - /);
+  assert.match(panduanId('Roblox via Username', true), /Username Roblox/);
+  assert.doesNotMatch(panduanId('Roblox Gift Card (ID)', true), /Username Roblox/);
+  for (const g of ['Mobile Legends', 'Free Fire', 'PUBG Mobile', 'Honkai : Star Rail', 'Roblox via Username', 'X']) assert.doesNotMatch(panduanId(g, true), /[—–]| - /);
 });
 
 test('kartu: nama dirapikan dan gambar varian yang dibuka didahulukan', () => {

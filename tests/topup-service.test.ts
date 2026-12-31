@@ -1,7 +1,7 @@
 // Tes alur layanan Top Up (supabase/functions/_shared/topup/service.ts) dengan io palsu.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HINT, STORE_PHONE, checkout, createIO, priceHint, recheckUnpaidSnap, dispatch, dokuError, dokuPhone, parseVaultBalance, inquiryErrorMessage, handlePaid, refresh, resolvePayment, previewSancayGame, syncGame, type IO } from '../supabase/functions/_shared/topup/service.ts';
+import { HINT, STORE_PHONE, advance, checkout, createIO, ensureFreshPrice, fulfillSupplierOrder, priceHint, recheckUnpaidSnap, dispatch, dokuError, dokuPhone, parseVaultBalance, inquiryErrorMessage, handlePaid, refresh, resolvePayment, previewSancayGame, syncGame, type IO } from '../supabase/functions/_shared/topup/service.ts';
 import { timing } from '../supabase/functions/_shared/topup/logic.ts';
 import type { PayRoute } from '../supabase/functions/_shared/topup/logic.ts';
 
@@ -928,3 +928,64 @@ test('recheckUnpaidSnap: pesanan Midtrans ikut dicek dari halaman invoice', asyn
   assert.equal(await recheckUnpaidSnap(mk('pending').io, o), false);
   assert.equal(await recheckUnpaidSnap(mk('settlement').io, { ...o, last_check_at: new Date().toISOString() }), false);
 });
+
+test('supplier luar (RierBux): checkout, lunas, dan advance tidak pernah menyentuh Sancay', async () => {
+  const selectRierbux = (q: string) => {
+    if (q.startsWith('topup_products')) return [{ game_slug: 'roblox-via-username', synced_at: '2026-01-01T00:00:00Z' }];
+    if (q.startsWith('topup_games')) return [{ supplier_id: 1 }];
+    if (q.startsWith('topup_orders') && q.includes('select=supplier_id')) return [{ supplier_id: 1 }];
+    return [];
+  };
+  const f = fakeIO({
+    select: selectRierbux,
+    relay: () => { throw new Error('Sancay relay tidak boleh dipanggil untuk supplier RierBux'); },
+    duitku: (path) => (path === '/paymentmethod/getpaymentmethod'
+      ? { paymentFee: [{ paymentMethod: 'SP', paymentName: 'QRIS', totalFee: '200' }] }
+      : path === '/v2/inquiry'
+        ? { statusCode: '00', reference: 'DK-RB1', paymentUrl: 'https://pay.example/rb1' }
+        : { statusCode: '00', amount: '23200', reference: 'DK-RB1' }),
+    rpc: {
+      topup_order_create: (args) => {
+        assert.equal(args.p.vault_balance, undefined);
+        return { ...CREATED, game_name: 'Roblox via Username', product_name: '25 Robux', supplier_id: 1 };
+      },
+      topup_order_mark_paid: () => ({ ...ORDER, game_slug: 'roblox-via-username', game_name: 'Roblox via Username', product_name: '25 Robux', supplier_id: 1 }),
+    },
+  });
+  assert.equal(await ensureFreshPrice(f.io, 1000000001), 'fresh');
+  const res = await checkout(f.io, { invoice: 'VT261231RB000001', lookupKey: 'k', userId: null, input: { ...INPUT, product_id: 1000000001 } });
+  assert.equal(res.ok, true);
+  assert.equal(f.calls.some((c) => c.kind === 'relay'), false);
+
+  const paid = await handlePaid(f.io, ORDER.invoice, 'duitku');
+  assert.equal(paid, 'paid');
+  assert.equal(f.calls.some((c) => c.kind === 'relay'), false);
+  const dc = f.calls.find((c) => c.kind === 'discord')?.args?.content ?? '';
+  assert.match(dc, /supplier luar/);
+  assert.doesNotMatch(dc, /Mengirim ke Sancay/);
+
+  await advance(f.io, { ...ORDER, status: 'paid', supplier_id: 1 });
+  assert.equal(await dispatch(f.io, ORDER.invoice), null);
+  assert.equal(await refresh(f.io, ORDER.invoice), null);
+  assert.equal(f.calls.some((c) => c.kind === 'relay'), false);
+});
+
+test('fulfillSupplierOrder: memperbarui status supplier luar dan mengirim kabar final', async () => {
+  const f = fakeIO({
+    rpc: {
+      topup_order_fulfill: () => ({
+        ok: true,
+        became_final: true,
+        order: { ...ORDER, status: 'success', game_name: 'Roblox via Username', product_name: '25 Robux', supplier_id: 1, contact_email: 'buyer@example.com' },
+      }),
+      topup_order_claim_notify: () => true,
+    },
+  });
+  const r = await fulfillSupplierOrder(f.io, {
+    invoice: ORDER.invoice, status: 'success', ref: 'RB-12345', coins: 3475, actor: 'owner-1',
+  });
+  assert.equal(r.ok, true);
+  assert.equal(f.calls.some((c) => c.kind === 'discord'), true);
+  assert.equal(f.calls.some((c) => c.kind === 'email'), true);
+});
+
