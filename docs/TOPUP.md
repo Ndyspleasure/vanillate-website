@@ -638,6 +638,12 @@ kelompok **Marketplace Eragim** dan **Marketplace GameMarket**. Khusus owner, ba
   `docs/gamemarket-bot.md` §3). Bisa diganti isian sendiri.
   **Harga otomatis** ada di halaman yang sama (pemilik, 2026-12-31), bawaan mati: harga listing dinaikkan saat
   modal RierBux naik atau kurs turun. Perintah `sys.gamemarket.harga.mode`, `.harga.decide` (repo bot, §9).
+  **Gift In Game** ada di halaman yang sama (pemilik, 2026-12-31), bawaan mati: sakelar, cara pembeli masuk server
+  (add friend atau link), dan sambungan listing ke barang gift RierBux. Perintah `sys.gamemarket.gift.set`,
+  `.gift.search`, dan `.listing.map` dengan `id`, `slug`, `item` (repo bot, §11). Terkunci dengan penjelasan sampai
+  Bot GameMarket di-restart.
+  **Sambungkan hasil bulk upload** (`sys.gamemarket.gift.bulk`): memasangkan semua listing GameMarket ke barang gift Bot
+  Eragim lewat judulnya, memeriksa dulu, lalu menyimpan setelah owner setuju. Tunggu paling lama 4 menit (repo bot, §11.1).
 - Aturan pembelian dan pengamannya: `docs/gamemarket-bot.md` di repo bot. API key hanya di `.env` VPS.
 - **Biaya:** satu baris `bot_commands` per muat atau aksi, tanpa polling dan tanpa tabel.
 - Pesanan selesai belum tercatat otomatis, jadi catat di Pesanan Luar.
