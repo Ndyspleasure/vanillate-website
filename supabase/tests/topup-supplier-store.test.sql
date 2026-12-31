@@ -142,7 +142,41 @@ begin
     raise exception 'GAGAL: topup_merge_apply harus menolak game supplier luar';
   end if;
 
-  raise notice 'LULUS: topup-supplier-store (game, nominal, reprice, checkout bebas Sancay, fulfill potong buku RierBux, laporan terpisah)';
+  -- 9. Sinkron otomatis bot: ubah kurs, stok parsial, tutup sementara, dan idempoten saat tidak berubah.
+  v_res := public.topup_custom_product_save(jsonb_build_object(
+    'game_slug', 'roblox-via-username-test', 'code', 'robux:10', 'name', '10 Robux',
+    'denom_label', '10 Robux', 'cost', 1400, 'in_stock', true, 'active', true
+  ));
+  if coalesce((v_res->>'ok')::boolean, false) is not true then
+    raise exception 'GAGAL: tambah 10 Robux uji bot: %', v_res;
+  end if;
+  -- Stok 20 Robux dengan kurs 145: 10 Robux tersedia (modal 1450 -> jual 1600), 25 Robux stok habis.
+  v_res := public.topup_custom_reprice_bot(jsonb_build_object(
+    'slug', 'roblox-via-username-test', 'rate', 145, 'available', true, 'stock', 20, 'min_qty', 10
+  ));
+  if coalesce((v_res->>'ok')::boolean, false) is not true or (v_res->>'updated')::integer <> 2 then
+    raise exception 'GAGAL: topup_custom_reprice_bot pertama: %', v_res;
+  end if;
+  if (select count(*) from public.topup_products where game_slug = 'roblox-via-username-test' and code = 'robux:10' and cost = 1450 and price = 1600 and in_stock) <> 1
+     or (select count(*) from public.topup_products where game_slug = 'roblox-via-username-test' and code = 'robux:25' and cost = 3625 and not in_stock) <> 1 then
+    raise exception 'GAGAL: hasil modal/stok topup_custom_reprice_bot tidak sesuai';
+  end if;
+  -- Panggil lagi dengan nilai sama -> 0 baris berubah (hemat write).
+  v_res := public.topup_custom_reprice_bot(jsonb_build_object(
+    'slug', 'roblox-via-username-test', 'rate', 145, 'available', true, 'stock', 20, 'min_qty', 10
+  ));
+  if (v_res->>'updated')::integer <> 0 or coalesce((v_res->>'changed')::boolean, true) is not false then
+    raise exception 'GAGAL: topup_custom_reprice_bot harus idempoten tanpa write ulang: %', v_res;
+  end if;
+  -- Supplier tidak tersedia -> semua stok habis.
+  v_res := public.topup_custom_reprice_bot(jsonb_build_object(
+    'slug', 'roblox-via-username-test', 'rate', 145, 'available', false, 'stock', 20, 'min_qty', 10
+  ));
+  if (select count(*) from public.topup_products where game_slug = 'roblox-via-username-test' and in_stock) <> 0 then
+    raise exception 'GAGAL: saat available=false semua nominal harus habis stok';
+  end if;
+
+  raise notice 'LULUS: topup-supplier-store (game, nominal, reprice, sync bot, checkout bebas Sancay, fulfill potong buku RierBux, laporan terpisah)';
 end $$;
 
 reset role;
