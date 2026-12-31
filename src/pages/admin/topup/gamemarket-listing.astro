@@ -17,11 +17,14 @@ const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/
       <div id="muat"></div>
       <div id="badan" class="hidden space-y-6">
         <form id="f-kurs" class={`${KOTAK} space-y-3`}>
-          <div class="grid gap-3 sm:grid-cols-2">
-            <div><label class="block text-sm mb-1" for="kurs">Rupiah per 1 dolar</label><input id="kurs" type="number" inputmode="numeric" min="10000" max="30000" step="1" required class={INPUT} /></div>
+          <div class="grid gap-3 sm:grid-cols-3">
+            <div><label class="block text-sm mb-1" for="cara">Sumber kurs</label><select id="cara" class={INPUT}><option value="otomatis">Otomatis</option><option value="manual">Isi sendiri</option></select></div>
+            <div id="w-aman"><label class="block text-sm mb-1" for="aman">Pengaman kurs (%)</label><input id="aman" type="number" inputmode="decimal" min="0" max="10" step="0.1" required class={INPUT} /></div>
+            <div id="w-kurs"><label class="block text-sm mb-1" for="kurs">Rupiah per 1 dolar</label><input id="kurs" type="number" inputmode="numeric" min="10000" max="30000" step="1" required class={INPUT} /></div>
             <div><label class="block text-sm mb-1" for="potongan">Potongan penarikan (%)</label><input id="potongan" type="number" inputmode="decimal" min="0" max="20" step="0.01" required class={INPUT} /></div>
           </div>
-          <p class="text-xs text-ink-500 dark:text-cream-300/60">Dipakai untuk mencegah pembelian yang rugi. Isi kurs sedikit di bawah kurs asli. Biaya tetap per penarikan tidak ikut dihitung.</p>
+          <p id="info-kurs" class="text-sm"></p>
+          <p class="text-xs text-ink-500 dark:text-cream-300/60">Dipakai untuk mencegah pembelian yang rugi. Kurs penarikan biasanya di bawah kurs bank sentral, jadi pakai pengaman, atau isi sedikit di bawah kurs asli. Biaya tetap per penarikan tidak ikut dihitung.</p>
           <button type="submit" class={BTN}>Simpan kurs</button>
         </form>
         <div class="flex flex-wrap items-center gap-3"><button id="segarkan" type="button" class={BTN}>Muat ulang</button><a href="/admin/topup/gamemarket/" class="text-sm underline py-2">Bot GameMarket</a></div>
@@ -38,7 +41,7 @@ const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/
   import { kirimPerintah } from '@/lib/dev-panel/client';
   import { rp } from '@/lib/topup/admin';
   import { buatDaftar } from '@/lib/topup/daftar-cari';
-  import { labelStatus, saranRobux, usd, type DaftarListing, type ListingGm } from '@/lib/topup/gamemarket';
+  import { infoKurs, labelStatus, saranRobux, usd, type DaftarListing, type ListingGm } from '@/lib/topup/gamemarket';
 
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
@@ -51,11 +54,13 @@ const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/
     if ((e as CustomEvent).detail?.role !== 'owner') { el('kunci').classList.remove('hidden'); return; }
     el('isi').classList.remove('hidden');
     el('segarkan').addEventListener('click', () => jalankan('Memuat...', muat));
+    el('cara').addEventListener('change', pilihCara);
     el('f-kurs').addEventListener('submit', (ev) => {
       ev.preventDefault();
-      const [kurs, potongan] = ['kurs', 'potongan'].map((i) => Number(el<HTMLInputElement>(i).value));
+      const [kurs, potongan, aman] = ['kurs', 'potongan', 'aman'].map((i) => Number(el<HTMLInputElement>(i).value));
+      const isi = el<HTMLSelectElement>('cara').value === 'otomatis' ? { otomatis: true, aman, potongan } : { kurs, potongan };
       void jalankan('Menyimpan...', async () => {
-        const o = await kirimPerintah('sys.gamemarket.kurs', { kurs, potongan });
+        const o = await kirimPerintah('sys.gamemarket.kurs', isi);
         if (!o.ok) return o.error ?? 'Kurs belum tersimpan. Muat ulang untuk memeriksa.';
         return await muat() || 'Kurs tersimpan.';
       });
@@ -82,6 +87,14 @@ const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/
     el('badan').querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.disabled = sibuk || b.hasAttribute('data-habis'); });
   }
 
+  function pilihCara() {
+    const otomatis = el<HTMLSelectElement>('cara').value === 'otomatis';
+    for (const [i, pakai] of [['aman', otomatis], ['kurs', !otomatis]] as const) {
+      el(`w-${i}`).classList.toggle('hidden', !pakai);
+      el<HTMLInputElement>(i).disabled = !pakai; // isian tersembunyi tidak ikut divalidasi
+    }
+  }
+
   async function muat(): Promise<string> {
     const o = await kirimPerintah<DaftarListing>('sys.gamemarket.listing.list');
     if (!o.ok || !o.result?.listing) {
@@ -92,7 +105,13 @@ const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/
     data = o.result;
     el('muat').innerHTML = '';
     el('badan').classList.remove('hidden');
+    const cara = el<HTMLSelectElement>('cara');
+    cara.value = data.bisaOtomatis && data.kursOtomatis ? 'otomatis' : 'manual';
+    cara.options[0].disabled = !data.bisaOtomatis;
+    el('info-kurs').textContent = infoKurs(data);
+    el<HTMLInputElement>('aman').value = String(data.aman ?? 2);
     el<HTMLInputElement>('kurs').value = data.kurs ? String(data.kurs) : '';
+    pilihCara();
     el<HTMLInputElement>('potongan').value = String(data.potongan);
     isiListing(data.listing);
     return '';

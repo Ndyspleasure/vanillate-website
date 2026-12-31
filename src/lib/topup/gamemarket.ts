@@ -8,7 +8,7 @@ export interface PesananGm {
   tahap: string; alasan: string | null; galat: string | null; rb: string | null; dibayar: boolean;
 }
 export interface StatusGm {
-  mode: 'mati' | 'setuju' | 'otomatis'; kurs: number | null; potongan: number; listing: number;
+  mode: 'mati' | 'setuju' | 'otomatis'; kurs: number | null; kursOtomatis?: boolean; potongan: number; listing: number;
   hidupPada: number | null; rierbuxHenti: string | null;
   beli: Beli | null;
   terpakai: number; selesai: number; minSelesai: number; pesanan: PesananGm[];
@@ -17,7 +17,18 @@ export interface ListingGm {
   code: string; judul: string; market: string; status: string; harga: number; stok: number | null;
   robux: number | null; berubah: boolean; terima: number | null; untung: number | null;
 }
-export interface DaftarListing { kurs: number | null; potongan: number; satuan: number | null; listing: ListingGm[] }
+/** `bisaOtomatis` tidak ada = bot utama versi lama, false = Bot GameMarket belum di-restart. */
+export interface DaftarListing {
+  kurs: number | null; kursOtomatis?: boolean; bisaOtomatis?: boolean; aman?: number; pasar?: { nilai: number; tanggal: string } | null; potongan: number; satuan: number | null; listing: ListingGm[];
+}
+/** Penjelasan kurs otomatis di halaman Listing & Kurs. */
+export function infoKurs(d: DaftarListing): string {
+  if (!d.bisaOtomatis) return 'Kurs otomatis belum tersedia. Jalankan Update & Restart, lalu Restart bot GameMarket.';
+  if (!d.pasar) return 'Kurs otomatis belum terbaca. Muat ulang sekitar satu menit lagi.';
+  const pasar = `Kurs bank sentral Rp${Math.round(d.pasar.nilai).toLocaleString('id-ID')} (${d.pasar.tanggal.split('-').reverse().join('/')}).`;
+  if (!d.kursOtomatis) return pasar;
+  return d.kurs ? `${pasar} Yang dipakai bot Rp${d.kurs.toLocaleString('id-ID')}, sudah dikurangi pengaman.` : `${pasar} Kurs ini sudah lebih dari 7 hari, jadi bot tidak membeli.`;
+}
 
 const TAHAP: Record<string, string> = {
   nama: 'Menunggu username dari pembeli', yakin: 'Menunggu pembeli memastikan akunnya', menunggu: 'Menunggu persetujuanmu',
@@ -43,7 +54,7 @@ const LAMA_MS = 15 * 60_000;
 export function keadaan(s: StatusGm, kini = Date.now()): { teks: string; siap: boolean } {
   if (!s.beli) return { teks: 'Bot GameMarket belum berjalan di VPS.', siap: false };
   if (s.beli.kurang.length) return { teks: `Pembelian belum bisa dinyalakan. ${kalimatKurang(s.beli.kurang)}`, siap: false };
-  if (!s.kurs) return { teks: 'Pembelian belum bisa dinyalakan. Isi kurs dolar di Listing & Kurs.', siap: false };
+  if (!s.kurs) return { teks: `Pembelian belum bisa dinyalakan. ${s.kursOtomatis ? 'Kurs otomatis belum terbaca. Periksa' : 'Isi kurs dolar di'} Listing & Kurs.`, siap: false };
   if (!s.hidupPada || kini - s.hidupPada > LAMA_MS) return { teks: 'Bot GameMarket tidak memberi kabar lebih dari 15 menit. Periksa prosesnya di VPS.', siap: true };
   if (s.rierbuxHenti) return { teks: `Pembelian berhenti: ${s.rierbuxHenti} Setelah diperbaiki, restart bot GameMarket.`, siap: true };
   if (!s.listing) return { teks: 'Bot GameMarket berjalan, tetapi belum ada listing yang didaftarkan.', siap: true };

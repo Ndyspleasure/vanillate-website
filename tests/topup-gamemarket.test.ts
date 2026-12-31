@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bacaBatas, infoBatas, kalimatKurang } from '../src/lib/topup/batas.ts';
-import { keadaan, labelStatus, labelTahap, saranRobux, usd, type StatusGm } from '../src/lib/topup/gamemarket.ts';
+import { infoKurs, keadaan, labelStatus, labelTahap, saranRobux, usd, type StatusGm } from '../src/lib/topup/gamemarket.ts';
 
 const s = (isi: Partial<StatusGm> = {}): StatusGm => ({ mode: 'mati', kurs: 16000, potongan: 4.99, listing: 1, hidupPada: 1e12, rierbuxHenti: null, beli: { kurang: [], batasHarian: 1, batasPesanan: 1 }, terpakai: 0, selesai: 0, minSelesai: 1, pesanan: [], ...isi });
 
@@ -31,4 +31,13 @@ test('batas belanja: titik dan Rp boleh ditulis, angka yang tidak masuk akal dij
   const beli = { kurang: [], batasHarian: 1, batasPesanan: 1, batasCms: true };
   for (const [b, pesan] of [[null, /belum berjalan/], [{ ...beli, batasCms: false }, /Update & Restart/], [{ ...beli, kurang: ['RIERBUX_BATAS_HARIAN'] }, /belum lengkap/], [beli, /hari ini Rp5\.000/]] as const) assert.match(infoBatas({ mode: 'mati', terpakai: 5000, beli: b as typeof beli | null }, 'Bot Eragim'), pesan);
   assert.match(kalimatKurang(['RIERBUX_API_KEY', 'RIERBUX_BATAS_HARIAN']), /RIERBUX_API_KEY/);
+});
+
+test('kurs otomatis: angka yang dipakai bot dan penghalangnya selalu dijelaskan', () => {
+  const d = { kurs: 18_130, kursOtomatis: true, bisaOtomatis: true, aman: 2, pasar: { nilai: 18_501, tanggal: '2026-12-30' }, potongan: 5, satuan: null, listing: [] };
+  assert.match(infoKurs(d), /Rp18\.501 \(30\/12\/2026\)\. Yang dipakai bot Rp18\.130/);
+  assert.match(infoKurs({ ...d, kurs: null }), /lebih dari 7 hari/);
+  assert.match(infoKurs({ ...d, pasar: null }), /belum terbaca/);
+  assert.match(infoKurs({ ...d, bisaOtomatis: undefined }), /Update & Restart/);
+  assert.doesNotMatch(infoKurs({ ...d, kursOtomatis: false }), /dipakai bot/);
 });
