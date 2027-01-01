@@ -1,7 +1,7 @@
 # Top Up Game (vanillate.id/topup)
 
 Toko top up game yang terhubung ke distributor **SANCAY VAULT** (tier Secret,
-`https://sancayprotocol.com/api/vsecret`) dengan pembayaran **Duitku**, **Midtrans**, **DOKU**, dan **iPaymu** (gateway termurah per metode, `docs/TOPUP-PEMBAYARAN.md`)
+`https://api.sancayvault.com/api/vsecret`) dengan pembayaran **Duitku**, **Midtrans**, **DOKU**, dan **iPaymu** (gateway termurah per metode, `docs/TOPUP-PEMBAYARAN.md`)
 (QRIS, VA, e-wallet). Bawaan **mati** (`topup_settings.enabled = false`) sampai
 pemilik menyalakannya di `/admin/topup/katalog`.
 
