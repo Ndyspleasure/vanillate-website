@@ -1,0 +1,154 @@
+---
+// Top Up: Push Produk Eragim (khusus owner). Bot memakai kuota push harian untuk produk yang paling banyak dilihat dan terjual.
+// Datanya dibaca bot utama dari berkas di VPS lewat bot_commands, hanya saat diminta.
+// docs/TOPUP.md §3u, aturan: docs/eragim-bot.md §13 di repo bot.
+import AdminLayout from '@layouts/AdminLayout.astro';
+import AdminPageHeader from '@components/AdminPageHeader.astro';
+import AlatDaftar from '@components/AlatDaftar.astro';
+const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5';
+const PILIH = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-4 text-left hover:bg-ink-900/5 dark:hover:bg-cream-100/5 aria-pressed:!border-amber-500 aria-pressed:bg-amber-500/10 disabled:opacity-60';
+const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 disabled:opacity-60';
+const REDUP = 'text-xs text-ink-500 dark:text-cream-300/60';
+const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm outline-none focus:border-amber-500 disabled:opacity-60';
+const BAGIAN = 'space-y-4 border-t border-ink-900/10 dark:border-cream-100/10 pt-6';
+---
+
+<AdminLayout title="Top Up: Push Produk Eragim" active="topup-eragim-push">
+  <AdminPageHeader eyebrow="Top Up" title="Push Produk Eragim" description="Bot memakai kuota push harian untuk menaikkan produk yang paling banyak dilihat dan terjual. Semua kuota dibagi rata ke jam yang kamu pilih." />
+  <div class="px-6 lg:px-10 py-8 max-w-4xl space-y-6">
+    <p id="kunci" class={`hidden ${KOTAK} text-sm`}>Halaman ini hanya untuk owner, karena bot memakai kuota push toko.</p>
+    <div id="isi" class="hidden space-y-6">
+      <div id="muat"></div>
+      <div id="badan" class="hidden space-y-6">
+        <p id="keadaan" class={`${KOTAK} text-sm font-semibold [overflow-wrap:anywhere]`}></p>
+        <div class="grid gap-3 sm:grid-cols-2" role="group" aria-label="Mode push otomatis">
+          <button type="button" data-mode="mati" class={PILIH}><span class="block font-semibold">Mati</span><span class={REDUP}>Kuota push tidak dipakai bot.</span></button>
+          <button type="button" data-mode="otomatis" class={PILIH}><span class="block font-semibold">Otomatis</span><span class={REDUP}>Produk langsung di-push tanpa persetujuan, lalu dikabarkan di Discord beserta alasannya.</span></button>
+        </div>
+        <div class="flex flex-wrap items-center gap-3"><button id="segarkan" type="button" class={BTN}>Muat ulang</button><p id="pesan" class="text-sm" role="status"></p></div>
+
+        <section class={BAGIAN} aria-labelledby="c-judul">
+          <div><h2 id="c-judul" class="text-lg font-semibold">Calon berikutnya</h2><p class="text-sm">Diurutkan dari kenaikan dilihat selama 7 hari, ditambah nilai untuk produk yang pernah terjual. Produk nonaktif, habis, atau rugi tidak ikut. Produk yang sama menunggu 3 hari, dan satu game paling banyak 2 kali sehari atau 40% dari kuota selama masih ada game lain.</p></div>
+          <div id="calon"></div>
+        </section>
+        <section class={BAGIAN} aria-labelledby="j-judul">
+          <div><h2 id="j-judul" class="text-lg font-semibold">Jam push</h2><p class="text-sm">Waktu WIB. Kuota dibaca langsung dari Eragim lalu dibagi rata, contoh kuota 10 dengan 5 jam berarti 2 produk setiap jam. Bila rank tokomu naik, kuota tambahannya ikut terpakai.</p></div>
+          <form id="j-form"><label class="block text-sm mb-1" for="j-isi">Jam, pisahkan dengan koma</label><div class="flex gap-2"><input id="j-isi" autocomplete="off" maxlength="200" class={INPUT} placeholder="Contoh: 11.00, 18.00, 21.30" /><button type="submit" class={BTN}>Simpan</button></div></form>
+        </section>
+        <section class={BAGIAN} aria-labelledby="k-judul">
+          <div><h2 id="k-judul" class="text-lg font-semibold">Jangan pernah di-push</h2><p class="text-sm">Produk di daftar ini tidak dipilih bot. Kamu tetap bisa mem-push sendiri di Eragim.</p></div>
+          <form id="k-form"><label class="block text-sm mb-1" for="k-nama">Nama produk di Eragim, harus persis</label><div class="flex gap-2"><input id="k-nama" autocomplete="off" maxlength="200" class={INPUT} placeholder="Contoh: 86 Diamonds Mobile Legends" /><button type="submit" class={BTN}>Tambahkan</button></div></form>
+          <AlatDaftar id="k" label="Cari produk" contoh="Nama produk" />
+          <div id="kecuali"></div>
+        </section>
+        <section class={BAGIAN} aria-labelledby="r-judul">
+          <h2 id="r-judul" class="text-lg font-semibold">Riwayat 50 push terakhir</h2>
+          <AlatDaftar id="r" label="Cari riwayat" contoh="Nama produk atau game" />
+          <div id="riwayat"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+</AdminLayout>
+
+<script>
+  import { esc, stateBlock } from '@/lib/admin-ui';
+  import { kirimPerintah } from '@/lib/dev-panel/client';
+  import { buatDaftar } from '@/lib/topup/daftar-cari';
+  import { hasilPush, keadaanPush, tulisJam, uraiJam, type RiwayatPush, type StatusPush } from '@/lib/topup/eragim-push';
+
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const pesan = (t: string) => { el('pesan').textContent = t; };
+  const KECIL = 'text-xs text-ink-500 dark:text-cream-300/60';
+  const TOMBOL = 'rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-60 border border-ink-900/15 dark:border-cream-100/15';
+  let s: StatusPush | null = null;
+  let sibuk = false;
+
+  const jauhkan = (nama: string) => `<button type="button" data-jauhkan="${esc(nama)}" aria-label="Jangan push ${esc(nama)}" class="${TOMBOL}">Jangan push</button>`;
+  const isiKecuali = buatDaftar<string>('k', 'kecuali', (n) => n, (n) => `<li class="py-3 flex flex-wrap items-center gap-3"><p class="min-w-0 flex-1 basis-60 font-medium [overflow-wrap:anywhere]">${esc(n)}</p>
+      <button type="button" data-boleh="${esc(n)}" aria-label="Bolehkan lagi ${esc(n)}" class="${TOMBOL}">Bolehkan lagi</button></li>`, 'Semua produk boleh dipilih bot.', kunci);
+  const isiRiwayat = buatDaftar<RiwayatPush>('r', 'riwayat', (r) => `${r.nama} ${r.game}`, (r) => `<li class="py-3 [overflow-wrap:anywhere]"><p class="font-medium">${esc(r.nama)}</p><p>${esc(hasilPush(r))}</p>
+      <p class="${KECIL}">${r.game ? `${esc(r.game)}. ` : ''}Dipilih karena ${esc(r.alasan)}. ${esc(new Date(r.pada).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }))}</p></li>`, 'Belum ada produk yang di-push bot.', kunci);
+
+  document.addEventListener('admin:ready', (e) => {
+    if ((e as CustomEvent).detail?.role !== 'owner') { el('kunci').classList.remove('hidden'); return; }
+    el('isi').classList.remove('hidden');
+    el('segarkan').addEventListener('click', () => jalankan('Memuat...', () => kirim('status')));
+    document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => gantiMode(b.dataset.mode!)));
+    el('j-form').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const jam = s && uraiJam(el<HTMLInputElement>('j-isi').value, s.maksJam);
+      if (!jam) { pesan(`Isi 1 sampai ${s?.maksJam ?? 24} jam, contoh 11.00, 18.00.`); el('j-isi').focus(); return; }
+      void jalankan('Menyimpan...', () => kirim('jam', { jam }, 'Jam push tersimpan.'));
+    });
+    el('k-form').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const nama = el<HTMLInputElement>('k-nama').value.trim();
+      if (!nama) { pesan('Isi nama produk di Eragim dulu.'); el('k-nama').focus(); return; }
+      kecualikan(nama, 'tambah');
+    });
+    el('calon').addEventListener('click', (ev) => {
+      const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-jauhkan]');
+      if (b) kecualikan(b.dataset.jauhkan!, 'tambah');
+    });
+    el('kecuali').addEventListener('click', (ev) => {
+      const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-boleh]');
+      if (b) kecualikan(b.dataset.boleh!, 'hapus');
+    });
+    el('muat').innerHTML = stateBlock('loading', '');
+    void jalankan('', () => kirim('status'));
+  });
+
+  /** Satu aksi pada satu waktu. Tombol dikunci sampai bot menjawab. */
+  async function jalankan(teks: string, fn: () => Promise<string>) {
+    if (sibuk) return;
+    sibuk = true; pesan(teks); kunci();
+    try { pesan(await fn()); } finally { sibuk = false; kunci(); }
+  }
+
+  function kunci() {
+    const siap = Boolean(s && keadaanPush(s).siap);
+    el('badan').querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.disabled = sibuk || b.hasAttribute('data-habis') || (b.dataset.mode === 'otomatis' && !siap); });
+  }
+
+  /** Semua perintah menjawab dengan status lengkap, jadi halaman tidak perlu memuat ulang. */
+  async function kirim(aksi: 'status' | 'mode' | 'jam' | 'kecuali', payload: Record<string, unknown> = {}, berhasil = ''): Promise<string> {
+    const o = await kirimPerintah<StatusPush>(`sys.eragim.push.${aksi}`, payload);
+    if (!o.ok || !o.result?.mode) {
+      const galat = o.error ?? (aksi === 'status' ? 'Data bot tidak terbaca. Coba muat ulang.' : 'Belum tersimpan. Muat ulang untuk memeriksa.');
+      if (!s) el('muat').innerHTML = `${stateBlock('error', galat)}<p class="text-center"><a class="text-sm underline" href="">Coba lagi</a></p>`;
+      return galat;
+    }
+    tampil(o.result, aksi);
+    return berhasil;
+  }
+
+  function tampil(x: StatusPush, aksi: string) {
+    // Jam yang sedang diketik tidak ditimpa oleh aksi lain.
+    const ketikan = s && el<HTMLInputElement>('j-isi').value !== tulisJam(s.jam) && aksi !== 'jam';
+    s = x;
+    el('muat').innerHTML = '';
+    el('badan').classList.remove('hidden');
+    el('keadaan').textContent = keadaanPush(x).teks;
+    document.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === x.mode)));
+    if (!ketikan) el<HTMLInputElement>('j-isi').value = tulisJam(x.jam);
+    el('calon').innerHTML = x.calon.length ? `<ol class="divide-y divide-ink-900/5 dark:divide-cream-100/5 text-sm">${x.calon.map((c) => `<li class="py-3 flex flex-wrap items-center gap-3"><div class="min-w-0 flex-1 basis-60 [overflow-wrap:anywhere]"><p class="font-medium">${esc(c.nama)}</p>
+      <p class="${KECIL}">${c.game ? `${esc(c.game)}. ` : ''}${esc(c.alasan.replace(/^./, (h) => h.toUpperCase()))}</p></div>${jauhkan(c.nama)}</li>`).join('')}</ol>`
+      : stateBlock('empty', x.mode === 'mati' ? 'Calon tampil setelah push otomatis dinyalakan.' : 'Belum ada produk yang memenuhi syarat.');
+    isiKecuali([...x.kecuali].reverse()); isiRiwayat(x.riwayat);
+  }
+
+  function gantiMode(mode: string) {
+    if (mode === s?.mode) return;
+    if (mode === 'otomatis' && !confirm(`Nyalakan push otomatis? Mulai sekarang bot memakai kuota push di Eragim pada jam ${tulisJam(s?.jam ?? [])} WIB tanpa menunggu kamu.`)) return;
+    void jalankan('Menyimpan...', () => kirim('mode', { mode }, mode === 'mati' ? 'Push otomatis dimatikan.' : 'Push otomatis menyala. Bot membaca daftar produk dulu.'));
+  }
+
+  function kecualikan(nama: string, aksi: 'tambah' | 'hapus') {
+    void jalankan('Menyimpan...', async () => {
+      const t = await kirim('kecuali', { nama, aksi }, aksi === 'tambah' ? `${nama} tidak akan di-push bot.` : `${nama} boleh di-push lagi.`);
+      if (aksi === 'tambah' && s?.kecuali.includes(nama.replace(/\s+/g, ' '))) el<HTMLInputElement>('k-nama').value = '';
+      return t;
+    });
+  }
+</script>

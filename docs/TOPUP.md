@@ -718,6 +718,17 @@ penyimpanannya: `docs/eragim-bot.md` §12 di repo bot.
 - **Biaya**: satu `bot_commands` per tombol, dan jawabannya sudah membawa daftar terbaru. Tanpa polling dan tanpa
   tabel Supabase baru. Hasilnya dikosongkan bot setelah dibaca.
 
+### 3u. Push Produk Eragim
+
+`/admin/topup/eragim-push`, khusus owner (keputusan pemilik 2027-01-01, bawaan mati). Bot memakai kuota push harian
+di Eragim untuk produk yang paling banyak dilihat dan terjual. Seluruh kuota, berapa pun rank tokonya, dibagi rata ke jam yang dipilih owner. Tidak ada
+persetujuan per produk. Setiap push dikabarkan di Discord beserta alasannya. Aturannya: `docs/eragim-bot.md` §13 di repo bot.
+
+- **Halaman:** sakelar, calon berikutnya, jam push (WIB), daftar produk yang dilarang, dan riwayat 50 push.
+- **Perintah:** `sys.eragim.push.status`, `.mode`, `.jam`, `.kecuali`. Setelannya di berkas VPS, bukan tabel. Validasi akhir di bot.
+- **Terkunci:** tombol Otomatis mati dengan penjelasan selama bot di VPS belum memuat fitur ini.
+- **Biaya:** satu baris `bot_commands` per muat atau aksi. Jawabannya sudah status lengkap, tanpa polling dan tanpa tabel.
+
 ## 4. Biaya sumber daya
 
 - **Tanpa polling latar.** Tidak ada cron yang memanggil Sancay atau Duitku.
