@@ -6,7 +6,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 
 import { finalMail, finalMailKey, sendTopupMail, type TopupMail } from './mail.ts';
-import {
+import { PESAN_IZIN_ORTU,
   busyWait, timing, dokuBase, dokuHeaders, dokuPaid, dokuStatusPath, DOKU_CHECKOUT_PATH,
   duitkuBase, duitkuDatetime, duitkuInquirySignature, duitkuMethodMinimum, duitkuMethodsSignature, duitkuStatusSignature,
   fromSancayState, gameRow, midtransApiBase, midtransAuth, midtransCharge, midtransInstruction, midtransPaid, payExpiryMin, payTotal, previewGame, productRows,
@@ -754,33 +754,30 @@ export async function rierbuxRobuxOrder(
   return Number.isInteger(quantity) && quantity >= 1 && quantity <= 100_000 ? { quantity } : null;
 }
 
-/** Keterangan pesanan yang belum terkirim. Batas waktu terisi = menunggu orang tua menyetujui di Roblox. */
-function pesanMenunggu(batas: unknown): string {
-  const t = typeof batas === 'string' ? new Date(batas) : null;
-  if (!t || Number.isNaN(t.getTime())) return 'Dikirim otomatis ke RierBux, menunggu pengiriman Robux.';
-  const tanggal = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Asia/Jakarta' }).format(t);
-  return `Robux sudah dikirim dan menunggu persetujuan orang tua di Roblox sampai ${tanggal} WIB.`;
-}
-
 /** Terapkan status pesanan RierBux ke database, potong buku RierBux bila berhasil, dan kirim notifikasi. */
 async function applyRierbuxState(io: IO, invoice: string, d: any): Promise<any> {
   const ref = typeof d?.ref === 'string' && d.ref ? d.ref : null;
   const total = Number.isFinite(Number(d?.total)) && Number(d.total) >= 0 ? Math.round(Number(d.total)) : null;
   const st = String(d?.state ?? 'pending').toLowerCase();
-  if (st === 'delivered') {
+  // Batas izin orang tua baru terisi setelah Robux dikirim, jadi pesanannya sudah terkirim
+  // walau relay masih menulisnya pending.
+  const batas = st !== 'failed' && st !== 'canceled' && typeof d?.parent_approval_deadline === 'string'
+    && !Number.isNaN(Date.parse(d.parent_approval_deadline)) ? d.parent_approval_deadline : null;
+  if (st === 'delivered' || batas) {
+    const catatan = batas ? `Terkirim lewat RierBux, ${PESAN_IZIN_ORTU}${batas}` : 'Terkirim otomatis lewat RierBux.';
     const r = await fulfillSupplierOrder(io, {
       invoice,
       status: 'success',
       ref,
       sn: ref,
       coins: total,
-      message: 'Terkirim otomatis lewat RierBux.',
+      message: catatan,
       actor: null,
     });
     if (r.ok) return r.order;
     // RierBux sudah mengirim Robux, tetapi buku saldo CMS mungkin belum dikalibrasi.
     // Tetap tandai berhasil agar pembeli tidak menunggu, lalu beri tahu owner di Discord.
-    const ord = await apply(io, invoice, 'success', { ref, sn: ref, price: total }, `Terkirim otomatis RierBux (perlu kalibrasi saldo: ${r.error})`);
+    const ord = await apply(io, invoice, 'success', { ref, sn: ref, price: total }, batas ? catatan : `Terkirim otomatis RierBux (perlu kalibrasi saldo: ${r.error})`);
     await io.discord({ content: `⚠️ Top up RierBux **${invoice}** (${ref ?? '-'}) sudah terkirim, tetapi buku saldo RierBux gagal dipotong otomatis: ${r.error}. Kalibrasi di ${io.env.siteUrl}/admin/topup/supplier` });
     return ord;
   }
@@ -793,7 +790,7 @@ async function applyRierbuxState(io: IO, invoice: string, d: any): Promise<any> 
     invoice,
     status: 'processing',
     ref,
-    message: pesanMenunggu(d?.parent_approval_deadline),
+    message: 'Dikirim otomatis ke RierBux, menunggu pengiriman Robux.',
     actor: null,
   });
   return r.ok ? r.order : null;

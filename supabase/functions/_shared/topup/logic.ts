@@ -736,6 +736,16 @@ export function retryableSancayError(code: unknown): boolean {
 }
 
 /** Kolom order yang boleh dilihat pembeli (tanpa modal, tanpa kunci). */
+/** Catatan admin untuk Robux yang sudah dikirim tetapi belum disetujui orang tua di Roblox. */
+export const PESAN_IZIN_ORTU = 'menunggu persetujuan orang tua sampai ';
+
+/** Batas persetujuan orang tua dari catatan pesanan berhasil; null = tidak ada yang ditunggu. */
+export function batasIzinOrtu(o: Record<string, any>): string | null {
+  if (o.status !== 'success') return null;
+  const [, batas] = String(o.message ?? '').split(PESAN_IZIN_ORTU);
+  return batas && !Number.isNaN(Date.parse(batas)) ? batas : null;
+}
+
 export function publicOrder(o: Record<string, any>) {
   return {
     invoice: o.invoice,
@@ -764,6 +774,7 @@ export function publicOrder(o: Record<string, any>) {
     qr_string: o.status === 'unpaid' ? o.qr_string : null,
     pay_expires_at: o.pay_expires_at,
     sn: o.status === 'success' ? o.sn : null,
+    parent_approval_until: batasIzinOrtu(o),
     message: o.status === 'failed' || o.status === 'refunded' ? o.public_message : null,
     created_at: o.created_at,
     paid_at: o.paid_at,

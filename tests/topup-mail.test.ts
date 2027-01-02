@@ -68,3 +68,12 @@ test('notify: email gagal dikabarkan ke staff tanpa alamat pembeli, dan tidak me
   assert.match(discord[1], /VT261213AAAAAAAA/);
   assert.doesNotMatch(discord.join(), /a@b\.id/);
 });
+
+test('email berhasil menyebut persetujuan orang tua bila masih ditunggu', () => {
+  const o = { invoice: 'VT270102AAAAAAAA', status: 'success', game_name: 'Roblox via Username', product_name: '10 Robux', target: 'contoh_1', lookup_key: 'k' };
+  const menunggu = finalMail({ ...o, message: 'Terkirim lewat RierBux, menunggu persetujuan orang tua sampai 2027-01-09T08:15:00.000Z' } as any, 'https://vanillate.id');
+  assert.match(menunggu.text, /orang tua/);
+  assert.match(menunggu.html, /orang tua/);
+  assert.doesNotMatch(menunggu.text, /RierBux/);
+  assert.doesNotMatch(finalMail(o as any, 'https://vanillate.id').text, /orang tua/);
+});
