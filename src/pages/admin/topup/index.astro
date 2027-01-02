@@ -266,6 +266,7 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
         ${(!o.supplier_id || supNama?.trim().toLowerCase() === 'rierbux') ? `<button type="button" class="${BTN}" data-aksi="check" data-inv="${esc(o.invoice)}">Cek status</button>` : ''}
         ${(!o.supplier_id || supNama?.trim().toLowerCase() === 'rierbux') && bolehEdit && (o.status === 'paid' || o.status === 'processing') ? `<button type="button" class="${BTN}" data-aksi="retry" data-inv="${esc(o.invoice)}">Kirim ulang ke ${esc(supNama ?? 'Sancay')}</button>` : ''}
         ${role === 'owner' && o.manual && o.status === 'paid' ? `<button type="button" class="${BTN}" data-aksi="manual_cancel" data-inv="${esc(o.invoice)}">Batalkan order</button>` : ''}
+        ${role === 'owner' && (o.status === 'paid' || o.status === 'processing') && o.paid_at && o.contact_email && (o.total + (o.credit_used ?? 0)) > 0 ? `<button type="button" class="${BTN}" data-aksi="cancel_to_credit" data-inv="${esc(o.invoice)}">Batalkan ke saldo pembeli</button>` : ''}
         ${role === 'owner' && o.status === 'failed' && !(o.manual && o.total === 0) ? `<button type="button" class="${BTN}" data-aksi="refund" data-inv="${esc(o.invoice)}">Tandai sudah ditransfer</button>` : ''}
         ${role === 'owner' && o.status === 'failed' && o.paid_at && o.contact_email && !(o.manual && o.total === 0) ? `<button type="button" class="${BTN}" data-aksi="refund_credit" data-inv="${esc(o.invoice)}">Jadikan saldo pembeli</button>` : ''}
       </div>
@@ -327,7 +328,20 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
       if (!note) return;
       body.note = note;
     }
-    if (aksi === 'manual_cancel' && !confirm('Batalkan order ini? Uang pembeli kamu kembalikan sendiri.')) return;
+    if (aksi === 'manual_cancel' && !confirm('Batalkan order ini? Jika pesanan memiliki email pembeli, dana akan otomatis masuk ke saldo pembelian.')) return;
+    if (aksi === 'cancel_to_credit') {
+      const note = prompt('Alasan pembatalan (opsional). Dana pesanan akan langsung masuk ke saldo pembelian pembeli:');
+      if (note === null) return;
+      t.disabled = true;
+      const { data, error } = await getSupabase()!.rpc('topup_order_cancel_to_credit', { p_invoice: inv, p_note: note.trim() || null });
+      t.disabled = false;
+      const m = document.getElementById('d-msg');
+      if (m) m.textContent = error ? pesanError(error) : data?.ok ? `Pesanan dibatalkan, ${rp(data.amount)} masuk ke saldo pembelian.` : (data?.error ?? 'Gagal membatalkan pesanan.');
+      await muat();
+      if (!error && data?.ok) await detail(inv);
+      void ringkas();
+      return;
+    }
     if (aksi === 'refund_credit') {
       if (!confirm('Jadikan dana pesanan ini saldo untuk email pembeli? Tidak bisa dibatalkan.')) return;
       body.note = prompt('Catatan (opsional):') ?? '';

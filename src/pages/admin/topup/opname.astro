@@ -1,0 +1,362 @@
+---
+// Top Up: Opname Member Pembeli (khusus owner).
+// Mencocokkan buku saldo (topup_credit_ledger) dengan pesanan (topup_orders),
+// menampilkan daftar member pembeli per email, serta rincian mutasi saldo dan
+// pesanan per pembeli. Baca sesuai permintaan (tanpa polling).
+// Skema SQL: supabase/topup-opname.sql. Acuan saldo: docs/TOPUP-SALDO.md.
+import AdminLayout from '@layouts/AdminLayout.astro';
+import AdminPageHeader from '@components/AdminPageHeader.astro';
+import { FILTER_TABS } from '@/lib/topup/opname';
+
+const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5';
+const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/50 disabled:opacity-60';
+const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 focus:outline-none focus:ring-2 focus:ring-amber-500/50 disabled:opacity-60';
+const UTAMA = 'rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-ink-900 hover:bg-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-500/50 disabled:opacity-60';
+const TAB = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-3.5 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 aria-pressed:border-amber-500 aria-pressed:bg-amber-500/10 focus:outline-none focus:ring-2 focus:ring-amber-500/50';
+---
+
+<AdminLayout title="Top Up: Opname Member Pembeli" active="topup-opname">
+  <AdminPageHeader
+    eyebrow="Top Up"
+    title="Opname Member Pembeli"
+    description="Cek kecocokan saldo pembeli antara buku saldo dan pesanan, lalu telusuri daftar member beserta riwayat mutasinya. Khusus owner."
+  />
+  <div class="px-6 lg:px-10 py-8 max-w-6xl space-y-8">
+    <p id="kunci" class={`hidden ${KOTAK} text-sm`}>Halaman ini khusus owner, karena menampilkan email dan saldo member pembeli.</p>
+
+    <div id="isi" class="hidden space-y-8">
+      <!-- 1. Cek Opname & Ringkasan Kewajiban Saldo -->
+      <section class={`${KOTAK} space-y-4`} aria-labelledby="j-opname">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 id="j-opname" class="text-base font-semibold">Cek opname saldo pembeli</h2>
+            <p class="text-xs text-ink-500 dark:text-cream-300/60 mt-0.5">Hanya laporan baca: mencocokkan buku saldo dengan pesanan tanpa mengubah data.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <span id="op-waktu" class="text-xs text-ink-500 dark:text-cream-300/60"></span>
+            <button id="op-cek" type="button" class={UTAMA}>Jalankan opname</button>
+          </div>
+        </div>
+        <div id="op-ringkasan" class="space-y-4"></div>
+      </section>
+
+      <!-- 2. Daftar Member Pembeli -->
+      <section class="space-y-4" aria-labelledby="j-daftar">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <h2 id="j-daftar" class="text-base font-semibold">Daftar member pembeli</h2>
+          <p id="df-info" class="text-xs text-ink-500 dark:text-cream-300/60" role="status"></p>
+        </div>
+
+        <div class="flex flex-wrap gap-2" role="group" aria-label="Saring member pembeli">
+          {FILTER_TABS.map((t) => (
+            <button type="button" data-filter={t.id} class={TAB} aria-pressed={t.id === 'all' ? 'true' : 'false'}>{t.label}</button>
+          ))}
+        </div>
+
+        <form id="f-cari" class="flex flex-wrap items-end gap-3" role="search">
+          <div class="min-w-0 flex-1 sm:max-w-sm">
+            <label for="cari" class="block text-sm mb-1">Cari email pembeli</label>
+            <input id="cari" type="search" maxlength="120" autocomplete="off" placeholder="nama@email.com" class={INPUT} />
+          </div>
+          <button type="submit" class={BTN}>Cari</button>
+          <button id="b-reset" type="button" class={`hidden ${BTN}`}>Reset</button>
+        </form>
+
+        <div id="df-tabel"></div>
+
+        <div class="flex items-center gap-3">
+          <button id="p-prev" type="button" class={`hidden ${BTN}`}>Sebelumnya</button>
+          <button id="p-next" type="button" class={`hidden ${BTN}`}>Berikutnya</button>
+        </div>
+      </section>
+
+      <!-- 3. Rincian Member Terpilih -->
+      <section id="detail-wrap" class="hidden space-y-4" aria-labelledby="j-detail">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="j-detail" class="text-base font-semibold">Rincian member</h2>
+          <button id="d-tutup" type="button" class={BTN}>Tutup rincian</button>
+        </div>
+        <div id="detail-isi" class="space-y-6"></div>
+      </section>
+    </div>
+  </div>
+</AdminLayout>
+
+<script>
+  import { getSupabase } from '@/lib/supabase';
+  import { esc, stateBlock } from '@/lib/admin-ui';
+  import { rp, tgl } from '@/lib/topup/admin';
+  import { pill } from '@/lib/dev-panel/ui';
+  import {
+    formatSignedRp,
+    ledgerKindLabel,
+    linkPesananInvoice,
+    mismatchLabel,
+    normalizeFilter,
+    orderStatusLabel,
+    pesanOpnameRpc,
+    ringkasHasilOpname,
+    type BuyerDetailResult,
+    type BuyerFilter,
+    type BuyerListResult,
+    type OpnameResult,
+  } from '@/lib/topup/opname';
+
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const inp = (id: string) => el<HTMLInputElement>(id);
+
+  let filter: BuyerFilter = 'all';
+  let search = '';
+  let page = 0;
+  let listSeq = 0;
+  let detailSeq = 0;
+  let activeEmail = '';
+
+  const kartu = (label: string, nilai: string, sub = '') =>
+    `<div class="rounded-xl border border-ink-900/10 dark:border-cream-100/10 p-3.5">
+      <p class="text-xs text-ink-500 dark:text-cream-300/60">${esc(label)}</p>
+      <p class="mt-1 text-lg font-semibold tabular-nums">${esc(nilai)}</p>
+      ${sub ? `<p class="mt-0.5 text-xs text-ink-500 dark:text-cream-300/60">${esc(sub)}</p>` : ''}
+    </div>`;
+
+  document.addEventListener('admin:ready', (e) => {
+    if ((e as CustomEvent).detail?.role !== 'owner') {
+      el('kunci').classList.remove('hidden');
+      return;
+    }
+    el('isi').classList.remove('hidden');
+
+    el('op-cek').addEventListener('click', () => void muatOpname());
+    document.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach((b) => {
+      b.addEventListener('click', () => {
+        filter = normalizeFilter(b.dataset.filter);
+        page = 0;
+        void muatDaftar();
+      });
+    });
+    el('f-cari').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      search = inp('cari').value.trim();
+      page = 0;
+      void muatDaftar();
+    });
+    el('b-reset').addEventListener('click', () => {
+      inp('cari').value = '';
+      search = '';
+      page = 0;
+      void muatDaftar();
+    });
+    el('p-prev').addEventListener('click', () => {
+      page = Math.max(0, page - 1);
+      void muatDaftar();
+    });
+    el('p-next').addEventListener('click', () => {
+      page += 1;
+      void muatDaftar();
+    });
+    el('d-tutup').addEventListener('click', () => {
+      activeEmail = '';
+      el('detail-wrap').classList.add('hidden');
+      el('detail-isi').innerHTML = '';
+    });
+
+    document.addEventListener('click', (ev) => {
+      const btn = (ev.target as HTMLElement).closest<HTMLElement>('[data-buka-email]');
+      if (!btn?.dataset.bukaEmail) return;
+      void muatDetail(btn.dataset.bukaEmail);
+    });
+
+    const qEmail = new URLSearchParams(location.search).get('email')?.trim();
+    void muatOpname();
+    void muatDaftar();
+    if (qEmail) void muatDetail(qEmail);
+  });
+
+  async function muatOpname() {
+    const btn = el<HTMLButtonElement>('op-cek');
+    const box = el('op-ringkasan');
+    btn.disabled = true;
+    box.innerHTML = stateBlock('loading', 'Menghitung opname saldo pembeli...');
+    const { data, error } = await getSupabase()!.rpc('topup_buyer_opname');
+    btn.disabled = false;
+    if (error) {
+      box.innerHTML = stateBlock('error', pesanOpnameRpc(error, 'Gagal menjalankan opname.'));
+      return;
+    }
+    const r = data as OpnameResult;
+    const t = r.totals;
+    el('op-waktu').textContent = `Dicek ${tgl(r.checked_at)}`;
+    const statusBadge = r.ok ? pill('cocok', 'ok') : pill(`${r.mismatch_count} selisih`, 'bad');
+
+    const selisihHtml = r.mismatches.length
+      ? `<div class="overflow-x-auto"><table class="w-full text-sm">
+          <thead><tr class="text-left text-xs text-ink-500 dark:text-cream-300/60 border-b border-ink-900/10 dark:border-cream-100/10">
+            <th class="py-2 pr-3">Jenis</th><th class="py-2 pr-3">Email</th><th class="py-2 pr-3">Invoice</th><th class="py-2 pr-3">Seharusnya</th><th class="py-2 pr-3">Tercatat</th><th class="py-2">Keterangan</th>
+          </tr></thead>
+          <tbody>${r.mismatches.map((m) => `<tr class="border-t border-ink-900/5 dark:border-cream-100/5">
+            <td class="py-2 pr-3 font-medium">${esc(mismatchLabel(m.code))}</td>
+            <td class="py-2 pr-3">${m.email ? `<button type="button" data-buka-email="${esc(m.email)}" class="underline text-left">${esc(m.email)}</button>` : 'tidak ada'}</td>
+            <td class="py-2 pr-3 font-mono text-xs">${m.invoice ? `<a class="underline" href="${linkPesananInvoice(m.invoice)}">${esc(m.invoice)}</a>` : 'tidak ada'}</td>
+            <td class="py-2 pr-3 tabular-nums">${esc(formatSignedRp(m.expected))}</td>
+            <td class="py-2 pr-3 tabular-nums">${esc(formatSignedRp(m.actual))}</td>
+            <td class="py-2 text-xs text-ink-600 dark:text-cream-200/80">${esc(m.detail)}</td>
+          </tr>`).join('')}</tbody>
+        </table></div>
+        ${r.mismatch_count > r.mismatches.length ? `<p class="text-xs text-ink-500 dark:text-cream-300/60">Menampilkan ${r.mismatches.length} temuan pertama dari ${r.mismatch_count}.</p>` : ''}`
+      : '';
+
+    box.innerHTML = `
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        ${kartu('Total kewajiban saldo', rp(t.credit_outstanding), `${t.credit_holders.toLocaleString('id-ID')} member bersaldo`)}
+        ${kartu('Total member pembeli', t.buyers.toLocaleString('id-ID'), `${t.verified_buyers.toLocaleString('id-ID')} akun terverifikasi`)}
+        ${kartu('Arus buku saldo', `${t.ledger_entries.toLocaleString('id-ID')} catatan`, `Masuk ${rp(t.credit_in)}, keluar ${rp(t.credit_out)}`)}
+        ${kartu('Pesanan perlu refund', t.need_refund_count.toLocaleString('id-ID'), t.need_refund_count > 0 ? `Nilai ${rp(t.need_refund_amount)}` : 'Tidak ada yang menunggu')}
+      </div>
+      <p class="text-sm flex flex-wrap items-center gap-2">${statusBadge}<span>${esc(ringkasHasilOpname(r))}</span></p>
+      ${selisihHtml}
+    `;
+  }
+
+  async function muatDaftar() {
+    const seq = ++listSeq;
+    document.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.filter === filter));
+    });
+    el('b-reset').classList.toggle('hidden', !search);
+    const box = el('df-tabel');
+    box.innerHTML = stateBlock('loading', 'Memuat daftar member pembeli...');
+    const { data, error } = await getSupabase()!.rpc('topup_buyer_list', {
+      p_search: search || null,
+      p_filter: filter,
+      p_page: page,
+    });
+    if (seq !== listSeq) return;
+    if (error) {
+      box.innerHTML = stateBlock('error', pesanOpnameRpc(error, 'Daftar member tidak tersedia.'));
+      el('df-info').textContent = '';
+      el('p-prev').classList.add('hidden');
+      el('p-next').classList.add('hidden');
+      return;
+    }
+    const r = data as BuyerListResult;
+    const mulai = r.total_match ? r.page * 30 + 1 : 0;
+    const akhir = r.page * 30 + r.rows.length;
+    el('df-info').textContent = r.total_match
+      ? `Menampilkan ${mulai} sampai ${akhir} dari ${r.total_match.toLocaleString('id-ID')} member`
+      : '0 member';
+    el('p-prev').classList.toggle('hidden', r.page === 0);
+    el('p-next').classList.toggle('hidden', !r.has_more);
+
+    if (!r.rows.length) {
+      box.innerHTML = stateBlock('empty', search ? 'Tidak ada member pembeli yang cocok dengan pencarian ini.' : 'Belum ada data member untuk saringan ini.');
+      return;
+    }
+
+    box.innerHTML = `<div class="overflow-x-auto rounded-2xl border border-ink-900/10 dark:border-cream-100/10">
+      <table class="w-full text-sm">
+        <thead><tr class="text-left text-xs text-ink-500 dark:text-cream-300/60 border-b border-ink-900/10 dark:border-cream-100/10">
+          <th class="py-2.5 px-3">Email member</th>
+          <th class="py-2.5 px-3">Akun</th>
+          <th class="py-2.5 px-3">Saldo</th>
+          <th class="py-2.5 px-3">Pesanan</th>
+          <th class="py-2.5 px-3">Total belanja</th>
+          <th class="py-2.5 px-3">Aktivitas terakhir</th>
+          <th class="py-2.5 px-3"></th>
+        </tr></thead>
+        <tbody>${r.rows.map((m) => `<tr class="border-t border-ink-900/5 dark:border-cream-100/5">
+          <td class="py-2.5 px-3 font-medium [overflow-wrap:anywhere]">${esc(m.email)}${m.need_refund_count > 0 ? ` <span class="ml-1">${pill(`${m.need_refund_count} perlu refund`, 'warn')}</span>` : ''}</td>
+          <td class="py-2.5 px-3 whitespace-nowrap">${m.verified ? pill('terverifikasi', 'ok') : pill('tamu', 'muted')}</td>
+          <td class="py-2.5 px-3 font-semibold tabular-nums whitespace-nowrap ${m.balance < 0 ? 'text-rose-600 dark:text-rose-400' : ''}">${esc(rp(m.balance))}</td>
+          <td class="py-2.5 px-3 tabular-nums whitespace-nowrap">${m.success_count.toLocaleString('id-ID')} berhasil / ${m.orders_count.toLocaleString('id-ID')}</td>
+          <td class="py-2.5 px-3 tabular-nums whitespace-nowrap">${esc(rp(m.total_spent))}</td>
+          <td class="py-2.5 px-3 text-xs text-ink-500 dark:text-cream-300/60 whitespace-nowrap">${esc(tgl(m.last_activity))}</td>
+          <td class="py-2.5 px-3 whitespace-nowrap"><button type="button" data-buka-email="${esc(m.email)}" class="underline text-sm">Rincian</button></td>
+        </tr>`).join('')}</tbody>
+      </table>
+    </div>`;
+  }
+
+  async function muatDetail(email: string) {
+    activeEmail = email;
+    const seq = ++detailSeq;
+    const wrap = el('detail-wrap');
+    const box = el('detail-isi');
+    wrap.classList.remove('hidden');
+    el('j-detail').textContent = `Rincian member: ${email}`;
+    box.innerHTML = stateBlock('loading', 'Memuat rincian saldo dan pesanan...');
+    wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+    const { data, error } = await getSupabase()!.rpc('topup_buyer_detail', { p_email: email });
+    if (seq !== detailSeq || activeEmail !== email) return;
+    if (error) {
+      box.innerHTML = stateBlock('error', pesanOpnameRpc(error, 'Rincian member tidak tersedia.'));
+      return;
+    }
+    const d = data as BuyerDetailResult;
+    const s = d.summary;
+
+    const mismatchBox = d.mismatches.length
+      ? `<div class="rounded-2xl border border-rose-500/30 bg-rose-500/5 p-4 space-y-2">
+          <p class="text-sm font-semibold">${pill(`${d.mismatches.length} selisih ditemukan`, 'bad')}</p>
+          <ul class="list-disc pl-5 text-sm space-y-1">${d.mismatches.map((m) => `<li><strong>${esc(mismatchLabel(m.code))}</strong>${m.invoice ? ` (<a class="underline font-mono text-xs" href="${linkPesananInvoice(m.invoice)}">${esc(m.invoice)}</a>)` : ''}: seharusnya ${esc(formatSignedRp(m.expected))}, tercatat ${esc(formatSignedRp(m.actual))}. ${esc(m.detail)}</li>`).join('')}</ul>
+        </div>`
+      : `<p class="text-sm">${pill('cocok', 'ok')} Buku saldo dan pesanan member ini cocok.</p>`;
+
+    const ledgerHtml = d.ledger.length
+      ? `<div class="overflow-x-auto"><table class="w-full text-sm">
+          <thead><tr class="text-left text-xs text-ink-500 dark:text-cream-300/60 border-b border-ink-900/10 dark:border-cream-100/10">
+            <th class="py-2 pr-3">Waktu</th><th class="py-2 pr-3">Jenis</th><th class="py-2 pr-3">Nominal</th><th class="py-2 pr-3">Invoice</th><th class="py-2">Catatan</th>
+          </tr></thead>
+          <tbody>${d.ledger.map((l) => `<tr class="border-t border-ink-900/5 dark:border-cream-100/5">
+            <td class="py-2 pr-3 text-xs whitespace-nowrap">${esc(tgl(l.created_at))}</td>
+            <td class="py-2 pr-3 whitespace-nowrap">${esc(ledgerKindLabel(l.kind))}</td>
+            <td class="py-2 pr-3 font-semibold tabular-nums whitespace-nowrap">${esc(formatSignedRp(l.amount))}</td>
+            <td class="py-2 pr-3 font-mono text-xs whitespace-nowrap"><a class="underline" href="${linkPesananInvoice(l.invoice)}">${esc(l.invoice)}</a></td>
+            <td class="py-2 text-xs text-ink-600 dark:text-cream-200/80">${esc(l.note || 'tanpa catatan')}</td>
+          </tr>`).join('')}</tbody>
+        </table></div>`
+      : stateBlock('empty', 'Belum ada mutasi buku saldo untuk email ini.');
+
+    const ordersHtml = d.orders.length
+      ? `<div class="overflow-x-auto"><table class="w-full text-sm">
+          <thead><tr class="text-left text-xs text-ink-500 dark:text-cream-300/60 border-b border-ink-900/10 dark:border-cream-100/10">
+            <th class="py-2 pr-3">Waktu</th><th class="py-2 pr-3">Invoice</th><th class="py-2 pr-3">Produk</th><th class="py-2 pr-3">Bayar</th><th class="py-2 pr-3">Pakai saldo</th><th class="py-2">Status</th>
+          </tr></thead>
+          <tbody>${d.orders.map((o) => `<tr class="border-t border-ink-900/5 dark:border-cream-100/5">
+            <td class="py-2 pr-3 text-xs whitespace-nowrap">${esc(tgl(o.created_at))}</td>
+            <td class="py-2 pr-3 font-mono text-xs whitespace-nowrap"><a class="underline" href="${linkPesananInvoice(o.invoice)}">${esc(o.invoice)}</a></td>
+            <td class="py-2 pr-3">${esc(o.game_name)}: ${esc(o.product_name)}</td>
+            <td class="py-2 pr-3 tabular-nums whitespace-nowrap">${esc(rp(o.total))}</td>
+            <td class="py-2 pr-3 tabular-nums whitespace-nowrap">${o.credit_used > 0 ? esc(rp(o.credit_used)) : 'Rp0'}</td>
+            <td class="py-2 whitespace-nowrap">${esc(orderStatusLabel(o.status))}${o.refund_choice ? ` (${esc(o.refund_choice)})` : ''}</td>
+          </tr>`).join('')}</tbody>
+        </table></div>`
+      : stateBlock('empty', 'Belum ada pesanan untuk email ini.');
+
+    box.innerHTML = `
+      <div class="rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 space-y-4">
+        <div class="flex flex-wrap items-center gap-2 text-sm">
+          ${s.verified ? pill('akun terverifikasi', 'ok') : pill('tamu, belum login Google', 'muted')}
+          <span class="text-xs text-ink-500 dark:text-cream-300/60">${s.verified ? 'Saldo bisa dipakai langsung saat checkout.' : 'Saldo tersimpan untuk email ini, bisa dipakai setelah login Google dengan email yang sama.'}</span>
+        </div>
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          ${kartu('Saldo saat ini', rp(s.balance), `${s.ledger_count.toLocaleString('id-ID')} mutasi`)}
+          ${kartu('Total masuk / keluar', rp(s.credit_in), `Keluar ${rp(s.credit_out)}`)}
+          ${kartu('Pesanan berhasil', `${s.success_count.toLocaleString('id-ID')} dari ${s.orders_count.toLocaleString('id-ID')}`)}
+          ${kartu('Total belanja berhasil', rp(s.total_spent), s.need_refund_count > 0 ? `${s.need_refund_count} pesanan perlu refund` : 'Tidak ada refund tertunda')}
+        </div>
+        ${mismatchBox}
+      </div>
+
+      <div class="rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 space-y-3">
+        <h3 class="text-sm font-semibold">Riwayat buku saldo (50 terbaru)</h3>
+        ${ledgerHtml}
+      </div>
+
+      <div class="rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5 space-y-3">
+        <h3 class="text-sm font-semibold">Riwayat pesanan (30 terbaru)</h3>
+        ${ordersHtml}
+      </div>
+    `;
+  }
+</script>

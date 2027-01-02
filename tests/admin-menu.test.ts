@@ -66,6 +66,8 @@ test('jejak konsisten: bot per produk, komunikasi terpusat, konten di satu grup'
     assert.equal(jejak(adminMenu, key).at(-1)?.href, `/admin/topup/${h}`);
   }
   assert.equal(jejak(adminMenu, 'topup-batas').at(-1)?.href, '/admin/topup/batas-belanja');
+  assert.equal(jejak(adminMenu, 'topup-opname').at(-1)?.href, '/admin/topup/opname');
+  assert.equal(jejak(adminMenu, 'topup-pencairan').at(-1)?.href, '/admin/topup/pencairan');
   assert.deepEqual(jejak(adminMenu, 'tidak-ada'), []);
   assert.deepEqual(jejak(adminMenu, undefined), []);
 });

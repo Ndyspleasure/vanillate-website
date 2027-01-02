@@ -57,14 +57,17 @@ const FILTERS = [
       <!-- Sudah login -->
       <div id="daftar" class="hidden mt-4">
         <section id="saldo-card" class="hidden mb-4 rounded-2xl bg-amber-400 p-4 text-ink-950">
-          <div class="flex items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p class="text-sm font-semibold">Saldo Vanillate Store</p>
               <p id="saldo-nilai" class="mt-1 font-display text-2xl font-semibold">Rp0</p>
             </div>
-            <a href="/#katalog" class="rounded-xl bg-ink-950 px-4 py-2 text-sm font-semibold text-cream-50">Belanja</a>
+            <div class="flex flex-wrap items-center gap-2">
+              <a href="/topup/tarik/" class="rounded-xl border border-ink-950/25 bg-cream-50/70 px-4 py-2 text-sm font-semibold text-ink-950 hover:bg-cream-50">Tarik saldo</a>
+              <a href="/#katalog" class="rounded-xl bg-ink-950 px-4 py-2 text-sm font-semibold text-cream-50">Belanja</a>
+            </div>
           </div>
-          <p class="mt-2 text-xs">Dari pengembalian dana pesanan gagal. Dipakai otomatis saat kamu mencentang Pakai saldo di halaman beli. Tidak bisa ditarik menjadi uang.</p>
+          <p class="mt-2 text-xs">Dari pengembalian dana pesanan gagal atau dibatalkan. Bisa dipakai belanja lagi atau ditarik ke rekening bank dan e-wallet.</p>
           <details class="mt-2 text-xs"><summary class="cursor-pointer font-semibold">Riwayat saldo</summary><ul id="saldo-riwayat" class="mt-2 space-y-1"></ul></details>
         </section>
         <div id="filter" role="tablist" aria-label="Saring status" class="grid grid-cols-4 gap-1 sm:max-w-lg sm:gap-2">

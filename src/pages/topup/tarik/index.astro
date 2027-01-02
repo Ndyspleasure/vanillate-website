@@ -1,0 +1,313 @@
+---
+// Penarikan Saldo (WD) Vanillate Store: pembeli yang login Google bisa menarik
+// saldo pembelian (dari pesanan gagal atau dibatalkan) ke 7 tujuan rekening
+// yang sama dengan Penarikan Saldo Vani: BCA, BRI, BNI, Mandiri, SeaBank,
+// DANA, dan ShopeePay. Satu RPC saat halaman dibuka (topup_my_withdrawals).
+import BaseLayout from '@layouts/BaseLayout.astro';
+import Vani from '@components/mascot/Vani.astro';
+import { WITHDRAW_MIN_AMOUNT, WITHDRAW_PROVIDERS } from '@/lib/topup/withdraw';
+
+const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-50 dark:bg-ink-950 px-4 py-3 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/30 transition-colors disabled:opacity-60';
+const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 py-2.5 text-sm font-medium hover:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/40 disabled:opacity-60';
+const UTAMA = 'rounded-xl bg-amber-500 px-5 py-3 text-sm font-semibold text-ink-950 hover:bg-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-500/40 disabled:opacity-60';
+---
+
+<BaseLayout title="Tarik Saldo" description="Ajukan penarikan saldo Vanillate Store ke rekening bank atau e-wallet." noindex={true}>
+  <section class="relative overflow-hidden bg-ink-900 text-cream-50 rounded-b-2xl">
+    <div class="container-page relative max-w-3xl pt-8 pb-20 md:pt-12">
+      <a href="/topup/riwayat/" class="inline-block text-xs text-cream-100/70 underline hover:text-cream-50">Kembali ke Transaksi</a>
+      <h1 class="mt-2 font-display text-3xl md:text-4xl font-semibold tracking-tightest">Tarik Saldo</h1>
+      <p class="mt-2 text-sm text-cream-100/70">Tarik saldo pembelian Vanillate Store ke bank atau e-wallet yang didukung, dengan tujuan yang sama seperti Penarikan Saldo Vani.</p>
+    </div>
+  </section>
+
+  <section class="container-page relative z-10 max-w-3xl -mt-12 pb-20 space-y-6">
+    <p id="memuat" class="rounded-2xl bg-cream-50 dark:bg-ink-900 border border-ink-900/10 dark:border-cream-100/10 px-6 py-10 text-center text-sm text-ink-500 dark:text-cream-300/70" role="status">Memuat saldo dan riwayat penarikan…</p>
+
+    <!-- Belum login -->
+    <div id="masuk" class="hidden flex-col items-center gap-3 rounded-2xl bg-cream-50 dark:bg-ink-900 border border-ink-900/10 dark:border-cream-100/10 px-6 py-10 text-center">
+      <Vani expression="wave" size="sm" animation="subtle" alt="" />
+      <p class="font-semibold">Masuk dengan Google untuk menarik saldo</p>
+      <p class="max-w-sm text-sm text-ink-500 dark:text-cream-300/70">Gunakan akun Google dengan email yang sama dengan pesananmu supaya saldo dapat diverifikasi.</p>
+      <div id="g-login" class="hidden mt-1 min-h-[44px]"></div>
+      <button type="button" id="b-login" class="mt-1 inline-flex items-center gap-2 rounded-full bg-ink-900 dark:bg-cream-50 px-5 py-2.5 text-sm font-semibold text-cream-50 dark:text-ink-900">Masuk dengan Google</button>
+      <p id="login-msg" class="text-sm text-rose-600 dark:text-rose-400" role="alert"></p>
+    </div>
+
+    <!-- Sudah login -->
+    <div id="konten" class="hidden space-y-6">
+      <section class="rounded-2xl bg-amber-400 p-5 text-ink-950">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p class="text-sm font-semibold">Saldo tersedia</p>
+            <p id="saldo-nilai" class="mt-1 font-display text-3xl font-semibold tabular-nums">Rp0</p>
+            <p id="akun-email" class="mt-1 text-xs"></p>
+          </div>
+          <a href="/topup/riwayat/" class="rounded-xl bg-ink-950 px-4 py-2 text-sm font-semibold text-cream-50">Lihat Transaksi</a>
+        </div>
+        <p class="mt-3 text-xs">Minimal penarikan Rp{WITHDRAW_MIN_AMOUNT.toLocaleString('id-ID')}. Saldo yang diajukan langsung ditahan sampai transfer selesai atau dibatalkan.</p>
+      </section>
+
+      <form id="f-wd" class="rounded-2xl bg-cream-50 dark:bg-ink-900 border border-ink-900/10 dark:border-cream-100/10 p-5 space-y-4" novalidate>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="font-display text-lg font-semibold">Formulir penarikan saldo</h2>
+          <button id="b-semua" type="button" class="text-xs font-semibold underline text-amber-700 dark:text-amber-400">Tarik semua saldo</button>
+        </div>
+
+        <p id="aktif-info" class="hidden rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm">Kamu masih punya penarikan yang sedang berjalan. Tunggu sampai selesai atau batalkan penarikan di bawah sebelum mengajukan yang baru.</p>
+
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label for="wd-amount" class="block text-sm font-medium mb-1">Nominal penarikan (Rp)</label>
+            <input id="wd-amount" type="text" inputmode="numeric" autocomplete="off" maxlength="16" placeholder="10.000" class={INPUT} />
+          </div>
+          <div>
+            <label for="wd-provider" class="block text-sm font-medium mb-1">Rekening atau e-wallet tujuan</label>
+            <select id="wd-provider" class={INPUT}>
+              <option value="">Pilih tujuan</option>
+              <optgroup label="Bank">
+                {WITHDRAW_PROVIDERS.filter((p) => p.kind === 'bank').map((p) => (
+                  <option value={p.id}>{p.label}</option>
+                ))}
+              </optgroup>
+              <optgroup label="E-wallet">
+                {WITHDRAW_PROVIDERS.filter((p) => p.kind === 'ewallet').map((p) => (
+                  <option value={p.id}>{p.label}</option>
+                ))}
+              </optgroup>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label for="wd-number" class="block text-sm font-medium mb-1">Nomor rekening atau nomor HP</label>
+            <input id="wd-number" type="text" inputmode="numeric" autocomplete="off" maxlength="34" placeholder="Pilih tujuan dulu" class={`${INPUT} font-mono`} />
+            <p id="wd-number-hint" class="mt-1 text-xs text-ink-500 dark:text-cream-300/60">Rekening didukung: BCA, BRI, BNI, Mandiri, SeaBank, DANA, ShopeePay.</p>
+          </div>
+          <div>
+            <label for="wd-name" class="block text-sm font-medium mb-1">Nama pemilik rekening</label>
+            <input id="wd-name" type="text" autocomplete="name" maxlength="80" placeholder="Sesuai buku tabungan atau aplikasi" class={INPUT} />
+          </div>
+        </div>
+
+        <div>
+          <label for="wd-note" class="block text-sm font-medium mb-1">Catatan (opsional)</label>
+          <input id="wd-note" type="text" maxlength="300" autocomplete="off" placeholder="Informasi tambahan bila diperlukan" class={INPUT} />
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3 pt-1">
+          <button id="b-kirim" type="submit" class={UTAMA}>Ajukan penarikan</button>
+          <p id="f-msg" class="text-sm" role="status"></p>
+        </div>
+      </form>
+
+      <section class="space-y-3" aria-labelledby="j-riwayat-wd">
+        <div class="flex items-center justify-between gap-3">
+          <h2 id="j-riwayat-wd" class="font-display text-lg font-semibold">Riwayat penarikan</h2>
+          <button id="b-muat" type="button" class={BTN}>Muat ulang</button>
+        </div>
+        <div id="wd-list" class="space-y-3"></div>
+      </section>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  import { esc } from '@/lib/admin-ui';
+  import { getChatSupabase, setupGoogleLogin, signInWithGoogle } from '@/lib/customer-auth';
+  import { rupiah } from '@/lib/topup/rupiah';
+  import {
+    PROVIDER_MAP,
+    WITHDRAW_MIN_AMOUNT,
+    parseNominalInput,
+    pesanWithdrawRpc,
+    providerLabel,
+    validateWithdrawForm,
+    withdrawStatusInfo,
+    type BuyerWithdrawal,
+    type WithdrawProvider,
+  } from '@/lib/topup/withdraw';
+
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const inp = (id: string) => $<HTMLInputElement>(id);
+
+  let balance = 0;
+  let minAmount = WITHDRAW_MIN_AMOUNT;
+  let activeCount = 0;
+
+  const tanggal = (s: string | null) => {
+    if (!s) return 'belum ada';
+    const d = new Date(s);
+    return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  };
+
+  const badgeStyle: Record<'ok' | 'warn' | 'bad' | 'muted', string> = {
+    ok: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+    warn: 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
+    bad: 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
+    muted: 'bg-ink-900/10 dark:bg-cream-100/10 text-ink-600 dark:text-cream-300/70',
+  };
+
+  function updateProviderHint() {
+    const prov = ($<HTMLSelectElement>('wd-provider').value || '') as WithdrawProvider;
+    const info = PROVIDER_MAP[prov];
+    const numEl = inp('wd-number');
+    const hintEl = $('wd-number-hint');
+    if (info) {
+      numEl.placeholder = info.placeholder;
+      hintEl.textContent = info.hint;
+    } else {
+      numEl.placeholder = 'Pilih tujuan dulu';
+      hintEl.textContent = 'Rekening didukung: BCA, BRI, BNI, Mandiri, SeaBank, DANA, ShopeePay.';
+    }
+  }
+
+  function renderList(rows: BuyerWithdrawal[]) {
+    const box = $('wd-list');
+    if (!rows.length) {
+      box.innerHTML = '<p class="rounded-2xl border border-dashed border-ink-900/15 dark:border-cream-100/15 px-5 py-8 text-center text-sm text-ink-500 dark:text-cream-300/70">Belum ada pengajuan penarikan saldo.</p>';
+      return;
+    }
+    box.innerHTML = rows.map((w) => {
+      const st = withdrawStatusInfo(w.status);
+      return `<article class="rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-cream-50 dark:bg-ink-900/60 p-4 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-mono text-xs font-semibold rounded-lg bg-ink-900/5 dark:bg-cream-100/10 px-2.5 py-1">${esc(w.ref)}</span>
+            <span class="rounded-md px-2 py-0.5 text-xs font-semibold ${badgeStyle[st.tone]}">${esc(st.label)}</span>
+          </div>
+          <span class="text-xs text-ink-500 dark:text-cream-300/70">${esc(tanggal(w.created_at))}</span>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p class="font-semibold">${esc(providerLabel(w.provider))} •••• ${esc(w.account_hint)}</p>
+            <p class="text-xs text-ink-500 dark:text-cream-300/70">Atas nama ${esc(w.account_name)}</p>
+          </div>
+          <p class="font-display text-lg font-semibold tabular-nums">${esc(rupiah(w.amount))}</p>
+        </div>
+        ${w.provider_ref ? `<p class="text-xs text-ink-500 dark:text-cream-300/70">Referensi transfer: <span class="font-mono">${esc(w.provider_ref)}</span></p>` : ''}
+        ${w.admin_note ? `<p class="text-xs text-ink-600 dark:text-cream-200/80">Catatan admin: ${esc(w.admin_note)}</p>` : ''}
+        ${w.status === 'pending' ? `<div class="pt-1 flex justify-end"><button type="button" data-batal-wd="${w.id}" class="text-xs font-semibold text-rose-600 dark:text-rose-400 underline">Batalkan penarikan</button></div>` : ''}
+      </article>`;
+    }).join('');
+  }
+
+  async function muatData() {
+    const sb = getChatSupabase();
+    if (!sb) return;
+    const { data, error } = await sb.rpc('topup_my_withdrawals');
+    if (error || !data) {
+      $('wd-list').innerHTML = `<p class="text-sm text-rose-600">${esc(pesanWithdrawRpc(error, 'Gagal memuat data penarikan.'))}</p>`;
+      return;
+    }
+    balance = Number(data.balance) || 0;
+    minAmount = Number(data.min_amount) || WITHDRAW_MIN_AMOUNT;
+    activeCount = Number(data.active_count) || 0;
+    $('saldo-nilai').textContent = rupiah(balance);
+    $('aktif-info').classList.toggle('hidden', activeCount === 0);
+    $<HTMLButtonElement>('b-kirim').disabled = activeCount > 0 || balance < minAmount;
+    renderList((data.rows ?? []) as BuyerWithdrawal[]);
+  }
+
+  async function init() {
+    const sb = getChatSupabase();
+    const memuat = $('memuat');
+    if (!sb) {
+      memuat.textContent = 'Login belum dikonfigurasi.';
+      return;
+    }
+    const { data: { session } } = await sb.auth.getSession();
+    memuat.classList.add('hidden');
+    if (!session) {
+      $('masuk').classList.remove('hidden');
+      $('masuk').classList.add('flex');
+      $('b-login').addEventListener('click', () => signInWithGoogle(location.href));
+      void setupGoogleLogin({
+        holder: $('g-login'),
+        fallback: $('b-login'),
+        onSuccess: () => location.reload(),
+        onError: (m) => { $('login-msg').textContent = m; },
+      });
+      return;
+    }
+
+    $('konten').classList.remove('hidden');
+    $('akun-email').textContent = session.user.email ?? '';
+
+    inp('wd-amount').addEventListener('input', () => {
+      const n = parseNominalInput(inp('wd-amount').value);
+      inp('wd-amount').value = n > 0 ? n.toLocaleString('id-ID') : '';
+    });
+    $('wd-provider').addEventListener('change', updateProviderHint);
+    $('b-semua').addEventListener('click', () => {
+      inp('wd-amount').value = balance > 0 ? balance.toLocaleString('id-ID') : '';
+    });
+    $('b-muat').addEventListener('click', () => void muatData());
+
+    $('f-wd').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const msg = $('f-msg');
+      msg.textContent = '';
+      msg.className = 'text-sm';
+      const v = validateWithdrawForm({
+        amountRaw: inp('wd-amount').value,
+        balance,
+        provider: $<HTMLSelectElement>('wd-provider').value,
+        accountNumber: inp('wd-number').value,
+        accountName: inp('wd-name').value,
+        note: inp('wd-note').value,
+        minAmount,
+      });
+      if (!v.ok) {
+        msg.textContent = v.error ?? 'Isian belum lengkap.';
+        msg.className = 'text-sm text-rose-600 dark:text-rose-400';
+        return;
+      }
+      const btn = $<HTMLButtonElement>('b-kirim');
+      btn.disabled = true;
+      msg.textContent = 'Mengirim pengajuan...';
+      const { data, error } = await sb.rpc('topup_withdraw_create', {
+        p_amount: v.amount,
+        p_provider: v.provider,
+        p_account_number: v.accountNumber,
+        p_account_name: v.accountName,
+        p_note: v.note,
+      });
+      btn.disabled = false;
+      if (error) {
+        msg.textContent = pesanWithdrawRpc(error, 'Gagal mengajukan penarikan.');
+        msg.className = 'text-sm text-rose-600 dark:text-rose-400';
+        return;
+      }
+      if (!data?.ok) {
+        msg.textContent = data?.error ?? 'Pengajuan ditolak.';
+        msg.className = 'text-sm text-rose-600 dark:text-rose-400';
+        return;
+      }
+      inp('wd-amount').value = '';
+      inp('wd-note').value = '';
+      msg.textContent = `Pengajuan ${data.ref} berhasil dibuat sebesar ${rupiah(data.amount)}.`;
+      msg.className = 'text-sm text-emerald-700 dark:text-emerald-400';
+      await muatData();
+    });
+
+    $('wd-list').addEventListener('click', async (ev) => {
+      const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-batal-wd]');
+      if (!btn) return;
+      if (!window.confirm('Batalkan pengajuan penarikan ini? Saldo akan langsung kembali ke saldo pembelianmu.')) return;
+      btn.disabled = true;
+      const { data, error } = await sb.rpc('topup_withdraw_cancel', { p_id: Number(btn.dataset.batalWd) });
+      btn.disabled = false;
+      if (error || !data?.ok) {
+        alert(error ? pesanWithdrawRpc(error, 'Gagal membatalkan penarikan.') : (data?.error ?? 'Gagal membatalkan.'));
+        return;
+      }
+      await muatData();
+    });
+
+    await muatData();
+  }
+
+  void init();
+</script>

@@ -113,6 +113,7 @@ export async function myAccount(): Promise<{ data?: { orders: any[]; credit: Cre
 
 export const CREDIT_KIND: Record<string, string> = {
   refund: 'Pengembalian dana', spend: 'Dipakai belanja', return: 'Saldo dikembalikan', late: 'Pembayaran terlambat',
+  withdraw_hold: 'Penarikan saldo', withdraw_refund: 'Penarikan dikembalikan',
 };
 
 /** Riwayat pembeli yang login (RPC, hanya baris miliknya). */

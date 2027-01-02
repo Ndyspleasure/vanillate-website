@@ -157,6 +157,14 @@ echo "✓ Tes SQL Supplier Top Up lulus."
 (cd "$ROOT" && run "${PSQL[@]}" -t -f "$ROOT/supabase/tests/topup-supplier-store.test.sql" 2>&1 | grep -E "NOTICE|ERROR|GAGAL|LULUS|CONTEXT" | sed -E "s/^psql:[^ ]+ (NOTICE|ERROR): +/  /")
 echo "✓ Tes SQL Produk Store Supplier Luar lulus."
 
+# Pesanan batal ke saldo pembelian & penarikan saldo pembeli (7 rekening Wallet).
+(cd "$ROOT" && run "${PSQL[@]}" -t -f "$ROOT/supabase/tests/topup-withdraw.test.sql" 2>&1 | grep -E "NOTICE|ERROR|GAGAL|LULUS|CONTEXT" | sed -E "s/^psql:[^ ]+ (NOTICE|ERROR): +/  /")
+echo "✓ Tes SQL Batal ke Saldo & Penarikan Saldo lulus."
+
+# Opname & daftar member pembeli Vanillate Store (khusus owner).
+(cd "$ROOT" && run "${PSQL[@]}" -t -f "$ROOT/supabase/tests/topup-opname.test.sql" 2>&1 | grep -E "NOTICE|ERROR|GAGAL|LULUS|CONTEXT" | sed -E "s/^psql:[^ ]+ (NOTICE|ERROR): +/  /")
+echo "✓ Tes SQL Opname Member Pembeli lulus."
+
 # Suite kesembilan: Portal Partner (/partnership/masuk). Tesnya menjalankan
 # supabase/partner-portal.sql dua kali (idempoten) lalu rollback.
 run "${PSQL[@]}" -t -f "$ROOT/supabase/tests/partner-portal.test.sql" 2>&1 | grep -E "NOTICE|ERROR|GAGAL|LULUS|CONTEXT" | sed -E "s/^psql:[^ ]+ (NOTICE|ERROR): +/  /"
