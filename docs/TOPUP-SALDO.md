@@ -57,9 +57,27 @@ Laporan (`topup_report`): omzet dan laba memasukkan `credit_used`;
   yang sudah login. Tanpa polling.
 - Laporan menambah satu `SUM` atas ledger.
 
-## 4. Tes
+## 4. Opname member pembeli, pesanan batal ke saldo, & penarikan saldo (WD)
 
-`supabase/tests/topup.test.sql` (refund ke saldo, tanpa ganda, append-only,
-bayar penuh dan sebagian, kedaluwarsa, bayar terlambat, pilihan transfer,
-batas akses, laporan) serta `tests/topup-logic.test.ts` dan
-`tests/topup-service.test.ts`.
+- **Opname Member (`/admin/topup/opname`)**: halaman khusus owner untuk
+  mencocokkan buku saldo (`topup_credit_ledger`) dengan pesanan (`topup_orders`)
+  dan penarikan (`topup_credit_withdrawals`), menelusuri daftar member pembeli
+  per email, serta melihat rincian mutasi dan pesanan per email
+  (`supabase/topup-opname.sql`, baca sesuai permintaan, tanpa polling).
+- **Pesanan dibatalkan masuk ke saldo pembelian**: pembatalan order manual
+  ber-email (`topup_order_cancel_manual`) atau pembatalan pesanan lunas dari CMS
+  (`topup_order_cancel_to_credit`) langsung memasukkan dana pesanan ke saldo
+  pembelian pembeli.
+- **Penarikan saldo pembeli (`/topup/tarik/` dan `/admin/topup/pencairan`)**:
+  pembeli yang login Google dapat mengajukan penarikan saldo (minimal Rp10.000)
+  ke 7 rekening yang didukung Penarikan Saldo Vani (`BCA`, `BRI` 15 digit,
+  `BNI`, `Mandiri`, `SeaBank`, `DANA`, `ShopeePay`). Saldo langsung ditahan di
+  buku saldo (`withdraw_hold`), kembali otomatis bila dibatalkan pembeli atau
+  ditolak owner (`withdraw_refund`). Skema: `supabase/topup-withdraw.sql`.
+
+## 5. Tes
+
+`supabase/tests/topup.test.sql`, `supabase/tests/topup-withdraw.test.sql`,
+`supabase/tests/topup-opname.test.sql`, serta `tests/topup-logic.test.ts`,
+`tests/topup-service.test.ts`, `tests/topup-opname.test.ts`, dan
+`tests/topup-withdraw.test.ts`.

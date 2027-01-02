@@ -229,6 +229,8 @@ export const adminMenu: MenuNode[] = [
       { key: "topup-voucher", label: "Voucher", href: "/admin/topup/voucher" },
       { key: "topup-banner", label: "Banner Beranda", href: "/admin/topup/banner" },
       { key: "topup-flashsale", label: "Flash Sale", href: "/admin/topup/flashsale" },
+      { key: "topup-opname", label: "Opname Member", href: "/admin/topup/opname" },
+      { key: "topup-pencairan", label: "Pencairan Saldo", href: "/admin/topup/pencairan" },
       { key: "topup-laporan", label: "Laporan", href: "/admin/topup/laporan" }
     ],
   },

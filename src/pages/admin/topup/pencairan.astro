@@ -1,0 +1,221 @@
+---
+// Top Up: Pencairan Saldo Pembeli (khusus owner).
+// Antrean penarikan saldo pembelian Vanillate Store ke 7 rekening yang didukung
+// (BCA, BRI, BNI, Mandiri, SeaBank, DANA, ShopeePay). Baca sesuai permintaan.
+// Skema SQL: supabase/topup-withdraw.sql.
+import AdminLayout from '@layouts/AdminLayout.astro';
+import AdminPageHeader from '@components/AdminPageHeader.astro';
+
+const KOTAK = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-5';
+const INPUT = 'w-full rounded-xl border border-ink-900/15 dark:border-cream-100/15 bg-cream-100/40 dark:bg-ink-900/40 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/50';
+const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-3.5 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 focus:outline-none focus:ring-2 focus:ring-amber-500/50 disabled:opacity-60';
+const TAB = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-3.5 py-2 text-sm font-medium hover:bg-ink-900/5 dark:hover:bg-cream-100/5 aria-pressed:border-amber-500 aria-pressed:bg-amber-500/10';
+const STATUS_TABS = [
+  { id: 'open', label: 'Berjalan' },
+  { id: 'completed', label: 'Berhasil' },
+  { id: 'rejected', label: 'Ditolak' },
+  { id: 'cancelled', label: 'Dibatalkan' },
+  { id: 'all', label: 'Semua' },
+];
+---
+
+<AdminLayout title="Top Up: Pencairan Saldo" active="topup-pencairan">
+  <AdminPageHeader
+    eyebrow="Top Up"
+    title="Pencairan Saldo Pembeli"
+    description="Antrean penarikan saldo pembelian Vanillate Store ke rekening bank dan e-wallet pembeli. Khusus owner."
+  />
+  <div class="px-6 lg:px-10 py-8 max-w-6xl space-y-6">
+    <p id="kunci" class={`hidden ${KOTAK} text-sm`}>Halaman ini khusus owner, karena berisi nomor rekening dan pencairan dana pembeli.</p>
+
+    <div id="isi" class="hidden space-y-6">
+      <div id="ringkas" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"></div>
+
+      <div class="flex flex-wrap gap-2" role="group" aria-label="Saring status pencairan">
+        {STATUS_TABS.map((t) => (
+          <button type="button" data-status={t.id} class={TAB} aria-pressed={t.id === 'open' ? 'true' : 'false'}>{t.label}</button>
+        ))}
+      </div>
+
+      <form id="f-cari" class="flex flex-wrap items-end gap-3" role="search">
+        <div class="min-w-0 flex-1 sm:max-w-sm">
+          <label for="cari" class="block text-sm mb-1">Cari nomor penarikan, email, atau nama rekening</label>
+          <input id="cari" type="search" maxlength="100" autocomplete="off" class={INPUT} />
+        </div>
+        <button type="submit" class={BTN}>Cari</button>
+        <button id="b-muat" type="button" class={BTN}>Muat ulang</button>
+      </form>
+
+      <p id="pesan" class="text-sm" role="status"></p>
+      <div id="daftar"></div>
+
+      <div class="flex items-center gap-3">
+        <button id="p-prev" type="button" class={`hidden ${BTN}`}>Sebelumnya</button>
+        <button id="p-next" type="button" class={`hidden ${BTN}`}>Berikutnya</button>
+      </div>
+    </div>
+  </div>
+</AdminLayout>
+
+<script>
+  import { getSupabase } from '@/lib/supabase';
+  import { esc, stateBlock } from '@/lib/admin-ui';
+  import { rp, tgl } from '@/lib/topup/admin';
+  import { pill } from '@/lib/dev-panel/ui';
+  import {
+    pesanWithdrawRpc,
+    providerLabel,
+    withdrawStatusInfo,
+    type AdminWithdrawal,
+  } from '@/lib/topup/withdraw';
+
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const inp = (id: string) => el<HTMLInputElement>(id);
+
+  let status = 'open';
+  let search = '';
+  let page = 0;
+  let seq = 0;
+
+  const kartu = (judul: string, nilai: string, sub = '') =>
+    `<div class="rounded-2xl border border-ink-900/10 dark:border-cream-100/10 p-4">
+      <p class="text-xs text-ink-500 dark:text-cream-300/60">${esc(judul)}</p>
+      <p class="mt-1 text-lg font-semibold tabular-nums">${esc(nilai)}</p>
+      ${sub ? `<p class="mt-0.5 text-xs text-ink-500 dark:text-cream-300/60">${esc(sub)}</p>` : ''}
+    </div>`;
+
+  document.addEventListener('admin:ready', (e) => {
+    if ((e as CustomEvent).detail?.role !== 'owner') {
+      el('kunci').classList.remove('hidden');
+      return;
+    }
+    el('isi').classList.remove('hidden');
+
+    document.querySelectorAll<HTMLButtonElement>('[data-status]').forEach((b) => {
+      b.addEventListener('click', () => {
+        status = b.dataset.status || 'open';
+        page = 0;
+        void muat();
+      });
+    });
+    el('f-cari').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      search = inp('cari').value.trim();
+      page = 0;
+      void muat();
+    });
+    el('b-muat').addEventListener('click', () => void muat());
+    el('p-prev').addEventListener('click', () => { page = Math.max(0, page - 1); void muat(); });
+    el('p-next').addEventListener('click', () => { page += 1; void muat(); });
+    el('daftar').addEventListener('click', (ev) => void tanganiAksi(ev));
+
+    void muat();
+  });
+
+  function tombolAksi(w: AdminWithdrawal): string {
+    const btn = (aksi: string, label: string, bahaya = false) =>
+      `<button type="button" data-id="${w.id}" data-aksi="${aksi}" class="rounded-lg border px-2.5 py-1 text-xs font-medium ${bahaya ? 'border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10' : 'border-ink-900/15 dark:border-cream-100/15 hover:bg-ink-900/5 dark:hover:bg-cream-100/5'}">${esc(label)}</button>`;
+    const list: string[] = [];
+    if (w.status === 'pending') {
+      list.push(btn('approve', 'Setujui'), btn('process', 'Proses'), btn('reject', 'Tolak', true));
+    } else if (w.status === 'approved') {
+      list.push(btn('process', 'Proses'), btn('complete', 'Tandai selesai'), btn('reject', 'Tolak', true));
+    } else if (w.status === 'processing') {
+      list.push(btn('complete', 'Tandai selesai'), btn('reject', 'Tolak', true));
+    }
+    return list.join(' ');
+  }
+
+  async function muat() {
+    const cur = ++seq;
+    document.querySelectorAll<HTMLButtonElement>('[data-status]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.status === status));
+    });
+    const box = el('daftar');
+    box.innerHTML = stateBlock('loading', 'Memuat antrean pencairan...');
+    const { data, error } = await getSupabase()!.rpc('topup_admin_withdrawals', {
+      p_status: status,
+      p_search: search || null,
+      p_page: page,
+    });
+    if (cur !== seq) return;
+    if (error) {
+      box.innerHTML = stateBlock('error', pesanWithdrawRpc(error, 'Antrean pencairan gagal dimuat.'));
+      return;
+    }
+    const c = data.counts ?? {};
+    el('ringkas').innerHTML =
+      kartu('Menunggu', String(c.pending ?? 0))
+      + kartu('Disetujui / diproses', String((Number(c.approved) || 0) + (Number(c.processing) || 0)))
+      + kartu('Nominal berjalan', rp(c.open_amount ?? 0))
+      + kartu('Berhasil dicairkan', String(c.completed ?? 0));
+
+    el('p-prev').classList.toggle('hidden', page === 0);
+    el('p-next').classList.toggle('hidden', !data.has_more);
+
+    const rows = (data.rows ?? []) as AdminWithdrawal[];
+    if (!rows.length) {
+      box.innerHTML = stateBlock('empty', search ? 'Tidak ada penarikan yang cocok.' : 'Belum ada penarikan di status ini.');
+      return;
+    }
+
+    box.innerHTML = `<div class="overflow-x-auto rounded-2xl border border-ink-900/10 dark:border-cream-100/10">
+      <table class="w-full text-sm">
+        <thead><tr class="text-left text-xs text-ink-500 dark:text-cream-300/60 border-b border-ink-900/10 dark:border-cream-100/10">
+          <th class="py-2.5 px-3">Ref & waktu</th>
+          <th class="py-2.5 px-3">Member</th>
+          <th class="py-2.5 px-3">Nominal</th>
+          <th class="py-2.5 px-3">Rekening tujuan</th>
+          <th class="py-2.5 px-3">Status</th>
+          <th class="py-2.5 px-3">Aksi</th>
+        </tr></thead>
+        <tbody>${rows.map((w) => {
+          const st = withdrawStatusInfo(w.status);
+          return `<tr class="border-t border-ink-900/5 dark:border-cream-100/5 align-top">
+            <td class="py-2.5 px-3 whitespace-nowrap"><code class="text-xs font-semibold">${esc(w.ref)}</code><br><span class="text-xs text-ink-500 dark:text-cream-300/60">${esc(tgl(w.created_at))}</span></td>
+            <td class="py-2.5 px-3 [overflow-wrap:anywhere]"><a class="underline" href="/admin/topup/opname?email=${encodeURIComponent(w.email)}">${esc(w.email)}</a>${w.note ? `<br><span class="text-xs text-ink-500 dark:text-cream-300/60">Catatan: ${esc(w.note)}</span>` : ''}</td>
+            <td class="py-2.5 px-3 font-semibold tabular-nums whitespace-nowrap">${esc(rp(w.amount))}</td>
+            <td class="py-2.5 px-3"><span class="font-medium">${esc(providerLabel(w.provider))}</span> <code class="text-xs">${esc(w.account_number)}</code><br><span class="text-xs text-ink-500 dark:text-cream-300/60">${esc(w.account_name)}</span>${w.provider_ref ? `<br><span class="text-xs">Ref transfer: <code>${esc(w.provider_ref)}</code></span>` : ''}</td>
+            <td class="py-2.5 px-3 whitespace-nowrap">${pill(st.label, st.tone)}${w.admin_note ? `<br><span class="text-xs text-ink-500 dark:text-cream-300/60">${esc(w.admin_note)}</span>` : ''}</td>
+            <td class="py-2.5 px-3 whitespace-nowrap"><div class="flex flex-wrap gap-1.5">${tombolAksi(w) || '<span class="text-xs text-ink-500">selesai</span>'}</div></td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table>
+    </div>`;
+  }
+
+  async function tanganiAksi(ev: Event) {
+    const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-aksi]');
+    if (!btn) return;
+    const id = Number(btn.dataset.id);
+    const aksi = btn.dataset.aksi!;
+    let note: string | null = null;
+    let providerRef: string | null = null;
+
+    if (aksi === 'reject') {
+      const alasan = window.prompt('Alasan penolakan (minimal 3 karakter). Saldo akan otomatis kembali ke member:');
+      if (!alasan || alasan.trim().length < 3) return;
+      note = alasan.trim();
+    } else if (aksi === 'complete') {
+      const ref = window.prompt('Nomor referensi transfer atau catatan bukti (opsional):');
+      if (ref === null) return;
+      providerRef = ref.trim() || null;
+    }
+
+    btn.disabled = true;
+    el('pesan').textContent = 'Memperbarui status penarikan...';
+    const { data, error } = await getSupabase()!.rpc('topup_admin_withdraw_action', {
+      p_id: id,
+      p_action: aksi,
+      p_note: note,
+      p_provider_ref: providerRef,
+    });
+    btn.disabled = false;
+    if (error || !data?.ok) {
+      el('pesan').textContent = error ? pesanWithdrawRpc(error, 'Gagal memproses aksi.') : (data?.error ?? 'Aksi ditolak.');
+      return;
+    }
+    el('pesan').textContent = `Penarikan ${data.ref} berhasil diperbarui.`;
+    await muat();
+  }
+</script>
