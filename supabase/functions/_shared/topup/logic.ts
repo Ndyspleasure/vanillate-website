@@ -746,6 +746,21 @@ export function batasIzinOrtu(o: Record<string, any>): string | null {
   return batas && !Number.isNaN(Date.parse(batas)) ? batas : null;
 }
 
+// Nama dan kode supplier tidak pernah sampai ke pembeli, termasuk dari alasan yang
+// diketik di CMS atau tersimpan di pesanan lama. Disaring di sini dan di email.
+const NAMA_SUPPLIER = /rier\s*(bux|coins?)|sancay|eragim|game\s*market|vc\s*gamers?/i;
+export const PESAN_GAGAL_UMUM = 'Pesanan gagal diproses. Pilih cara pengembalian dana di halaman pesanan.';
+
+export function pesanPublik(teks: unknown): string | null {
+  if (typeof teks !== 'string' || !teks) return null;
+  return NAMA_SUPPLIER.test(teks) ? PESAN_GAGAL_UMUM : teks;
+}
+
+/** Kode pesanan supplier (RB-...) bukan nomor seri untuk pembeli. */
+export function snPublik(sn: unknown): string | null {
+  return typeof sn === 'string' && sn && !/^RB-/i.test(sn) ? sn : null;
+}
+
 export function publicOrder(o: Record<string, any>) {
   return {
     invoice: o.invoice,
@@ -773,9 +788,9 @@ export function publicOrder(o: Record<string, any>) {
     pay_code: o.status === 'unpaid' ? o.pay_code : null,
     qr_string: o.status === 'unpaid' ? o.qr_string : null,
     pay_expires_at: o.pay_expires_at,
-    sn: o.status === 'success' ? o.sn : null,
+    sn: o.status === 'success' ? snPublik(o.sn) : null,
     parent_approval_until: batasIzinOrtu(o),
-    message: o.status === 'failed' || o.status === 'refunded' ? o.public_message : null,
+    message: o.status === 'failed' || o.status === 'refunded' ? pesanPublik(o.public_message) : null,
     created_at: o.created_at,
     paid_at: o.paid_at,
     done_at: o.done_at,

@@ -77,3 +77,11 @@ test('email berhasil menyebut persetujuan orang tua bila masih ditunggu', () => 
   assert.doesNotMatch(menunggu.text, /RierBux/);
   assert.doesNotMatch(finalMail(o as any, 'https://vanillate.id').text, /orang tua/);
 });
+
+test('email tidak menyebut nama atau kode supplier', () => {
+  const o = { invoice: 'VT270102AAAAAAAA', game_name: 'Roblox via Username', product_name: '10 Robux', target: 'contoh_1', lookup_key: 'k' };
+  const gagal = finalMail({ ...o, status: 'failed', public_message: 'Ditolak RierBux (X): y' } as any, 'https://vanillate.id', 'Pesanan gagal.');
+  assert.doesNotMatch(gagal.text + gagal.html, /rierbux/i);
+  const ok = finalMail({ ...o, status: 'success', sn: 'RB-AUTO1' } as any, 'https://vanillate.id', 'x');
+  assert.doesNotMatch(ok.text + ok.html, /RB-AUTO1/);
+});
