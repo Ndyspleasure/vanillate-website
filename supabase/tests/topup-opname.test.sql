@@ -61,30 +61,30 @@ begin
     invoice, lookup_key, user_id, game_slug, game_name, product_id, product_name,
     target, contact_email, cost, price, total, credit_used, pay_method, status, paid_at
   ) values (
-    'OPN-OK-1', 'k-opn-1', v_buyer, 'mlbb', 'Mobile Legends', 1, '86 Diamonds',
+    'VT270102OPN00001', 'k-opn-1', v_buyer, 'mlbb', 'Mobile Legends', 1, '86 Diamonds',
     '123456', 'pembeli-ok@contoh.id', 18000, 20000, 20000, 0, 'QRIS', 'refunded', now()
   ) on conflict (invoice) do nothing;
-  update public.topup_orders set refund_choice = 'credit' where invoice = 'OPN-OK-1';
+  update public.topup_orders set refund_choice = 'credit' where invoice = 'VT270102OPN00001';
   insert into public.topup_credit_ledger (email, amount, kind, invoice, note)
-  values ('pembeli-ok@contoh.id', 20000, 'refund', 'OPN-OK-1', 'Refund uji opname')
+  values ('pembeli-ok@contoh.id', 20000, 'refund', 'VT270102OPN00001', 'Refund uji opname')
   on conflict (invoice, kind) do nothing;
 
   insert into public.topup_orders (
     invoice, lookup_key, user_id, game_slug, game_name, product_id, product_name,
     target, contact_email, cost, price, total, credit_used, pay_method, status, paid_at
   ) values (
-    'OPN-OK-2', 'k-opn-2', v_buyer, 'mlbb', 'Mobile Legends', 1, '86 Diamonds',
+    'VT270102OPN00002', 'k-opn-2', v_buyer, 'mlbb', 'Mobile Legends', 1, '86 Diamonds',
     '123456', 'pembeli-ok@contoh.id', 18000, 20000, 12000, 8000, 'QRIS', 'success', now()
   ) on conflict (invoice) do nothing;
   insert into public.topup_credit_ledger (email, amount, kind, invoice)
-  values ('pembeli-ok@contoh.id', -8000, 'spend', 'OPN-OK-2')
+  values ('pembeli-ok@contoh.id', -8000, 'spend', 'VT270102OPN00002')
   on conflict (invoice, kind) do nothing;
 
   insert into public.topup_orders (
     invoice, lookup_key, user_id, game_slug, game_name, product_id, product_name,
     target, contact_email, cost, price, total, credit_used, pay_method, status, paid_at
   ) values (
-    'OPN-FAIL-1', 'k-opn-3', null, 'mlbb', 'Mobile Legends', 1, '86 Diamonds',
+    'VT270102OPN00003', 'k-opn-3', null, 'mlbb', 'Mobile Legends', 1, '86 Diamonds',
     '999999', 'tamu-opname@contoh.id', 18000, 20000, 20000, 0, 'QRIS', 'failed', now()
   ) on conflict (invoice) do nothing;
 
@@ -128,7 +128,7 @@ begin
     invoice, lookup_key, user_id, game_slug, game_name, product_id, product_name,
     target, contact_email, cost, price, total, credit_used, pay_method, status, paid_at
   ) values (
-    'OPN-BAD-1', 'k-opn-bad', v_buyer, 'mlbb', 'Mobile Legends', 1, '86 Diamonds',
+    'VT270102OPN00004', 'k-opn-bad', v_buyer, 'mlbb', 'Mobile Legends', 1, '86 Diamonds',
     '123456', 'pembeli-ok@contoh.id', 18000, 20000, 15000, 5000, 'QRIS', 'success', now()
   ) on conflict (invoice) do nothing;
 
@@ -143,7 +143,7 @@ begin
   end if;
 
   -- Bersihkan baris rusak uji agar state tetap bersih.
-  delete from public.topup_orders where invoice = 'OPN-BAD-1';
+  delete from public.topup_orders where invoice = 'VT270102OPN00004';
 
   raise notice 'LULUS: tes SQL opname member pembeli (akses, cocok, filter, detail, deteksi selisih).';
 end $$;

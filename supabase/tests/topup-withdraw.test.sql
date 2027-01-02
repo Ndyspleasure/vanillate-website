@@ -32,12 +32,12 @@ begin
     invoice, lookup_key, user_id, game_slug, game_name, product_id, product_name,
     target, contact_email, cost, price, total, credit_used, pay_method, status, paid_at
   ) values (
-    'WD-CANCEL-1', 'k-wd-1', v_buyer, 'mlbb', 'Mobile Legends', 1, '86 Diamonds',
+    'VT270102WD000001', 'k-wd-1', v_buyer, 'mlbb', 'Mobile Legends', 1, '86 Diamonds',
     '123456', 'pembeli-wd@contoh.id', 45000, 50000, 50000, 0, 'QRIS', 'paid', now()
   ) on conflict (invoice) do nothing;
 
   perform set_config('request.jwt.claims', jsonb_build_object('sub', v_owner::text, 'role', 'authenticated')::text, true);
-  v_res := public.topup_order_cancel_to_credit('WD-CANCEL-1', 'Stok supplier kosong');
+  v_res := public.topup_order_cancel_to_credit('VT270102WD000001', 'Stok supplier kosong');
   if coalesce((v_res->>'ok')::boolean, false) is not true or (v_res->>'amount')::integer <> 50000 then
     raise exception 'GAGAL: topup_order_cancel_to_credit tidak memasukkan 50000 ke saldo: %', v_res;
   end if;
