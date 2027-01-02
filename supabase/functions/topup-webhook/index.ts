@@ -35,7 +35,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 
 import { json, readEnv } from '../_shared/topup/env.ts';
-import { INVOICE_RE, verifyRelayHook, parseDokuNotification, parseDuitkuCallback, verifyDokuNotification, parseMidtransNotification, verifyDuitkuCallback, verifyMidtransNotification } from '../_shared/topup/logic.ts';
+import { INVOICE_RE, verifyRelayHook, verifyRierbuxWebhook, parseDokuNotification, parseDuitkuCallback, verifyDokuNotification, parseMidtransNotification, verifyDuitkuCallback, verifyMidtransNotification } from '../_shared/topup/logic.ts';
 import { createIO, handlePaid, priceHint, refresh } from '../_shared/topup/service.ts';
 import {
   bearer, importSnapPublicKey, parseSnapNotification, snapCheckNotifyToken, snapIssueNotifyToken, snapNotifyReply,
@@ -45,6 +45,38 @@ import {
 const env = readEnv();
 const io = createIO(env);
 const MAX_BODY = 256 * 1024;
+const RIERBUX_REF_RE = /^RB-[A-Za-z0-9-]{3,40}$/;
+
+async function rierbuxHint(req: Request, raw: string): Promise<Response> {
+  if (env.rierbuxWebhookSecret) {
+    const ok = await verifyRierbuxWebhook(env.rierbuxWebhookSecret, {
+      id: req.headers.get('webhook-id'),
+      ts: req.headers.get('webhook-timestamp'),
+      sig: req.headers.get('webhook-signature'),
+    }, raw);
+    if (!ok) return json(401, { error: 'INVALID_SIGNATURE' });
+  }
+  let body: any;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return json(200, { ok: true, ignored: 'bad_json' });
+  }
+  const type = String(body?.type ?? '');
+  if (type === 'webhook.test') return json(200, { ok: true, test: true });
+  if (type === 'order.updated') {
+    const rbId = String(body?.data?.id ?? '').trim();
+    if (!RIERBUX_REF_RE.test(rbId)) return json(200, { ok: true, ignored: 'bad_ref' });
+    // Pesanan bot Eragim/GameMarket tidak ada di topup_orders, langsung dilewati tanpa memanggil relay.
+    const [ord] = await io.select(`topup_orders?sancay_ref=eq.${encodeURIComponent(rbId)}&select=invoice,status`);
+    if (!ord || (ord.status !== 'paid' && ord.status !== 'processing')) {
+      return json(200, { ok: true, ignored: ord ? 'already_final' : 'not_store_order' });
+    }
+    await refresh(io, ord.invoice);
+    return json(200, { ok: true, invoice: ord.invoice });
+  }
+  return json(200, { ok: true, ignored: type || 'unknown_event' });
+}
 
 async function sancayHint(event: string, raw: string): Promise<Response> {
   let body: any;
@@ -125,6 +157,10 @@ Deno.serve(async (req) => {
   try {
     const event = req.headers.get('x-vault-event');
     if (event) return await sancayHint(event.slice(0, 40), raw);
+
+    if (req.headers.get('webhook-id') && req.headers.get('webhook-signature')) {
+      return await rierbuxHint(req, raw);
+    }
 
     if (req.headers.get('x-relay-event') === 'ipaymu.paid') {
       const h = { ts: req.headers.get('x-relay-ts'), nonce: req.headers.get('x-relay-nonce'), sig: req.headers.get('x-relay-sig') };

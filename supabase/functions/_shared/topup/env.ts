@@ -31,6 +31,8 @@ export function readEnv(): TopupEnv {
     dokuPublicKey: (Deno.env.get('DOKU_PUBLIC_KEY') ?? '').trim(),
     // iPaymu (gateway keempat). VA dan API key hanya di .env VPS (relay); di sini cuma sakelar.
     ipaymuOn: clean(Deno.env.get('IPAYMU_ENABLED')) === '1',
+    // Secret webhook RierBux (opsional, diawali whsec_). Bila kosong, webhook tetap aman karena dicek ulang lewat relay.
+    rierbuxWebhookSecret: clean(Deno.env.get('RIERBUX_WEBHOOK_SECRET')),
     siteUrl: (clean(Deno.env.get('TOPUP_SITE_URL')) || 'https://vanillate.id').replace(/\/+$/, ''),
     callbackUrl: clean(Deno.env.get('TOPUP_CALLBACK_URL')) || `${supabaseUrl}/functions/v1/topup-webhook`,
     discordWebhook: clean(Deno.env.get('TOPUP_DISCORD_WEBHOOK_URL')),

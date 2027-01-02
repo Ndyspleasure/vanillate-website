@@ -40,6 +40,8 @@ export interface TopupEnv {
   dokuPublicKey?: string;
   /** iPaymu dipanggil lewat relay VPS (IP statis); kuncinya tidak pernah ada di sini. */
   ipaymuOn?: boolean;
+  /** Secret Standard Webhooks RierBux (opsional, diawali whsec_). Kosong = petunjuk saja lalu cek ulang lewat relay. */
+  rierbuxWebhookSecret?: string;
   siteUrl: string;
   callbackUrl: string;
   discordWebhook: string;

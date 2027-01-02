@@ -95,6 +95,34 @@ export async function verifyRelayHook(secret: string, h: { ts: string | null; no
   return safeEqual(await hmacHex(secret, relaySigningString(ts, h.nonce!, 'POST', IPAYMU_HOOK_PATH, body)), String(h.sig ?? '').toLowerCase());
 }
 
+/** Verifikasi webhook RierBux (format Standard Webhooks: v1,<base64(HMAC-SHA256)>). */
+export async function verifyRierbuxWebhook(
+  secret: string,
+  h: { id: string | null; ts: string | null; sig: string | null },
+  rawBody: string,
+  nowSec = Math.floor(Date.now() / 1000),
+): Promise<boolean> {
+  const id = (h.id ?? '').trim();
+  const tsStr = (h.ts ?? '').trim();
+  const sigHeader = (h.sig ?? '').trim();
+  const ts = Number(tsStr);
+  if (!secret || !id || !sigHeader || !Number.isInteger(ts) || Math.abs(nowSec - ts) > 300) return false;
+  let keyBytes: Uint8Array;
+  try {
+    const rawKey = atob(secret.replace(/^whsec_/, ''));
+    keyBytes = Uint8Array.from(rawKey, (c) => c.charCodeAt(0));
+  } catch {
+    return false;
+  }
+  if (keyBytes.length === 0) return false;
+  const k = await crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(`${id}.${tsStr}.${rawBody}`)));
+  let bin = '';
+  for (const b of mac) bin += String.fromCharCode(b);
+  const expected = `v1,${btoa(bin)}`;
+  return sigHeader.split(/\s+/).some((part) => safeEqual(part, expected));
+}
+
 // ─── Duitku ──────────────────────────────────────────────────────────────────
 
 export function duitkuBase(sandbox: boolean): string {
