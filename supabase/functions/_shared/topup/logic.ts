@@ -172,11 +172,7 @@ export async function verifyDuitkuCallback(cb: DuitkuCallback, merchantCode: str
   return [v1, v2, legacy].some((s) => safeEqual(cb.signature, s));
 }
 
-// ─── Midtrans (Snap) ─────────────────────────────────────────────────────────
-
-export function midtransSnapUrl(sandbox: boolean): string {
-  return sandbox ? 'https://app.sandbox.midtrans.com/snap/v1/transactions' : 'https://app.midtrans.com/snap/v1/transactions';
-}
+// ─── Midtrans (Core API) ─────────────────────────────────────────────────────────
 
 export function midtransApiBase(sandbox: boolean): string {
   return sandbox ? 'https://api.sandbox.midtrans.com' : 'https://api.midtrans.com';
@@ -191,15 +187,20 @@ export async function sha512Hex(input: string): Promise<string> {
   return toHex(await crypto.subtle.digest('SHA-512', new TextEncoder().encode(input)));
 }
 
-/** Bank VA yang bisa ditagih langsung lewat Core API (kode Snap → nama bank Core API). */
+/** Bank VA yang bisa ditagih langsung lewat Core API (kode CMS → nama bank Core API). */
 const MIDTRANS_VA: Record<string, string> = { bca_va: 'bca', bni_va: 'bni', bri_va: 'bri', cimb_va: 'cimb', permata_va: 'permata' };
 
 /**
  * Bagian khusus metode untuk POST /v2/charge (Core API), supaya pembeli membayar
- * dari invoice kita tanpa halaman Midtrans. null = metode itu tetap lewat Snap.
+ * dari invoice kita. null = Midtrans hanya punya halaman Snap untuk metode itu (DANA, BSI,
+ * Danamon), jadi tidak ditawarkan (keputusan pemilik 2027-01-02: halaman Midtrans tidak tampil).
  */
 export function midtransCharge(code: string, returnUrl: string): Record<string, unknown> | null {
   if (code === 'gopay') return { payment_type: 'gopay', gopay: { enable_callback: true, callback_url: returnUrl } };
+  if (code === 'other_qris') return { payment_type: 'qris', qris: { acquirer: 'gopay' } };
+  if (code === 'shopeepay') return { payment_type: 'shopeepay', shopeepay: { callback_url: returnUrl } };
+  if (code === 'alfamart') return { payment_type: 'cstore', cstore: { store: 'alfamart', alfamart_free_text_1: 'Vanillate Store' } };
+  if (code === 'indomaret') return { payment_type: 'cstore', cstore: { store: 'indomaret', message: 'Vanillate Store' } };
   if (code === 'echannel') return { payment_type: 'echannel', echannel: { bill_info1: 'Pembayaran', bill_info2: 'Vanillate Store' } };
   return Object.hasOwn(MIDTRANS_VA, code) ? { payment_type: 'bank_transfer', bank_transfer: { bank: MIDTRANS_VA[code] } } : null;
 }
@@ -207,20 +208,34 @@ export function midtransCharge(code: string, returnUrl: string): Record<string, 
 /**
  * Cara bayar dari jawaban charge, atau null bila tidak lengkap.
  * GoPay: url = tautan aplikasi, qr = alamat gambar QR. VA: code = nomor VA.
+ * QRIS: url = alamat gambar QR, qr = isi QRIS bila dikirim Midtrans, selain itu alamat gambar yang sama.
+ * ShopeePay: url = tautan aplikasi. Alfamart dan Indomaret: code = kode bayar di kasir.
  * Mandiri: code = "kode perusahaan-kode bayar".
  */
 export function midtransInstruction(code: string, d: any): { url: string | null; code: string | null; qr: string | null } | null {
   const digits = (v: unknown) => (/^[0-9]{4,30}$/.test(String(v ?? '')) ? String(v) : null);
+  const find = (name: string, ok: RegExp) => {
+    const u = (Array.isArray(d?.actions) ? d.actions : []).find((x: any) => x?.name === name)?.url;
+    return typeof u === 'string' && ok.test(u) ? u : null;
+  };
+  if (code === 'other_qris') {
+    const url = find('generate-qr-code', /^https:\/\//);
+    const isi = typeof d?.qr_string === 'string' && d.qr_string.startsWith('000201') ? d.qr_string : null;
+    return url ? { url, code: null, qr: isi ?? url } : null;
+  }
   if (code === 'gopay') {
-    const actions = Array.isArray(d?.actions) ? d.actions : [];
-    const find = (name: string, ok: RegExp) => {
-      const u = actions.find((x: any) => x?.name === name)?.url;
-      return typeof u === 'string' && ok.test(u) ? u : null;
-    };
     const url = find('deeplink-redirect', /^(https|gojek|gopay):\/\//);
     const qr = find('generate-qr-code', /^https:\/\//);
     // Dua-duanya wajib: tautan untuk HP, QR untuk komputer.
     return url && qr ? { url, code: null, qr } : null;
+  }
+  if (code === 'shopeepay') {
+    const url = find('deeplink-redirect', /^(https|shopeeid):\/\//);
+    return url ? { url, code: null, qr: null } : null;
+  }
+  if (code === 'alfamart' || code === 'indomaret') {
+    const kode = digits(d?.payment_code);
+    return kode ? { url: null, code: kode, qr: null } : null;
   }
   if (code === 'echannel') {
     const biller = digits(d?.biller_code);
@@ -428,9 +443,9 @@ export function midtransFee(amount: number, pct: number, flat: number): number {
   return Math.ceil((Math.max(0, amount) * Math.max(0, pct)) / 100 - 1e-9) + Math.max(0, Math.round(flat));
 }
 
-/** Tarif Midtrans dianggap siap hanya bila admin sudah memeriksanya (bukan nol bawaan). */
+/** Midtrans siap bila tarifnya sudah diperiksa admin dan metodenya bisa dibayar tanpa halaman Midtrans. */
 export function midtransReady(r: PayRoute): boolean {
-  return Boolean(r.midtrans_code && r.mt_fee_checked_at);
+  return Boolean(r.midtrans_code && r.mt_fee_checked_at && midtransCharge(r.midtrans_code, ''));
 }
 
 /** Tarif DOKU siap dipakai hanya bila admin sudah memeriksanya. */

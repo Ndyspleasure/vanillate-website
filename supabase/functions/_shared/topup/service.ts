@@ -9,7 +9,7 @@ import { finalMail, finalMailKey, sendTopupMail, type TopupMail } from './mail.t
 import {
   busyWait, timing, dokuBase, dokuHeaders, dokuPaid, dokuStatusPath, DOKU_CHECKOUT_PATH,
   duitkuBase, duitkuDatetime, duitkuInquirySignature, duitkuMethodMinimum, duitkuMethodsSignature, duitkuStatusSignature,
-  fromSancayState, gameRow, midtransApiBase, midtransAuth, midtransCharge, midtransInstruction, midtransPaid, midtransSnapUrl, payExpiryMin, payTotal, previewGame, productRows,
+  fromSancayState, gameRow, midtransApiBase, midtransAuth, midtransCharge, midtransInstruction, midtransPaid, payExpiryMin, payTotal, previewGame, productRows,
   relayHeaders, resolveRoutes, retryableSancayError, rupiah,
   type Gateway, type GatewayMethod, type ManualInput, type PayRoute, type PriceRule, type ResolvedRoute,
 } from './logic.ts';
@@ -57,7 +57,7 @@ export interface IO {
   select(pathAndQuery: string): Promise<any[]>;
   relay(method: 'GET' | 'POST', path: string, body?: unknown): Promise<RelayResult>;
   duitku(path: string, body: Record<string, unknown>): Promise<any>;
-  /** Midtrans: path '/snap' = buat transaksi Snap, selain itu Core API (mis. '/v2/<id>/status'). */
+  /** Midtrans Core API, mis. '/v2/charge' atau '/v2/<id>/status'. */
   midtrans(method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ status: number; data: any }>;
   /** DOKU: permintaan bertanda tangan (path = Request-Target, mis. '/checkout/v1/payment'). */
   doku(method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ status: number; data: any }>;
@@ -123,7 +123,7 @@ export function createIO(env: TopupEnv, fetchImpl: typeof fetch = fetch): IO {
       return data;
     },
     async midtrans(method, path, body) {
-      const url = path === '/snap' ? midtransSnapUrl(env.midtransSandbox) : `${midtransApiBase(env.midtransSandbox)}${path}`;
+      const url = `${midtransApiBase(env.midtransSandbox)}${path}`;
       const res = await fetchImpl(url, {
         method,
         headers: { ...JSON_HEADERS, Accept: 'application/json', Authorization: midtransAuth(env.midtransServerKey) },
@@ -643,31 +643,16 @@ export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult>
       customer_details: { email: a.input.email ?? 'topup@vanillate.id', ...(a.input.wa ? { phone: a.input.wa } : {}) },
     };
     try {
-      // Core API: pembeli membayar dari invoice kita. Hanya penolakan yang jelas (4xx)
-      // yang turun ke Snap. Jawaban tidak pasti (timeout, 5xx, 201 tidak lengkap) membatalkan
-      // pesanan, karena tagihannya bisa saja sudah terbit di Midtrans.
+      // Selalu Core API: pembeli membayar dari invoice kita, halaman Midtrans tidak pernah dipakai.
+      // Apa pun selain jawaban lengkap membatalkan pesanan, tanpa membuat tagihan kedua.
       const charge = midtransCharge(pick.gatewayCode, returnUrl);
-      if (charge) {
-        const res = await io.midtrans('POST', '/v2/charge', { ...isi, ...charge, custom_expiry: { expiry_duration: expiryMin, unit: 'minute' } });
-        const st = Number(res.data?.status_code ?? res.status);
-        if (st === 200 || st === 201) {
-          const cara = midtransInstruction(pick.gatewayCode, res.data);
-          if (!cara || res.data?.order_id !== a.invoice || !res.data?.transaction_id) return gagal('jawaban charge tidak lengkap');
-          pay = { ref: String(res.data.transaction_id), ...cara };
-        } else if (st >= 400 && st < 500) {
-          console.error(`[topup] ${a.invoice} charge Midtrans ditolak (${st} ${alasan(res).slice(0, 160)}), memakai Snap`);
-        } else return gagal(alasan(res));
-      }
-      if (!pay) {
-        const res = await io.midtrans('POST', '/snap', {
-          ...isi,
-          enabled_payments: [pick.gatewayCode],
-          expiry: { unit: 'minutes', duration: expiryMin },
-          callbacks: { finish: returnUrl },
-        });
-        if (res.status >= 300 || typeof res.data?.token !== 'string' || typeof res.data?.redirect_url !== 'string') return gagal(alasan(res));
-        pay = { ref: res.data.token, url: res.data.redirect_url, code: null, qr: null };
-      }
+      if (!charge) return gagal(`${pick.gatewayCode} tidak tersedia di Core API`);
+      const res = await io.midtrans('POST', '/v2/charge', { ...isi, ...charge, custom_expiry: { expiry_duration: expiryMin, unit: 'minute' } });
+      const st = Number(res.data?.status_code ?? res.status);
+      if (st !== 200 && st !== 201) return gagal(`${st} ${alasan(res)}`);
+      const cara = midtransInstruction(pick.gatewayCode, res.data);
+      if (!cara || res.data?.order_id !== a.invoice || !res.data?.transaction_id) return gagal('jawaban charge tidak lengkap');
+      pay = { ref: String(res.data.transaction_id), ...cara };
     } catch (err) {
       return gagal(String(err));
     }

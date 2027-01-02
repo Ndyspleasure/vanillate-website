@@ -9,6 +9,31 @@ Setiap metode yang dilihat pembeli (QRIS, BCA VA, DANA, dst.) tampil **satu
 kali**, lewat gateway yang **biayanya paling murah**. Biaya ditanggung pembeli,
 dan setiap pilihan metode menampilkan total yang dibayar.
 
+**Keadaan sekarang (keputusan pemilik 2027-01-02): semua metode yang didukung
+dikunci ke Selalu Midtrans.** iPaymu menolak pesanan karena akunnya belum
+terverifikasi. **Duitku, DOKU, dan iPaymu dinonaktifkan di semua metode**, jadi mode
+Otomatis pun tidak memilihnya: `duitku_codes` dikosongkan, `doku_fee_checked_at` dan
+`ip_fee_checked_at` dikosongkan. Kode dan tarif DOKU serta iPaymu tetap tersimpan.
+Secret ketiganya tetap terpasang supaya kabar lunas pesanan lama masih diproses.
+Ini setelan data (`topup_pay_methods`), bukan kode. Untuk memakai lagi: isi kode
+Duitku (daftar awal di `supabase/topup.sql`), atau ubah lalu simpan tarif DOKU atau
+iPaymu, kemudian ganti mode di `/admin/topup/pembayaran`.
+
+| Metode | Kode Midtrans | Tarif yang diisi |
+|---|---|---|
+| QRIS | `other_qris` | 0,7% |
+| GoPay, ShopeePay | `gopay`, `shopeepay` | 2% |
+| DANA | `dana` | 1,67% (1,5% + PPN) |
+| VA BCA, BRI, BNI, Mandiri, Permata, CIMB, BSI, Danamon | `bca_va`, `bri_va`, `bni_va`, `echannel`, `permata_va`, `cimb_va`, `bsi_va`, `danamon_va` | Rp4.440 (Rp4.000 + PPN) |
+| Alfamart, Indomaret | `alfamart`, `indomaret` | Rp5.550 (Rp5.000 + PPN) |
+
+Tarif disalin dari midtrans.com/id/biaya (2027-01-02) dengan PPN 11%. Midtrans
+menulis bahwa tarif untuk perusahaan gaming dan produk digital **bisa berbeda**,
+jadi cocokkan dengan dashboard atau kontrak akun. OVO, LinkAja, Maybank, dan ATM
+Bersama tetap mati. **Halaman Midtrans tidak pernah tampil** (keputusan pemilik 2027-01-02): semua
+pembayaran langsung di invoice (§4). DANA, BSI, dan Danamon hanya punya halaman Snap,
+jadi tidak tampil di toko walau tarifnya terisi. Pembeli DANA bisa memakai QRIS.
+
 ## 1. Cara kerja
 
 ```
@@ -20,7 +45,7 @@ Pembeli pilih nominal ─▶ topup {action:'methods', amount}
                  resolveRoutes(): satu baris per metode, gateway termurah
                           ▼
 Pembeli bayar ─▶ checkout: hitung ulang di server ─▶ topup_order_set_gateway
-                          ─▶ Duitku /v2/inquiry  ATAU  Midtrans Core API /v2/charge (cadangan: Snap)
+                          ─▶ Duitku /v2/inquiry  ATAU  Midtrans Core API /v2/charge (tanpa halaman Midtrans)
 Lunas ─▶ topup-webhook: callback Duitku (form) / notifikasi Midtrans (JSON)
                           ─▶ handlePaid(invoice, gateway): gateway harus sama dengan pesanan,
                              status dicek ulang langsung ke gateway, lalu mark_paid sekali
@@ -73,28 +98,26 @@ yang belum dipetakan ditampilkan di CMS setelah **Bandingkan biaya**.
   gambar QR dari Midtrans. VA: `pay_code`. Mandiri: `pay_code` = `kode perusahaan-kode bayar`.
   Butuh izin Server Key **Core API: Write**. `midtransCharge`, `midtransInstruction`,
   tampilan `src/lib/topup/midtrans.ts`.
-- Charge yang ditolak jelas (4xx, misalnya izin kunci kurang) turun ke Snap. Jawaban
-  tidak pasti (timeout, 5xx, atau tidak lengkap) membatalkan pesanan, karena tagihannya
-  bisa saja sudah terbit. Metode lain tetap lewat Snap.
+- **QRIS langsung di invoice** (permintaan pemilik 2027-01-02): kode `other_qris` ditagih lewat
+  `payment_type: qris`, `acquirer: gopay`. Bisa dipindai semua aplikasi bank dan e-wallet.
+  `pay_url` = alamat gambar QR dari Midtrans. `qr_string` = isi QRIS bila Midtrans mengirimnya
+  (digambar di browser, bisa disimpan), selain itu alamat gambar yang sama. Tampilan `qrisMidtrans`.
+- **ShopeePay, Alfamart, Indomaret** (2027-01-02): ShopeePay `payment_type: shopeepay`,
+  `pay_url` = tautan aplikasi Shopee (tombol di HP, QR berisi tautan itu di komputer,
+  `aplikasiShopee`). Gerai `payment_type: cstore`, `pay_code` = `payment_code`.
+- Charge yang ditolak atau tidak lengkap **membatalkan pesanan**. Tidak ada cadangan ke
+  halaman Snap. Alasannya ada di catatan pesanan (`midtrans: ...`), misalnya channel belum aktif.
+- Metode tanpa Core API (`midtransCharge` = null) dianggap tidak siap (`midtransReady`) dan
+  CMS menjelaskan alasannya.
 - Cadangan notifikasi: halaman invoice yang terbuka mengecek status ke Midtrans paling
   sering sekali per 60 detik per pesanan (`recheckUnpaidSnap`, sama dengan iPaymu).
-- Snap: `POST https://app(.sandbox).midtrans.com/snap/v1/transactions`, header
-  `Authorization: Basic base64(ServerKey + ':')`. `order_id` = invoice,
-  `gross_amount` = total, satu item seharga total, `enabled_payments` berisi
-  satu kode (pembeli langsung ke metode itu), `expiry` mengikuti batas bayar
-  toko, `callbacks.finish` = halaman invoice. Pembeli diarahkan ke
-  `redirect_url` (tombol bayar di invoice).
 - Notifikasi: `signature_key = SHA512(order_id + status_code + gross_amount + SignatureSecretKey)`.
   Sejak 2026-10-28 Midtrans memisahkan **Signature Secret Key** dari Server Key
   (docs.midtrans.com › Access Keys). Secret `MIDTRANS_SIGNATURE_KEY`; bila kosong
   dipakai Server Key. Salah kunci = notifikasi dijawab 401 dan pesanan tidak lunas.
   Lunas = `settlement`, atau `capture` yang tidak ditolak FDS.
-- Kode `enabled_payments` bawaan: `other_qris`, `bca_va`, `bri_va`, `bni_va`,
-  `echannel` (Mandiri), `permata_va`, `cimb_va`, `gopay`, `shopeepay`, `dana`,
-  `alfamart`, `indomaret`. Daftar lengkapnya tidak tercantum utuh di halaman
-  dokumentasi yang dibaca saat membangun, jadi **cek di sandbox** dan ubah di CMS
-  bila ada yang ditolak (Snap mengembalikan galat, pesanan dibatalkan dengan
-  pesan jelas, catatan admin berisi pesan Midtrans).
+- Kode yang didukung: `other_qris`, `bca_va`, `bri_va`, `bni_va`, `echannel` (Mandiri),
+  `permata_va`, `cimb_va`, `gopay`, `shopeepay`, `alfamart`, `indomaret`.
 
 ## 4a. DOKU Checkout
 
@@ -330,8 +353,8 @@ Permintaan pemilik 2026-12-25: pembeli tidak perlu lagi membuka halaman iPaymu.
 - `QrString` dari iPaymu sudah tersimpan di `topup_orders.qr_string`. Halaman
   invoice menggambarnya di browser (`src/lib/topup/qris.ts`, pustaka `uqr`). Isi QR
   tidak dikirim ke layanan pembuat QR.
-- Tampil hanya bila `pay_url` milik `ipaymu.com`. QRIS lewat Duitku, Midtrans, dan
-  DOKU (selain GoPay Midtrans, §4) tetap memakai tombol **Buka halaman pembayaran**.
+- Tampil hanya bila `pay_url` milik `ipaymu.com`. QRIS Midtrans juga
+  tampil di invoice (§4). QRIS lewat Duitku dan DOKU tetap memakai tombol **Buka halaman pembayaran**.
 - Ada hitung mundur sampai `pay_expires_at` (5 menit). Setelah habis, QR hilang dan
   pembeli diarahkan membuat pesanan baru. Tautan ke halaman iPaymu tidak tampil di
   bawah QR (keputusan pemilik 2026-12-25), hanya di pesan waktu habis untuk
