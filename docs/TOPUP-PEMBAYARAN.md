@@ -11,10 +11,13 @@ dan setiap pilihan metode menampilkan total yang dibayar.
 
 **Keadaan sekarang (keputusan pemilik 2027-01-02): semua metode yang didukung
 dikunci ke Selalu Midtrans.** iPaymu menolak pesanan karena akunnya belum
-terverifikasi. Duitku, DOKU, dan iPaymu tetap terpasang untuk pesanan lama dan
-sebagai cadangan, tetapi tidak dipilih untuk pesanan baru. Ini setelan data
-(`topup_pay_methods.mode`), bukan kode, jadi bisa dikembalikan di
-`/admin/topup/pembayaran`.
+terverifikasi. **Duitku, DOKU, dan iPaymu dinonaktifkan di semua metode**, jadi mode
+Otomatis pun tidak memilihnya: `duitku_codes` dikosongkan, `doku_fee_checked_at` dan
+`ip_fee_checked_at` dikosongkan. Kode dan tarif DOKU serta iPaymu tetap tersimpan.
+Secret ketiganya tetap terpasang supaya kabar lunas pesanan lama masih diproses.
+Ini setelan data (`topup_pay_methods`), bukan kode. Untuk memakai lagi: isi kode
+Duitku (daftar awal di `supabase/topup.sql`), atau ubah lalu simpan tarif DOKU atau
+iPaymu, kemudian ganti mode di `/admin/topup/pembayaran`.
 
 | Metode | Kode Midtrans | Tarif yang diisi |
 |---|---|---|
