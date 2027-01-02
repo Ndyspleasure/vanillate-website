@@ -1102,3 +1102,24 @@ test('RierBux otomatis: cek status processing lewat GET /rierbux/order/:id dan t
 });
 
 
+
+test('RierBux: menunggu persetujuan orang tua tetap diproses dengan keterangan batas waktunya', async () => {
+  const rbOrder = { ...ORDER, invoice: 'VT270102RBORTU01', product_id: 1000000000, supplier_id: 1, target: 'contoh_1', cost: 1390, status: 'paid' };
+  const f = fakeIO({
+    select: (q) => {
+      if (q.startsWith('topup_orders?invoice=eq.VT270102RBORTU01')) return [{ supplier_id: 1, product_id: 1000000000 }];
+      if (q.startsWith('topup_suppliers?id=eq.1')) return [{ name: 'RierBux', active: true }];
+      if (q.startsWith('topup_products?id=eq.1000000000')) return [{ code: 'robux:10' }];
+      return [];
+    },
+    rpc: {
+      topup_order_claim_dispatch: () => rbOrder,
+      topup_order_fulfill: (args) => ({ ok: true, became_final: false, order: { ...rbOrder, status: args.p_status } }),
+    },
+    relay: () => ({ status: 200, data: { ok: true, ref: 'RB-ORTU1', total: 1390, state: 'pending', parent_approval_deadline: '2027-01-09T08:15:00.000Z' } }),
+  });
+  const ord = await dispatch(f.io, rbOrder.invoice);
+  assert.equal(ord?.status, 'processing');
+  const call = f.calls.find((c) => c.name === 'topup_order_fulfill');
+  assert.match(String(call?.args.p_message), /orang tua.*9 Januari 2027/);
+});

@@ -754,6 +754,14 @@ export async function rierbuxRobuxOrder(
   return Number.isInteger(quantity) && quantity >= 1 && quantity <= 100_000 ? { quantity } : null;
 }
 
+/** Keterangan pesanan yang belum terkirim. Batas waktu terisi = menunggu orang tua menyetujui di Roblox. */
+function pesanMenunggu(batas: unknown): string {
+  const t = typeof batas === 'string' ? new Date(batas) : null;
+  if (!t || Number.isNaN(t.getTime())) return 'Dikirim otomatis ke RierBux, menunggu pengiriman Robux.';
+  const tanggal = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Asia/Jakarta' }).format(t);
+  return `Robux sudah dikirim dan menunggu persetujuan orang tua di Roblox sampai ${tanggal} WIB.`;
+}
+
 /** Terapkan status pesanan RierBux ke database, potong buku RierBux bila berhasil, dan kirim notifikasi. */
 async function applyRierbuxState(io: IO, invoice: string, d: any): Promise<any> {
   const ref = typeof d?.ref === 'string' && d.ref ? d.ref : null;
@@ -785,7 +793,7 @@ async function applyRierbuxState(io: IO, invoice: string, d: any): Promise<any> 
     invoice,
     status: 'processing',
     ref,
-    message: 'Dikirim otomatis ke RierBux, menunggu pengiriman Robux.',
+    message: pesanMenunggu(d?.parent_approval_deadline),
     actor: null,
   });
   return r.ok ? r.order : null;
