@@ -302,14 +302,14 @@ test('checkout: metode VA di bawah Rp10.000 ditolak sebelum tagihan Duitku dibua
 const CREATED = { ok: true, subtotal: 50000, fee_by_buyer: true, expiry_min: 60, game_name: 'Mobile Legends', product_name: '257 Diamonds' };
 const QRIS_BOTH = [route('QRIS', 'QRIS', ['SP', 'NQ'], { midtrans_code: 'other_qris', mt_fee_pct: 0.7, mt_fee_checked_at: '2026-12-01T00:00:00Z' })];
 
-test('checkout: metode tampil sekali, gateway termurah dipakai (Midtrans lebih murah → Snap)', async () => {
+test('checkout: metode tampil sekali, gateway termurah dipakai (Midtrans lebih murah)', async () => {
   const { io, calls } = fakeIO({
     midtransKey: 'SB-Mid-server-x',
     routes: QRIS_BOTH,
     rpc: { topup_order_create: () => CREATED },
     // Duitku 0,7% + Rp310 (dua kode QRIS, yang termurah dipakai untuk pembanding).
     duitku: () => ({ paymentFee: [{ paymentMethod: 'SP', totalFee: '660' }, { paymentMethod: 'NQ', totalFee: '700' }] }),
-    midtrans: (_m, path) => path !== '/snap' ? { status: 402, data: { status_code: '402' } } : ({ status: 201, data: { token: 'tok-1', redirect_url: 'https://app.sandbox.midtrans.com/snap/v3/redirection/tok-1' } }),
+    midtrans: () => ({ status: 200, data: { status_code: '201', order_id: 'VT261215MT000001', transaction_id: 'tok-1', actions: [{ name: 'generate-qr-code', url: 'https://api.midtrans.com/v2/qris/tok-1/qr-code' }] } }),
   });
   const r = await checkout(io, { invoice: 'VT261215MT000001', lookupKey: 'k', userId: null, input: INPUT });
   assert.equal(r.ok, true);
@@ -317,12 +317,12 @@ test('checkout: metode tampil sekali, gateway termurah dipakai (Midtrans lebih m
   const gw = calls.find((c) => c.name === 'topup_order_set_gateway')!;
   assert.equal(gw.args.p_gateway, 'midtrans');
   const iGw = calls.indexOf(gw);
-  const snap = calls.find((c) => c.name === 'POST /snap')!;
-  assert.ok(iGw < calls.indexOf(snap), 'gateway dicatat SEBELUM tagihan dibuat');
-  assert.deepEqual(snap.args.enabled_payments, ['other_qris'], 'Snap langsung ke satu metode');
-  assert.equal(snap.args.transaction_details.gross_amount, 50350);
-  assert.equal(snap.args.item_details[0].price, 50350, 'jumlah item sama dengan gross_amount');
-  assert.ok(snap.args.item_details[0].name.length <= 50);
+  const tagihan = calls.find((c) => c.name === 'POST /v2/charge')!;
+  assert.ok(iGw < calls.indexOf(tagihan), 'gateway dicatat SEBELUM tagihan dibuat');
+  assert.equal(tagihan.args.payment_type, 'qris');
+  assert.equal(tagihan.args.transaction_details.gross_amount, 50350);
+  assert.equal(tagihan.args.item_details[0].price, 50350, 'jumlah item sama dengan gross_amount');
+  assert.ok(tagihan.args.item_details[0].name.length <= 50);
   assert.equal(calls.some((c) => c.name === '/v2/inquiry'), false, 'tidak ada tagihan Duitku');
   const set = calls.find((c) => c.name === 'topup_order_set_payment')!.args;
   assert.equal(set.p_fee, 350);
@@ -367,7 +367,7 @@ test('checkout: Midtrans menolak membuat tagihan → pesanan dibatalkan dengan p
   const r = await checkout(io, { invoice: 'VT261215MT000004', lookupKey: 'k', userId: null, input: INPUT });
   assert.equal(r.ok, false);
   const cancel = calls.find((c) => c.name === 'topup_order_cancel')!.args;
-  assert.match(cancel.p_note, /midtrans: enabled_payments tidak aktif/);
+  assert.match(cancel.p_note, /midtrans: 400 enabled_payments tidak aktif/);
   assert.equal(calls.some((c) => c.name === 'topup_order_set_payment'), false);
 });
 
@@ -873,7 +873,6 @@ const mtCheckout = async (code: string, mt: string, midtrans: (path: string) => 
   const r = await checkout(f.io, { invoice: INV, lookupKey: 'k', userId: null, input: { ...INPUT, method: code } });
   return { r, calls: f.calls, set: f.calls.find((c) => c.name === 'topup_order_set_payment')?.args, snap: f.calls.some((c) => c.name === 'POST /snap') };
 };
-const SNAP_OK = { status: 201, data: { token: 'tok', redirect_url: 'https://app.sandbox.midtrans.com/x' } };
 const charged = (d: any) => ({ status: 200, data: { status_code: '201', order_id: INV, transaction_id: 'trx-1', transaction_status: 'pending', ...d } });
 
 test('checkout Midtrans: GoPay, QRIS, VA, dan Mandiri ditagih langsung tanpa halaman Midtrans', async () => {
@@ -906,11 +905,33 @@ test('checkout Midtrans: GoPay, QRIS, VA, dan Mandiri ditagih langsung tanpa hal
   assert.equal(mandiri.set.p_code, '70012-778347787706');
 });
 
-test('checkout Midtrans: charge ditolak jelas turun ke Snap', async () => {
+test('checkout Midtrans: charge ditolak membatalkan pesanan, halaman Midtrans tidak pernah dipakai', async () => {
   for (const tolak of [{ status: 401, data: { status_code: '401', status_message: 'akses ditolak' } }, { status: 200, data: { status_code: '402', status_message: 'channel belum aktif' } }]) {
-    const x = await mtCheckout('GOPAY', 'gopay', (path) => (path === '/snap' ? SNAP_OK : tolak));
-    assert.equal(x.r.ok, true);
-    assert.equal(x.set.p_ref, 'tok');
+    const x = await mtCheckout('GOPAY', 'gopay', () => tolak);
+    assert.equal(x.r.ok, false);
+    assert.equal(x.snap, false);
+    assert.match(x.calls.find((c) => c.name === 'topup_order_cancel')!.args.p_note, /midtrans: 40[12] (akses|channel)/);
+  }
+});
+
+test('checkout Midtrans: ShopeePay memberi tautan aplikasi, gerai memberi kode bayar', async () => {
+  const app = 'https://wsa.wallet.airpay.co.id/universal-link/wallet/pay?x=1';
+  const sp = await mtCheckout('SHOPEEPAY', 'shopeepay', () => charged({ actions: [{ name: 'deeplink-redirect', url: app }] }));
+  assert.deepEqual([sp.set.p_url, sp.set.p_qr, sp.set.p_code], [app, null, null]);
+  for (const [code, mt, kode] of [['ALFAMART', 'alfamart', '010811223344'], ['INDOMARET', 'indomaret', '25709650945026']]) {
+    const g = await mtCheckout(code, mt, () => charged({ payment_code: kode }));
+    assert.deepEqual([g.set.p_url, g.set.p_code], [null, kode]);
+    const b = g.calls.find((c) => c.name === 'POST /v2/charge')!.args;
+    assert.equal(b.payment_type, 'cstore');
+    assert.equal(b.cstore.store, mt);
+    assert.ok((b.cstore.message ?? '').length <= 20);
+  }
+});
+
+test('metode yang hanya punya halaman Midtrans tidak ditawarkan', async () => {
+  for (const mt of ['dana', 'bsi_va', 'danamon_va']) {
+    const { io } = fakeIO({ midtransKey: 'x', routes: mtRoute('X', mt) });
+    assert.deepEqual(await resolvePayment(io, 50000, true), []);
   }
 });
 
@@ -922,7 +943,7 @@ test('checkout Midtrans: jawaban charge tidak pasti membatalkan pesanan, tidak m
     () => ({ ...charged({ va_numbers: [{ va_number: '12345678' }] }), data: { ...charged({ va_numbers: [{ va_number: '12345678' }] }).data, order_id: 'LAIN' } }),
   ];
   for (const k of kasus) {
-    const x = await mtCheckout('BNI_VA', 'bni_va', (path) => (path === '/snap' ? SNAP_OK : k()));
+    const x = await mtCheckout('BNI_VA', 'bni_va', () => k());
     assert.equal(x.r.ok, false);
     assert.equal(x.snap, false);
     assert.ok(x.calls.some((c) => c.name === 'topup_order_cancel'));

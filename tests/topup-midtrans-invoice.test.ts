@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gopayMidtrans, kodeBayar, qrisMidtrans } from '../src/lib/topup/midtrans.ts';
+import { aplikasiShopee, gopayMidtrans, kodeBayar, petunjukKode, qrisMidtrans } from '../src/lib/topup/midtrans.ts';
 
 test('GoPay langsung hanya untuk QR dari Midtrans dan tautan aplikasi yang wajar', () => {
   const qr_string = 'https://api.midtrans.com/v2/gopay/x/qr-code';
@@ -29,4 +29,19 @@ test('QRIS Midtrans tampil langsung, halaman Snap dan GoPay tidak ikut', () => {
   assert.equal(qrisMidtrans({ qr_string: '000201010212', pay_url: 'https://my.ipaymu.com/x' }), null);
   const j = 'https://midtrans.com.jahat.id/x';
   assert.equal(qrisMidtrans({ qr_string: j, pay_url: j }), null);
+});
+
+test('ShopeePay membuka aplikasi hanya dari alamat Shopee', () => {
+  const o = { pay_method: 'SHOPEEPAY', qr_string: null };
+  const app = 'https://wsa.wallet.airpay.co.id/universal-link/x';
+  assert.equal(aplikasiShopee({ ...o, pay_url: app }), app);
+  assert.equal(aplikasiShopee({ ...o, pay_method: 'DANA', pay_url: app }), null);
+  for (const pay_url of ['https://app.midtrans.com/snap/x', 'https://my.ipaymu.com/x', 'https://airpay.co.id.jahat.id/x', 'javascript:alert(1)', null]) assert.equal(aplikasiShopee({ ...o, pay_url }), null);
+});
+
+test('label dan petunjuk kode bayar mengikuti metode', () => {
+  assert.equal(kodeBayar('123456789', 'BCA_VA')[0].label, 'Nomor Virtual Account');
+  assert.equal(kodeBayar('123456789', 'ALFAMART')[0].label, 'Kode pembayaran');
+  assert.match(petunjukKode('123456789', 'ALFAMART', 'Alfamart'), /kasir Alfamart/);
+  assert.match(petunjukKode('70012-778347787706', 'MANDIRI_VA'), /Multipayment/);
 });
