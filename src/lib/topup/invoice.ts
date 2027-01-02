@@ -214,21 +214,22 @@ export function pembelianHtml(o: InvoiceOrder, b: { supplier: string; nomor: str
   });
 }
 
-/** Satu baris jejak pesanan dalam kalimat biasa (CMS saja, boleh menyebut Sancay). */
-export function jejak(kind: string, d: any): { judul: string; isi: string } {
+/** Satu baris jejak pesanan dalam kalimat biasa (CMS saja, boleh menyebut nama supplier). */
+export function jejak(kind: string, d: any, supplier?: string | null): { judul: string; isi: string } {
   const x = d && typeof d === 'object' ? d : {};
   const bagian = (...v: (string | false | null | undefined | 0)[]) => v.filter(Boolean).join(', ');
   const ref = x.ref ? `ref ${x.ref}` : '';
   const galat = x.error || x.note || '';
+  const dist = supplier ? supplier : 'Sancay';
   switch (kind) {
     case 'created': return { judul: 'Pesanan dibuat', isi: bagian(`harga ${rp(x.price)}`, x.discount && `potongan ${rp(x.discount)}`, x.credit && `memakai saldo ${rp(x.credit)}`, x.flash && 'flash sale') };
     case 'paid': return { judul: 'Pembayaran diterima', isi: bagian(rp(x.amount), ref) };
-    case 'processing': return { judul: 'Dikirim ke Sancay', isi: bagian(ref, galat) };
+    case 'processing': return { judul: `Dikirim ke ${dist}`, isi: bagian(ref, galat) };
     case 'success': return { judul: 'Top up berhasil', isi: ref };
     case 'failed': return { judul: 'Pesanan gagal', isi: bagian(galat, ref) };
     case 'refund_credit': return { judul: 'Dana dijadikan saldo', isi: bagian(rp(x.amount), x.note) };
     case 'manual_created': return { judul: 'Order manual dibuat', isi: bagian(x.by && `oleh ${x.by}`, `diterima ${rp(x.received)}`, x.platform && `lewat ${x.platform}, fee ${rp(x.fee)}`, `modal ${rp(x.cost)}`) };
-    case 'manual_cancelled': return { judul: 'Dibatalkan sebelum masuk ke Sancay', isi: '' };
+    case 'manual_cancelled': return { judul: `Dibatalkan sebelum masuk ke ${dist}`, isi: '' };
     case 'admin_check': return { judul: 'Status dicek admin', isi: '' };
     case 'admin_retry': return { judul: 'Dikirim ulang oleh admin', isi: '' };
     case 'supplier_fulfill': return { judul: 'Diproses lewat supplier', isi: bagian(x.status && `status ${x.status}`, ref, x.cost && `modal ${rp(x.cost)}`) };

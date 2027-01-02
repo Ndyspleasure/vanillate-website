@@ -256,22 +256,22 @@ const BTN = 'rounded-xl border border-ink-900/15 dark:border-cream-100/15 px-4 p
           + baris('Dibayar dengan saldo', r.saldo > 0 && rp(r.saldo)) + baris(`${o.paid_at ? 'Dibayar' : 'Tagihan'} dengan ${esc(o.pay_name || o.pay_method || 'pembayaran online')}`, r.sisa > 0 && rp(r.sisa))
           + baris('Dibayar pada', o.paid_at && esc(tgl(o.paid_at))))}
         ${bagian('Pengiriman', baris('Supplier', esc(supNama ?? 'Sancay')) + baris(`Ref ${supNama ?? 'Sancay'}`, esc(o.sancay_ref ?? 'belum ada')) + baris('Nomor seri', akun.sn && `<span class="font-mono">${esc(akun.sn)}</span>`)
-          + baris('Percobaan kirim', !o.supplier_id && String(o.dispatch_attempts)) + baris('Selesai pada', o.done_at && esc(tgl(o.done_at))) + baris('Durasi pesanan', o.status === 'success' && durasi(o.created_at, o.done_at))
+          + baris('Percobaan kirim', (!o.supplier_id || supNama?.trim().toLowerCase() === 'rierbux') && String(o.dispatch_attempts)) + baris('Selesai pada', o.done_at && esc(tgl(o.done_at))) + baris('Durasi pesanan', o.status === 'success' && durasi(o.created_at, o.done_at))
           + baris('Kode galat', esc(o.error_code)) + baris('Catatan', o.status !== 'success' && esc(o.message)))}
         ${bagian('Keuangan toko (internal)', baris('Modal', rp(o.cost)) + baris(`Dipotong ${supNama ?? 'Sancay'}`, o.cost_actual !== null && rp(o.cost_actual)) + baris(o.manual ? 'Fee platform' : 'Biaya gateway', rp(o.fee))
           + baris(laba !== null && laba < 0 ? 'Rugi' : 'Laba', laba !== null && `<b>${rp(Math.abs(laba))}</b>`)
           + baris('Pengembalian', o.refund_choice && (o.refund_choice === 'credit' ? 'saldo' : 'transfer')) + baris('Catatan refund', esc(o.refund_note)))}
       </div>
       <div class="flex flex-wrap gap-2">
-        ${!o.supplier_id ? `<button type="button" class="${BTN}" data-aksi="check" data-inv="${esc(o.invoice)}">Cek status</button>` : ''}
-        ${!o.supplier_id && bolehEdit && (o.status === 'paid' || o.status === 'processing') ? `<button type="button" class="${BTN}" data-aksi="retry" data-inv="${esc(o.invoice)}">Kirim ulang ke Sancay</button>` : ''}
+        ${(!o.supplier_id || supNama?.trim().toLowerCase() === 'rierbux') ? `<button type="button" class="${BTN}" data-aksi="check" data-inv="${esc(o.invoice)}">Cek status</button>` : ''}
+        ${(!o.supplier_id || supNama?.trim().toLowerCase() === 'rierbux') && bolehEdit && (o.status === 'paid' || o.status === 'processing') ? `<button type="button" class="${BTN}" data-aksi="retry" data-inv="${esc(o.invoice)}">Kirim ulang ke ${esc(supNama ?? 'Sancay')}</button>` : ''}
         ${role === 'owner' && o.manual && o.status === 'paid' ? `<button type="button" class="${BTN}" data-aksi="manual_cancel" data-inv="${esc(o.invoice)}">Batalkan order</button>` : ''}
         ${role === 'owner' && o.status === 'failed' && !(o.manual && o.total === 0) ? `<button type="button" class="${BTN}" data-aksi="refund" data-inv="${esc(o.invoice)}">Tandai sudah ditransfer</button>` : ''}
         ${role === 'owner' && o.status === 'failed' && o.paid_at && o.contact_email && !(o.manual && o.total === 0) ? `<button type="button" class="${BTN}" data-aksi="refund_credit" data-inv="${esc(o.invoice)}">Jadikan saldo pembeli</button>` : ''}
       </div>
       <p id="d-msg" class="text-sm" role="status"></p>
       <details open><summary class="cursor-pointer text-sm font-semibold">Jejak pesanan</summary>
-        <ol class="mt-2 space-y-1.5 text-sm">${[...(ev?.events ?? [])].reverse().map((x: any) => { const j = jejak(x.kind, x.detail); return `<li class="grid gap-x-4 sm:grid-cols-[8.5rem_1fr]"><span class="text-ink-500 dark:text-cream-300/60">${esc(tgl(x.created_at))}</span><span class="[overflow-wrap:anywhere]"><b class="font-medium">${esc(j.judul)}</b>${j.isi ? `: ${esc(j.isi)}` : ''}</span></li>`; }).join('') || '<li>Belum ada jejak.</li>'}</ol></details>`;
+        <ol class="mt-2 space-y-1.5 text-sm">${[...(ev?.events ?? [])].reverse().map((x: any) => { const j = jejak(x.kind, x.detail, supNama); return `<li class="grid gap-x-4 sm:grid-cols-[8.5rem_1fr]"><span class="text-ink-500 dark:text-cream-300/60">${esc(tgl(x.created_at))}</span><span class="[overflow-wrap:anywhere]"><b class="font-medium">${esc(j.judul)}</b>${j.isi ? `: ${esc(j.isi)}` : ''}</span></li>`; }).join('') || '<li>Belum ada jejak.</li>'}</ol></details>`;
     box.classList.remove('hidden');
     box.scrollIntoView({ behavior: 'smooth' });
   }
