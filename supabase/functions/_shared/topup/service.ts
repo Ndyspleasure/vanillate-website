@@ -529,8 +529,15 @@ export async function checkout(io: IO, a: CheckoutArgs): Promise<CheckoutResult>
 
   // Saldo menutup seluruh harga: pesanan langsung lunas, tanpa tagihan pembayaran.
   if (created.paid) {
-    if (created.supplier_id != null || nonSancay) {
-      await io.discord({ content: `💜 Top up **${a.invoice}** dibayar penuh dengan saldo Rp${rupiah(created.credit_used)} (${created.game_name} ${created.product_name}). Pesanan supplier luar, proses di ${io.env.siteUrl}/admin/topup/?q=${a.invoice}` });
+    const supId = created.supplier_id ?? src?.supplierId ?? null;
+    if (supId != null || nonSancay) {
+      const rb = supId != null ? await rierbuxRobuxOrder(io, supId, a.input.product_id) : null;
+      if (rb) {
+        await io.discord({ content: `💜 Top up **${a.invoice}** dibayar penuh dengan saldo Rp${rupiah(created.credit_used)} (${created.game_name} ${created.product_name}). Mengirim otomatis ke RierBux.` });
+        await dispatch(io, a.invoice);
+      } else {
+        await io.discord({ content: `💜 Top up **${a.invoice}** dibayar penuh dengan saldo Rp${rupiah(created.credit_used)} (${created.game_name} ${created.product_name}). Pesanan supplier luar, proses di ${io.env.siteUrl}/admin/topup/?q=${a.invoice}` });
+      }
     } else {
       await io.discord({ content: `💜 Top up **${a.invoice}** dibayar penuh dengan saldo Rp${rupiah(created.credit_used)} (${created.game_name} ${created.product_name}). Mengirim ke Sancay.` });
       await dispatch(io, a.invoice);
@@ -725,13 +732,102 @@ async function apply(io: IO, invoice: string, status: string, d: any, note: stri
 }
 
 /**
- * Kirim pesanan yang sudah lunas ke Sancay lewat relay. Aman dipanggil berulang:
- * dikunci 30 detik per pesanan di database, dan ref_id = invoice idempoten di Sancay.
- * Pesanan supplier luar (supplier_id non-null) dilewati: tidak pernah dikirim ke Sancay.
+ * Periksa apakah pesanan adalah produk Robux Transfer dari supplier RierBux
+ * (kode `robux:<jumlah>`). Mengembalikan `{ quantity }` atau null untuk supplier manual.
+ */
+export async function rierbuxRobuxOrder(
+  io: IO,
+  supplierId: number | null | undefined,
+  productId: number | null | undefined,
+): Promise<{ quantity: number } | null> {
+  if (supplierId == null || !Number.isInteger(Number(supplierId)) || !Number.isInteger(Number(productId))) return null;
+  const [[sup], [pr]] = await Promise.all([
+    io.select(`topup_suppliers?id=eq.${Number(supplierId)}&select=name,active`),
+    io.select(`topup_products?id=eq.${Number(productId)}&select=code`),
+  ]);
+  if (!sup || sup.active === false || String(sup.name ?? '').trim().toLowerCase() !== 'rierbux') return null;
+  const m = /^robux:([1-9][0-9]*)$/.exec(String(pr?.code ?? '').trim());
+  if (!m) return null;
+  const quantity = Number(m[1]);
+  return Number.isInteger(quantity) && quantity >= 1 && quantity <= 100_000 ? { quantity } : null;
+}
+
+/** Terapkan status pesanan RierBux ke database, potong buku RierBux bila berhasil, dan kirim notifikasi. */
+async function applyRierbuxState(io: IO, invoice: string, d: any): Promise<any> {
+  const ref = typeof d?.ref === 'string' && d.ref ? d.ref : null;
+  const total = Number.isFinite(Number(d?.total)) && Number(d.total) >= 0 ? Math.round(Number(d.total)) : null;
+  const st = String(d?.state ?? 'pending').toLowerCase();
+  if (st === 'delivered') {
+    const r = await fulfillSupplierOrder(io, {
+      invoice,
+      status: 'success',
+      ref,
+      sn: ref,
+      coins: total,
+      message: 'Terkirim otomatis lewat RierBux.',
+      actor: null,
+    });
+    if (r.ok) return r.order;
+    // RierBux sudah mengirim Robux, tetapi buku saldo CMS mungkin belum dikalibrasi.
+    // Tetap tandai berhasil agar pembeli tidak menunggu, lalu beri tahu owner di Discord.
+    const ord = await apply(io, invoice, 'success', { ref, sn: ref, price: total }, `Terkirim otomatis RierBux (perlu kalibrasi saldo: ${r.error})`);
+    await io.discord({ content: `⚠️ Top up RierBux **${invoice}** (${ref ?? '-'}) sudah terkirim, tetapi buku saldo RierBux gagal dipotong otomatis: ${r.error}. Kalibrasi di ${io.env.siteUrl}/admin/topup/supplier` });
+    return ord;
+  }
+  if (st === 'failed' || st === 'canceled') {
+    const reason = String(d?.failure_reason || `Pesanan ditolak RierBux (${st}).`).slice(0, 300);
+    const r = await fulfillSupplierOrder(io, { invoice, status: 'failed', ref, message: reason, actor: null });
+    return r.ok ? r.order : apply(io, invoice, 'failed', { ref, error_code: 'RIERBUX_FAILED' }, reason);
+  }
+  const r = await fulfillSupplierOrder(io, {
+    invoice,
+    status: 'processing',
+    ref,
+    message: 'Dikirim otomatis ke RierBux, menunggu pengiriman Robux.',
+    actor: null,
+  });
+  return r.ok ? r.order : null;
+}
+
+/** Kirim pesanan Robux Transfer yang sudah lunas ke RierBux lewat relay VPS (idempoten). */
+async function dispatchRierbux(io: IO, o: any, quantity: number): Promise<any> {
+  const { status, data } = await io.relay('POST', '/rierbux/order', {
+    ref_id: o.invoice,
+    quantity,
+    username: o.target,
+    max_price: o.cost,
+  });
+  if (status === 200 && data?.ok) {
+    return applyRierbuxState(io, o.invoice, data);
+  }
+  const code = String(data?.error_code ?? data?.error ?? `HTTP_${status}`);
+  const msg = String(data?.message ?? data?.error ?? `Relay RierBux ${status}`).slice(0, 240);
+  if (data && data.retryable === false) {
+    const r = await fulfillSupplierOrder(io, { invoice: o.invoice, status: 'failed', message: `Ditolak RierBux (${code}): ${msg}`, actor: null });
+    return r.ok ? r.order : apply(io, o.invoice, 'failed', { error_code: code }, `Ditolak RierBux (${code}): ${msg}`);
+  }
+  const note = `Belum terkirim ke RierBux (${status} ${code}): ${msg}. Dicoba ulang otomatis.`;
+  await apply(io, o.invoice, o.status === 'processing' ? 'processing' : 'paid', { error_code: code }, note);
+  if (o.dispatch_attempts === 1 || code === 'INSUFFICIENT_RIERCOINS' || code === 'NO_PERMISSION') {
+    await io.discord({ content: `⚠️ Top up RierBux **${o.invoice}** belum terkirim: ${note} Cek di ${io.env.siteUrl}/admin/topup/?q=${o.invoice}` });
+  }
+  return null;
+}
+
+/**
+ * Kirim pesanan yang sudah lunas ke distributor lewat relay (Sancay atau RierBux).
+ * Aman dipanggil berulang: dikunci 30 detik per pesanan di database, dan ref_id = invoice idempoten.
+ * Pesanan supplier manual lainnya dilewati.
  */
 export async function dispatch(io: IO, invoice: string): Promise<any> {
-  const [chk] = await io.select(`topup_orders?invoice=eq.${invoice}&select=supplier_id`);
-  if (chk?.supplier_id != null) return null;
+  const [chk] = await io.select(`topup_orders?invoice=eq.${invoice}&select=supplier_id,product_id`);
+  if (chk?.supplier_id != null) {
+    const rb = await rierbuxRobuxOrder(io, chk.supplier_id, chk.product_id);
+    if (!rb) return null;
+    const o = await io.rpc('topup_order_claim_dispatch', { p_invoice: invoice });
+    if (!o) return null;
+    return dispatchRierbux(io, o, rb.quantity);
+  }
   const o = await io.rpc('topup_order_claim_dispatch', { p_invoice: invoice });
   if (!o || o.supplier_id != null) return null;
   const body: Record<string, unknown> = { ref_id: o.invoice, product_id: o.product_id, target: o.target, max_price: o.cost };
@@ -753,10 +849,16 @@ export async function dispatch(io: IO, invoice: string): Promise<any> {
   return null;
 }
 
-/** Cek status pesanan di Sancay (maks. sekali per 30 detik per pesanan). Dilewati untuk supplier luar. */
+/** Cek status pesanan di Sancay atau RierBux (maks. sekali per 30 detik per pesanan). Dilewati untuk supplier manual. */
 export async function refresh(io: IO, invoice: string): Promise<any> {
-  const [chk] = await io.select(`topup_orders?invoice=eq.${invoice}&select=supplier_id`);
-  if (chk?.supplier_id != null) return null;
+  const [chk] = await io.select(`topup_orders?invoice=eq.${invoice}&select=supplier_id,sancay_ref`);
+  if (chk?.supplier_id != null) {
+    if (!chk.sancay_ref || !/^RB-[A-Za-z0-9-]{3,40}$/.test(chk.sancay_ref)) return null;
+    if (!(await io.rpc('topup_order_claim_check', { p_invoice: invoice }))) return null;
+    const { status, data } = await io.relay('GET', `/rierbux/order/${encodeURIComponent(chk.sancay_ref)}`);
+    if (status !== 200 || !data?.ok) return null;
+    return applyRierbuxState(io, invoice, data);
+  }
   if (!(await io.rpc('topup_order_claim_check', { p_invoice: invoice }))) return null;
   const { status, data } = await io.relay('GET', `/order/${invoice}`);
   if (status === 404) return dispatch(io, invoice); // belum sampai ke Sancay: kirim (idempoten)
@@ -767,15 +869,15 @@ export async function refresh(io: IO, invoice: string): Promise<any> {
 
 /** Langkah lanjut sesuai status: kirim yang lunas, cek yang diproses. Dipanggil malas dari halaman invoice. */
 export async function advance(io: IO, o: any): Promise<void> {
-  if (o?.supplier_id != null) return;
+  if (!o) return;
   if (o.status === 'paid') await dispatch(io, o.invoice);
   else if (o.status === 'processing') await refresh(io, o.invoice);
 }
 
-/** Perbarui status pesanan supplier luar (mis. RierBux) dari CMS owner, dan kirim kabar bila final. */
+/** Perbarui status pesanan supplier luar (mis. RierBux) dari CMS owner atau otomatis, dan kirim kabar bila final. */
 export async function fulfillSupplierOrder(
   io: IO,
-  a: { invoice: string; status: 'processing' | 'success' | 'failed'; ref?: string | null; sn?: string | null; costActual?: number | null; coins?: number | null; message?: string | null; actor: string },
+  a: { invoice: string; status: 'processing' | 'success' | 'failed'; ref?: string | null; sn?: string | null; costActual?: number | null; coins?: number | null; message?: string | null; actor?: string | null },
 ): Promise<{ ok: true; order: any } | { ok: false; error: string }> {
   const r = await io.rpc('topup_order_fulfill', {
     p_invoice: a.invoice,
@@ -785,7 +887,7 @@ export async function fulfillSupplierOrder(
     p_cost_actual: a.costActual ?? null,
     p_coins: a.coins ?? null,
     p_message: a.message ?? null,
-    p_actor: a.actor,
+    p_actor: a.actor ?? null,
   });
   if (!r?.ok) return { ok: false, error: r?.error ?? 'Status pesanan gagal diperbarui.' };
   if (r.became_final && r.order) await notify(io, r.order);
@@ -819,8 +921,15 @@ export async function manualOrder(io: IO, a: { invoice: string; lookupKey: strin
   }
   // Ulangan formulir yang sama: pesanan pertama tetap satu-satunya, tidak dikirim lagi dari sini.
   if (r.repeat) return { ok: true, invoice: r.invoice, repeat: true };
-  if (r.supplier_id != null || nonSancay) {
-    await io.discord({ content: `🧾 Order manual **${r.invoice}** oleh ${a.actorName}: ${r.game_name} ${r.product_name}, diterima Rp${rupiah(a.input.received)}${a.input.platform_id === null ? '' : `, fee platform Rp${rupiah(a.input.fee)}`}. Pesanan supplier luar, proses di ${io.env.siteUrl}/admin/topup/?q=${r.invoice}`, allowed_mentions: { parse: [] } });
+  const supId = r.supplier_id ?? src?.supplierId ?? null;
+  if (supId != null || nonSancay) {
+    const rb = supId != null ? await rierbuxRobuxOrder(io, supId, a.input.product_id) : null;
+    if (rb) {
+      await io.discord({ content: `🧾 Order manual **${r.invoice}** oleh ${a.actorName}: ${r.game_name} ${r.product_name}, diterima Rp${rupiah(a.input.received)}${a.input.platform_id === null ? '' : `, fee platform Rp${rupiah(a.input.fee)}`}. Mengirim otomatis ke RierBux.`, allowed_mentions: { parse: [] } });
+      await dispatch(io, r.invoice);
+    } else {
+      await io.discord({ content: `🧾 Order manual **${r.invoice}** oleh ${a.actorName}: ${r.game_name} ${r.product_name}, diterima Rp${rupiah(a.input.received)}${a.input.platform_id === null ? '' : `, fee platform Rp${rupiah(a.input.fee)}`}. Pesanan supplier luar, proses di ${io.env.siteUrl}/admin/topup/?q=${r.invoice}`, allowed_mentions: { parse: [] } });
+    }
   } else {
     await io.discord({ content: `🧾 Order manual **${r.invoice}** oleh ${a.actorName}: ${r.game_name} ${r.product_name}, diterima Rp${rupiah(a.input.received)}${a.input.platform_id === null ? '' : `, fee platform Rp${rupiah(a.input.fee)}`}. Mengirim ke Sancay.`, allowed_mentions: { parse: [] } });
     await dispatch(io, r.invoice);
@@ -879,7 +988,13 @@ export async function handlePaid(io: IO, invoice: string, gateway: Gateway = 'du
   const o = await io.rpc('topup_order_mark_paid', { p_invoice: invoice, p_amount: st.amount, p_ref: st.reference });
   if (!o) return 'ignored';
   if (o.supplier_id != null) {
-    await io.discord({ content: `💳 Top up **${invoice}** lunas Rp${rupiah(o.total)} (${o.game_name} ${o.product_name}, akun: ${o.target}). Pesanan supplier luar, proses di ${io.env.siteUrl}/admin/topup/?q=${invoice}` });
+    const rb = await rierbuxRobuxOrder(io, o.supplier_id, o.product_id);
+    if (rb) {
+      await io.discord({ content: `💳 Top up **${invoice}** lunas Rp${rupiah(o.total)} (${o.game_name} ${o.product_name}, akun: ${o.target}). Mengirim otomatis ke RierBux.` });
+      await dispatch(io, invoice);
+    } else {
+      await io.discord({ content: `💳 Top up **${invoice}** lunas Rp${rupiah(o.total)} (${o.game_name} ${o.product_name}, akun: ${o.target}). Pesanan supplier luar, proses di ${io.env.siteUrl}/admin/topup/?q=${invoice}` });
+    }
   } else {
     await io.discord({ content: `💳 Top up **${invoice}** lunas Rp${rupiah(o.total)} (${o.game_name} ${o.product_name}). Mengirim ke Sancay.` });
     await dispatch(io, invoice);

@@ -1021,3 +1021,84 @@ test('fulfillSupplierOrder: memperbarui status supplier luar dan mengirim kabar 
   assert.equal(f.calls.some((c) => c.kind === 'email'), true);
 });
 
+test('RierBux otomatis: lunas langsung dikirim ke relay /rierbux/order lalu potong buku dan kirim kabar', async () => {
+  const rbOrder = {
+    ...ORDER,
+    invoice: 'VT270102CBVSFGRV',
+    product_id: 1000000000,
+    supplier_id: 1,
+    game_name: 'Roblox via Username',
+    product_name: '10 Robux',
+    target: 'ndyspleasure',
+    cost: 1390,
+    total: 1511,
+    status: 'paid',
+  };
+  const f = fakeIO({
+    select: (q) => {
+      if (q.startsWith('topup_orders?invoice=eq.VT270102CBVSFGRV')) return [{ supplier_id: 1, product_id: 1000000000, sancay_ref: 'RB-AUTO1' }];
+      if (q.startsWith('topup_suppliers?id=eq.1')) return [{ name: 'RierBux', active: true }];
+      if (q.startsWith('topup_products?id=eq.1000000000')) return [{ code: 'robux:10' }];
+      return [];
+    },
+    rpc: {
+      topup_order_claim_dispatch: () => rbOrder,
+      topup_order_fulfill: (args) => ({
+        ok: true,
+        became_final: args.p_status === 'success' || args.p_status === 'failed',
+        order: { ...rbOrder, status: args.p_status, sancay_ref: args.p_ref },
+      }),
+      topup_order_claim_notify: () => true,
+    },
+    relay: (method, path) => {
+      if (method === 'POST' && path === '/rierbux/order') {
+        return { status: 200, data: { ok: true, ref: 'RB-AUTO1', total: 1390, state: 'delivered' } };
+      }
+      return { status: 504, data: {} };
+    },
+  });
+  const ord = await dispatch(f.io, rbOrder.invoice);
+  assert.equal(ord?.status, 'success');
+  const relayCall = f.calls.find((c) => c.name === 'POST /rierbux/order');
+  assert.deepEqual(relayCall?.args, { ref_id: 'VT270102CBVSFGRV', quantity: 10, username: 'ndyspleasure', max_price: 1390 });
+  const fulfillCall = f.calls.find((c) => c.name === 'topup_order_fulfill');
+  assert.equal(fulfillCall?.args.p_status, 'success');
+  assert.equal(fulfillCall?.args.p_ref, 'RB-AUTO1');
+  assert.equal(fulfillCall?.args.p_coins, 1390);
+  assert.equal(f.calls.some((c) => c.kind === 'email'), true);
+});
+
+test('RierBux otomatis: cek status processing lewat GET /rierbux/order/:id dan tolak pasti jadi failed', async () => {
+  const rbOrder = { ...ORDER, invoice: 'VT270102RBCHECK1', product_id: 1000000000, supplier_id: 1, target: 'ndyspleasure', cost: 1390, status: 'processing' };
+  const f = fakeIO({
+    select: (q) => {
+      if (q.startsWith('topup_orders?invoice=eq.VT270102RBCHECK1')) return [{ supplier_id: 1, product_id: 1000000000, sancay_ref: 'RB-PEND9' }];
+      if (q.startsWith('topup_suppliers?id=eq.1')) return [{ name: 'RierBux', active: true }];
+      if (q.startsWith('topup_products?id=eq.1000000000')) return [{ code: 'robux:10' }];
+      return [];
+    },
+    rpc: {
+      topup_order_claim_check: () => true,
+      topup_order_claim_dispatch: () => ({ ...rbOrder, status: 'paid' }),
+      topup_order_fulfill: (args) => ({ ok: true, became_final: true, order: { ...rbOrder, status: args.p_status } }),
+      topup_order_claim_notify: () => true,
+    },
+    relay: (method, path) => {
+      if (method === 'GET' && path === '/rierbux/order/RB-PEND9') {
+        return { status: 200, data: { ok: true, ref: 'RB-PEND9', total: 1390, state: 'delivered' } };
+      }
+      if (method === 'POST' && path === '/rierbux/order') {
+        return { status: 409, data: { ok: false, retryable: false, error_code: 'PRICE_CHANGED', message: 'Harga naik' } };
+      }
+      return { status: 504, data: {} };
+    },
+  });
+  const updated = await refresh(f.io, rbOrder.invoice);
+  assert.equal(updated?.status, 'success');
+  assert.equal(f.calls.some((c) => c.name === 'GET /rierbux/order/RB-PEND9'), true);
+
+  const failed = await dispatch(f.io, rbOrder.invoice);
+  assert.equal(failed?.status, 'failed');
+});
+
+

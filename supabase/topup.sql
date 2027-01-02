@@ -138,6 +138,7 @@ create table if not exists public.topup_orders (
 create index if not exists topup_orders_recent_idx on public.topup_orders (created_at desc);
 create index if not exists topup_orders_status_idx on public.topup_orders (status, created_at desc);
 create index if not exists topup_orders_user_idx   on public.topup_orders (user_id, created_at desc) where user_id is not null;
+create index if not exists topup_orders_guest_email_idx on public.topup_orders (lower(contact_email), created_at desc) where user_id is null and contact_email is not null;
 create index if not exists topup_orders_sancay_idx on public.topup_orders (sancay_ref) where sancay_ref is not null;
 
 create table if not exists public.topup_events (
@@ -1405,30 +1406,59 @@ $$;
 
 -- ─── Untuk pembeli yang login (riwayat) ─────────────────────────────────────
 
+-- Riwayat pesanan pembeli yang login: cocok berdasarkan user_id atau pesanan tamu
+-- (user_id IS NULL) dengan contact_email yang sama dengan email akun terverifikasi.
 create or replace function public.topup_my_orders()
 returns jsonb
-language sql
+language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object(
-           'invoice', o.invoice, 'key', o.lookup_key, 'status', o.status, 'game_name', o.game_name,
-           'product_name', o.product_name, 'target', o.target, 'zone', o.zone, 'total', o.total,
-           'created_at', o.created_at, 'credit_used', o.credit_used,
-           -- Untuk tombol di halaman Transaksi. buy_again: toko buka, game aktif,
-           -- dan nominal yang sama masih dijual (Beli lagi). Bila tidak,
-           -- game_active dan game_category dipakai tombol Cari produk serupa.
-           'game_slug', coalesce(g.slug, o.game_slug), 'game_image', g.image, 'product_id', o.product_id,
-           'game_category', g.category, 'game_tags', to_jsonb(g.store_tags),
-           'game_active', coalesce(st.enabled and g.active, false),
-           'buy_again', coalesce(st.enabled and g.active and p.active and p.dup_of is null and not p.gone and p.in_stock, false))
-           order by o.created_at desc), '[]'::jsonb)
-  from (select * from public.topup_orders where user_id = auth.uid() and auth.uid() is not null
-        order by created_at desc limit 100) o
-  left join public.topup_games g on g.slug = public.topup_root(o.game_slug)
-  left join public.topup_products p on p.id = o.product_id
-  left join public.topup_settings st on st.id = 1;
+declare
+  v_uid   uuid := auth.uid();
+  v_email text;
+begin
+  if v_uid is null then
+    return '[]'::jsonb;
+  end if;
+  select lower(u.email) into v_email
+    from auth.users u
+   where u.id = v_uid
+     and u.email is not null
+     and u.email_confirmed_at is not null;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object(
+             'invoice', o.invoice, 'key', o.lookup_key, 'status', o.status, 'game_name', o.game_name,
+             'product_name', o.product_name, 'target', o.target, 'zone', o.zone, 'total', o.total,
+             'created_at', o.created_at, 'credit_used', o.credit_used,
+             -- Untuk tombol di halaman Transaksi. buy_again: toko buka, game aktif,
+             -- dan nominal yang sama masih dijual (Beli lagi). Bila tidak,
+             -- game_active dan game_category dipakai tombol Cari produk serupa.
+             'game_slug', coalesce(g.slug, o.game_slug), 'game_image', g.image, 'product_id', o.product_id,
+             'game_category', g.category, 'game_tags', to_jsonb(g.store_tags),
+             'game_active', coalesce(st.enabled and g.active, false),
+             'buy_again', coalesce(st.enabled and g.active and p.active and p.dup_of is null and not p.gone and p.in_stock, false))
+             order by o.created_at desc), '[]'::jsonb)
+    from (
+      select * from (
+        (select * from public.topup_orders
+          where user_id = v_uid
+          order by created_at desc limit 100)
+        union all
+        (select * from public.topup_orders
+          where v_email is not null
+            and user_id is null
+            and lower(contact_email) = v_email
+          order by created_at desc limit 100)
+      ) u
+      order by created_at desc limit 100
+    ) o
+    left join public.topup_games g on g.slug = public.topup_root(o.game_slug)
+    left join public.topup_products p on p.id = o.product_id
+    left join public.topup_settings st on st.id = 1
+  );
+end;
 $$;
 
 -- Saldo pembeli yang login: milik email akun Google yang terverifikasi.

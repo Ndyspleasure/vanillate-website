@@ -331,6 +331,46 @@ reset role;
 update public.topup_products set in_stock = true where id = 3312;
 reset request.jwt.claims;
 
+-- Riwayat pesanan tamu (user_id IS NULL) ikut tampil bila email akun terverifikasi cocok.
+insert into auth.users (id, email, email_confirmed_at)
+  values ('00000000-0000-0000-0000-00000000a002', 'tamu@contoh.id', now()),
+         ('00000000-0000-0000-0000-00000000a003', 'belumverif@contoh.id', null)
+  on conflict do nothing;
+select public.topup_order_create(
+  'VT261213GUEST001', 'kunci_guest_001', null, 3312, '111222', '333', null,
+  'Tamu@Contoh.ID', null, 'QRIS', 'QRIS', 0, null
+);
+select public.topup_order_create(
+  'VT261213GUEST002', 'kunci_guest_002', null, 3312, '111222', '333', null,
+  'belumverif@contoh.id', null, 'QRIS', 'QRIS', 0, null
+);
+select public.topup_order_create(
+  'VT261213OWNED001', 'kunci_owned_001', '00000000-0000-0000-0000-00000000a001', 3312, '111222', '333', null,
+  'tamu@contoh.id', null, 'QRIS', 'QRIS', 0, null
+);
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000a002"}';
+do $$
+declare r jsonb := public.topup_my_orders();
+begin
+  if jsonb_array_length(r) <> 1 or r->0->>'invoice' <> 'VT261213GUEST001' then
+    raise exception 'GAGAL: riwayat pesanan tamu terverifikasi salah: %', r;
+  end if;
+  raise notice 'LULUS: riwayat pesanan tamu cocok email terverifikasi (tidak mengambil milik user_id lain)';
+end $$;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000a003"}';
+do $$
+declare r jsonb := public.topup_my_orders();
+begin
+  if jsonb_array_length(r) <> 0 then
+    raise exception 'GAGAL: email belum terverifikasi bisa melihat pesanan tamu: %', r;
+  end if;
+  raise notice 'LULUS: email belum terverifikasi tidak melihat pesanan tamu';
+end $$;
+reset role;
+reset request.jwt.claims;
+delete from public.topup_orders where invoice in ('VT261213GUEST001', 'VT261213GUEST002', 'VT261213OWNED001');
+
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000a0ad', 'admin-topup@contoh.id') on conflict do nothing;
 insert into public.admin_users (id, username, role) values ('00000000-0000-0000-0000-00000000a0ad', 'admintopup', 'viewer') on conflict do nothing;
 set role authenticated;

@@ -13,7 +13,7 @@
 
 import { CORS, json, readEnv } from '../_shared/topup/env.ts';
 import { INVOICE_RE, dokuReady, ipaymuReady, midtransReady, newInvoice, newLookupKey, parseManual, packOf, pickCandidate, routeCandidates, sameCategory, sancaySearchPath, searchGames, searchOptions } from '../_shared/topup/logic.ts';
-import { advance, cancelManual, createIO, dispatch, fulfillSupplierOrder, gatewaysAllowed, loadRoutes, manualOrder, parseVaultBalance, paymentMethods, previewSancayGame, refresh, syncGame } from '../_shared/topup/service.ts';
+import { advance, cancelManual, createIO, dispatch, fulfillSupplierOrder, gatewaysAllowed, loadRoutes, manualOrder, parseVaultBalance, paymentMethods, previewSancayGame, refresh, rierbuxRobuxOrder, syncGame } from '../_shared/topup/service.ts';
 
 const env = readEnv();
 const io = createIO(env);
@@ -164,10 +164,10 @@ Deno.serve(async (req) => {
       case 'retry': {
         const inv = invoiceOf(body);
         if (!inv) return reply(400, { error: 'Invoice tidak valid.' });
-        const [o] = await io.select(`topup_orders?invoice=eq.${inv}&select=invoice,status,supplier_id`);
+        const [o] = await io.select(`topup_orders?invoice=eq.${inv}&select=invoice,status,supplier_id,product_id`);
         if (!o) return reply(404, { error: 'Pesanan tidak ditemukan.' });
-        if (o.supplier_id != null) {
-          return reply(400, { error: 'Pesanan ini memakai supplier luar Sancay. Perbarui statusnya dari bagian Proses Supplier.' });
+        if (o.supplier_id != null && !(await rierbuxRobuxOrder(io, o.supplier_id, o.product_id))) {
+          return reply(400, { error: 'Pesanan ini memakai supplier manual. Perbarui statusnya dari bagian Proses Supplier.' });
         }
         if (action === 'retry') {
           if (o.status !== 'paid' && o.status !== 'processing') return reply(400, { error: 'Hanya pesanan lunas yang belum selesai bisa dikirim ulang.' });
