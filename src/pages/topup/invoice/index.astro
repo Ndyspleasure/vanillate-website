@@ -161,7 +161,9 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
         <p class="text-xs text-ink-500 dark:text-cream-300/70">Status di halaman ini berubah otomatis setelah pembayaran diterima.</p>
       </div>` : '';
     const hasil = o.status === 'success'
-      ? `<div class="mt-6 rounded-xl border border-teal-500/30 bg-teal-500/10 p-4 text-sm">Top up berhasil masuk ke akunmu.${akun.sn ? `<br>Nomor seri: <b class="font-mono">${esc(akun.sn)}</b>` : ''}</div>`
+      ? `<div class="mt-6 rounded-xl border border-teal-500/30 bg-teal-500/10 p-4 text-sm">${o.parent_approval_until
+          ? `<b>Robux sudah dikirim.</b><br>Untuk mengklaimnya, minta orang tua menyetujui di Roblox lewat akun orang tua yang tertaut sebelum <b>${esc(waktu(o.parent_approval_until))}</b>. Robux baru masuk setelah disetujui. Kalau sudah disetujui, abaikan catatan ini.`
+          : 'Top up berhasil masuk ke akunmu.'}${akun.sn ? `<br>Nomor seri: <b class="font-mono">${esc(akun.sn)}</b>` : ''}</div>`
       : o.message ? `<div class="mt-6 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm">${esc(o.message)}</div>`
       : (o.status === 'paid' || o.status === 'processing') ? '<div class="mt-6 rounded-xl border border-sky-500/30 bg-sky-500/10 p-4 text-sm">Pembayaran diterima. Top up sedang diproses, biasanya selesai dalam beberapa menit.</div>' : '';
     box.innerHTML = `

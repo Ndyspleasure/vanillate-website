@@ -245,3 +245,10 @@ test('productRows memakai nama produk bila denom_label Sancay kosong', () => {
   assert.equal(r.match_ok, true);
   assert.equal(r.denom_label, null);
 });
+
+test('publicOrder: batas persetujuan orang tua hanya untuk pesanan berhasil yang ditandai menunggu', () => {
+  const pesan = 'Terkirim lewat RierBux, menunggu persetujuan orang tua sampai 2027-01-09T08:15:00.000Z';
+  assert.equal(publicOrder({ status: 'success', message: pesan }).parent_approval_until, '2027-01-09T08:15:00.000Z');
+  assert.equal(publicOrder({ status: 'success', message: 'Terkirim otomatis lewat RierBux.' }).parent_approval_until, null);
+  assert.equal(publicOrder({ status: 'failed', message: pesan }).parent_approval_until, null);
+});

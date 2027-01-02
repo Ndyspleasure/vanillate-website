@@ -487,6 +487,11 @@ lain dipotong fee, jadi laba harus dihitung setelah fee.
 
 ### 3m. Supplier luar, kalibrasi, dan dana marketplace
 
+**Robux via Username dan izin orang tua** (pemilik, 2027-01-02): begitu RierBux menulis terkirim, atau mengisi
+batas persetujuan orang tua (hanya terisi setelah dikirim), pesanan website langsung **berhasil**. Bila masih
+menunggu, halaman invoice dan email menampilkan cara klaim beserta batas waktunya. Status akhir tidak berubah
+sendiri: bila orang tua menolak atau batasnya lewat, owner mengembalikan dana manual setelah melihat dashboard RierBux.
+
 Untuk pesanan yang dipenuhi lewat supplier selain Sancay (contoh RierBux).
 Keputusan pemilik 2026-12-27: lacak saldo supplier **dan** dana marketplace, bonus
 review ikut dicatat. Rancangan: `docs/superpowers/specs/2026-12-27-supplier-kalibrasi-design.md`.

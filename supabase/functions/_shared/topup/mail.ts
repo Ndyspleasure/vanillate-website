@@ -1,3 +1,4 @@
+import { batasIzinOrtu } from './logic.ts';
 // Email pembeli saat pesanan top up selesai. Logika murni, tanpa Deno/jaringan.
 import { sendViaVanillateMail } from '../mail.ts';
 
@@ -14,10 +15,14 @@ export function finalMail(o: any, siteUrl: string, defaultFail: string): TopupMa
   const a = `<a href="${esc(link)}">${esc(link)}</a>`;
   if (ok) {
     const id = `${o.target}${o.zone ? ` (${o.zone})` : ''}`;
+    const batas = batasIzinOrtu(o);
+    const izin = batas
+      ? `Robux sudah dikirim. Untuk mengklaimnya, minta orang tua menyetujui di Roblox lewat akun orang tua yang tertaut sebelum ${new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Asia/Jakarta' }).format(new Date(batas))} WIB.`
+      : '';
     return {
       subject: `Top up berhasil (${o.invoice})`,
-      html: `<p>Top up kamu berhasil.</p><p><b>${esc(o.game_name)}</b> ${esc(o.product_name)}<br>ID: ${esc(id)}<br>Invoice: ${esc(o.invoice)}${o.sn ? `<br>SN: ${esc(o.sn)}` : ''}</p><p>Lihat pesanan: ${a}</p><p>Terima kasih sudah top up di Vanillate.</p>`,
-      text: `Top up kamu berhasil.\n\n${o.game_name} ${o.product_name}\nID: ${id}\nInvoice: ${o.invoice}${o.sn ? `\nSN: ${o.sn}` : ''}\n\nLihat pesanan: ${link}\n\nTerima kasih sudah top up di Vanillate.\n`,
+      html: `<p>Top up kamu berhasil.</p>${izin ? `<p><b>${esc(izin)}</b></p>` : ''}<p><b>${esc(o.game_name)}</b> ${esc(o.product_name)}<br>ID: ${esc(id)}<br>Invoice: ${esc(o.invoice)}${o.sn ? `<br>SN: ${esc(o.sn)}` : ''}</p><p>Lihat pesanan: ${a}</p><p>Terima kasih sudah top up di Vanillate.</p>`,
+      text: `Top up kamu berhasil.\n\n${izin ? `${izin}\n\n` : ''}${o.game_name} ${o.product_name}\nID: ${id}\nInvoice: ${o.invoice}${o.sn ? `\nSN: ${o.sn}` : ''}\n\nLihat pesanan: ${link}\n\nTerima kasih sudah top up di Vanillate.\n`,
     };
   }
   const subject = `Top up gagal (${o.invoice})`;
