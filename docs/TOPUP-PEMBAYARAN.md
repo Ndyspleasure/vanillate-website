@@ -9,6 +9,27 @@ Setiap metode yang dilihat pembeli (QRIS, BCA VA, DANA, dst.) tampil **satu
 kali**, lewat gateway yang **biayanya paling murah**. Biaya ditanggung pembeli,
 dan setiap pilihan metode menampilkan total yang dibayar.
 
+**Keadaan sekarang (keputusan pemilik 2027-01-02): semua metode yang didukung
+dikunci ke Selalu Midtrans.** iPaymu menolak pesanan karena akunnya belum
+terverifikasi. Duitku, DOKU, dan iPaymu tetap terpasang untuk pesanan lama dan
+sebagai cadangan, tetapi tidak dipilih untuk pesanan baru. Ini setelan data
+(`topup_pay_methods.mode`), bukan kode, jadi bisa dikembalikan di
+`/admin/topup/pembayaran`.
+
+| Metode | Kode Midtrans | Tarif yang diisi |
+|---|---|---|
+| QRIS | `other_qris` | 0,7% |
+| GoPay, ShopeePay | `gopay`, `shopeepay` | 2% |
+| DANA | `dana` | 1,67% (1,5% + PPN) |
+| VA BCA, BRI, BNI, Mandiri, Permata, CIMB, BSI, Danamon | `bca_va`, `bri_va`, `bni_va`, `echannel`, `permata_va`, `cimb_va`, `bsi_va`, `danamon_va` | Rp4.440 (Rp4.000 + PPN) |
+| Alfamart, Indomaret | `alfamart`, `indomaret` | Rp5.550 (Rp5.000 + PPN) |
+
+Tarif disalin dari midtrans.com/id/biaya (2027-01-02) dengan PPN 11%. Midtrans
+menulis bahwa tarif untuk perusahaan gaming dan produk digital **bisa berbeda**,
+jadi cocokkan dengan dashboard atau kontrak akun. OVO, LinkAja, Maybank, dan ATM
+Bersama tetap mati. QRIS, ShopeePay, DANA, BSI, Danamon, dan gerai lewat halaman
+Snap; VA lain dan GoPay tampil langsung di invoice (§4).
+
 ## 1. Cara kerja
 
 ```
