@@ -336,18 +336,19 @@ insert into auth.users (id, email, email_confirmed_at)
   values ('00000000-0000-0000-0000-00000000a002', 'tamu@contoh.id', now()),
          ('00000000-0000-0000-0000-00000000a003', 'belumverif@contoh.id', null)
   on conflict do nothing;
-select public.topup_order_create(
-  'VT261213GUEST001', 'kunci_guest_001', null, 3312, '111222', '333', null,
-  'Tamu@Contoh.ID', null, 'QRIS', 'QRIS', 0, null
-);
-select public.topup_order_create(
-  'VT261213GUEST002', 'kunci_guest_002', null, 3312, '111222', '333', null,
-  'belumverif@contoh.id', null, 'QRIS', 'QRIS', 0, null
-);
-select public.topup_order_create(
-  'VT261213OWNED001', 'kunci_owned_001', '00000000-0000-0000-0000-00000000a001', 3312, '111222', '333', null,
-  'tamu@contoh.id', null, 'QRIS', 'QRIS', 0, null
-);
+select public.topup_order_create(jsonb_build_object(
+  'invoice', 'VT261213GUEST001', 'lookup_key', 'kunci_guest_001', 'product_id', 3312,
+  'target', '111222', 'zone', '333', 'email', 'Tamu@Contoh.ID', 'method', 'QRIS'
+));
+select public.topup_order_create(jsonb_build_object(
+  'invoice', 'VT261213GUEST002', 'lookup_key', 'kunci_guest_002', 'product_id', 3312,
+  'target', '111222', 'zone', '333', 'email', 'belumverif@contoh.id', 'method', 'QRIS'
+));
+select public.topup_order_create(jsonb_build_object(
+  'invoice', 'VT261213OWNED001', 'lookup_key', 'kunci_owned_001',
+  'user_id', '00000000-0000-0000-0000-00000000a001', 'product_id', 3312,
+  'target', '111222', 'zone', '333', 'email', 'tamu@contoh.id', 'method', 'QRIS'
+));
 set role authenticated;
 set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000a002"}';
 do $$
