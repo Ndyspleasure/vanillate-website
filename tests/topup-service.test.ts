@@ -309,7 +309,7 @@ test('checkout: metode tampil sekali, gateway termurah dipakai (Midtrans lebih m
     rpc: { topup_order_create: () => CREATED },
     // Duitku 0,7% + Rp310 (dua kode QRIS, yang termurah dipakai untuk pembanding).
     duitku: () => ({ paymentFee: [{ paymentMethod: 'SP', totalFee: '660' }, { paymentMethod: 'NQ', totalFee: '700' }] }),
-    midtrans: () => ({ status: 201, data: { token: 'tok-1', redirect_url: 'https://app.sandbox.midtrans.com/snap/v3/redirection/tok-1' } }),
+    midtrans: (_m, path) => path !== '/snap' ? { status: 402, data: { status_code: '402' } } : ({ status: 201, data: { token: 'tok-1', redirect_url: 'https://app.sandbox.midtrans.com/snap/v3/redirection/tok-1' } }),
   });
   const r = await checkout(io, { invoice: 'VT261215MT000001', lookupKey: 'k', userId: null, input: INPUT });
   assert.equal(r.ok, true);
@@ -876,7 +876,7 @@ const mtCheckout = async (code: string, mt: string, midtrans: (path: string) => 
 const SNAP_OK = { status: 201, data: { token: 'tok', redirect_url: 'https://app.sandbox.midtrans.com/x' } };
 const charged = (d: any) => ({ status: 200, data: { status_code: '201', order_id: INV, transaction_id: 'trx-1', transaction_status: 'pending', ...d } });
 
-test('checkout Midtrans: GoPay, VA, dan Mandiri ditagih langsung tanpa halaman Midtrans', async () => {
+test('checkout Midtrans: GoPay, QRIS, VA, dan Mandiri ditagih langsung tanpa halaman Midtrans', async () => {
   const gopay = await mtCheckout('GOPAY', 'gopay', () => charged({ actions: [
     { name: 'generate-qr-code', url: 'https://api.midtrans.com/v2/gopay/trx-1/qr-code' }, { name: 'deeplink-redirect', url: 'https://gopay.co.id/app/x' }] }));
   assert.equal(gopay.r.ok, true);
@@ -886,6 +886,17 @@ test('checkout Midtrans: GoPay, VA, dan Mandiri ditagih langsung tanpa halaman M
   assert.equal(body.payment_type, 'gopay');
   assert.equal(body.item_details[0].price, body.transaction_details.gross_amount);
   assert.equal(body.custom_expiry.unit, 'minute');
+
+  const gbr = 'https://api.midtrans.com/v2/qris/trx-1/qr-code';
+  const qris = await mtCheckout('QRIS', 'other_qris', () => charged({ actions: [{ name: 'generate-qr-code', url: gbr }] }));
+  assert.equal(qris.snap, false);
+  assert.deepEqual([qris.set.p_ref, qris.set.p_url, qris.set.p_qr, qris.set.p_code], ['trx-1', gbr, gbr, null]);
+  const qb = qris.calls.find((c) => c.name === 'POST /v2/charge')!.args;
+  assert.deepEqual([qb.payment_type, qb.qris], ['qris', { acquirer: 'gopay' }]);
+  const isi = await mtCheckout('QRIS', 'other_qris', () => charged({ qr_string: '000201010212', actions: [{ name: 'generate-qr-code', url: gbr }] }));
+  assert.deepEqual([isi.set.p_url, isi.set.p_qr], [gbr, '000201010212']);
+  const kosong = await mtCheckout('QRIS', 'other_qris', () => charged({ actions: [] }));
+  assert.equal(kosong.r.ok, false);
 
   const bni = await mtCheckout('BNI_VA', 'bni_va', () => charged({ va_numbers: [{ bank: 'bni', va_number: '9888500212345678' }] }));
   assert.deepEqual([bni.set.p_code, bni.set.p_url], ['9888500212345678', null]);

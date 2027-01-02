@@ -200,6 +200,7 @@ const MIDTRANS_VA: Record<string, string> = { bca_va: 'bca', bni_va: 'bni', bri_
  */
 export function midtransCharge(code: string, returnUrl: string): Record<string, unknown> | null {
   if (code === 'gopay') return { payment_type: 'gopay', gopay: { enable_callback: true, callback_url: returnUrl } };
+  if (code === 'other_qris') return { payment_type: 'qris', qris: { acquirer: 'gopay' } };
   if (code === 'echannel') return { payment_type: 'echannel', echannel: { bill_info1: 'Pembayaran', bill_info2: 'Vanillate Store' } };
   return Object.hasOwn(MIDTRANS_VA, code) ? { payment_type: 'bank_transfer', bank_transfer: { bank: MIDTRANS_VA[code] } } : null;
 }
@@ -207,16 +208,21 @@ export function midtransCharge(code: string, returnUrl: string): Record<string, 
 /**
  * Cara bayar dari jawaban charge, atau null bila tidak lengkap.
  * GoPay: url = tautan aplikasi, qr = alamat gambar QR. VA: code = nomor VA.
+ * QRIS: url = alamat gambar QR, qr = isi QRIS bila dikirim Midtrans, selain itu alamat gambar yang sama.
  * Mandiri: code = "kode perusahaan-kode bayar".
  */
 export function midtransInstruction(code: string, d: any): { url: string | null; code: string | null; qr: string | null } | null {
   const digits = (v: unknown) => (/^[0-9]{4,30}$/.test(String(v ?? '')) ? String(v) : null);
+  const find = (name: string, ok: RegExp) => {
+    const u = (Array.isArray(d?.actions) ? d.actions : []).find((x: any) => x?.name === name)?.url;
+    return typeof u === 'string' && ok.test(u) ? u : null;
+  };
+  if (code === 'other_qris') {
+    const url = find('generate-qr-code', /^https:\/\//);
+    const isi = typeof d?.qr_string === 'string' && d.qr_string.startsWith('000201') ? d.qr_string : null;
+    return url ? { url, code: null, qr: isi ?? url } : null;
+  }
   if (code === 'gopay') {
-    const actions = Array.isArray(d?.actions) ? d.actions : [];
-    const find = (name: string, ok: RegExp) => {
-      const u = actions.find((x: any) => x?.name === name)?.url;
-      return typeof u === 'string' && ok.test(u) ? u : null;
-    };
     const url = find('deeplink-redirect', /^(https|gojek|gopay):\/\//);
     const qr = find('generate-qr-code', /^https:\/\//);
     // Dua-duanya wajib: tautan untuk HP, QR untuk komputer.

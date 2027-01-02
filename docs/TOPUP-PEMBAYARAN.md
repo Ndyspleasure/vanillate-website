@@ -30,8 +30,8 @@ iPaymu, kemudian ganti mode di `/admin/topup/pembayaran`.
 Tarif disalin dari midtrans.com/id/biaya (2027-01-02) dengan PPN 11%. Midtrans
 menulis bahwa tarif untuk perusahaan gaming dan produk digital **bisa berbeda**,
 jadi cocokkan dengan dashboard atau kontrak akun. OVO, LinkAja, Maybank, dan ATM
-Bersama tetap mati. QRIS, ShopeePay, DANA, BSI, Danamon, dan gerai lewat halaman
-Snap; VA lain dan GoPay tampil langsung di invoice (§4).
+Bersama tetap mati. ShopeePay, DANA, BSI, Danamon, dan gerai lewat halaman
+Snap; QRIS, GoPay, dan VA lain tampil langsung di invoice (§4).
 
 ## 1. Cara kerja
 
@@ -97,6 +97,10 @@ yang belum dipetakan ditampilkan di CMS setelah **Bandingkan biaya**.
   gambar QR dari Midtrans. VA: `pay_code`. Mandiri: `pay_code` = `kode perusahaan-kode bayar`.
   Butuh izin Server Key **Core API: Write**. `midtransCharge`, `midtransInstruction`,
   tampilan `src/lib/topup/midtrans.ts`.
+- **QRIS langsung di invoice** (permintaan pemilik 2027-01-02): kode `other_qris` ditagih lewat
+  `payment_type: qris`, `acquirer: gopay`. Bisa dipindai semua aplikasi bank dan e-wallet.
+  `pay_url` = alamat gambar QR dari Midtrans. `qr_string` = isi QRIS bila Midtrans mengirimnya
+  (digambar di browser, bisa disimpan), selain itu alamat gambar yang sama. Tampilan `qrisMidtrans`.
 - Charge yang ditolak jelas (4xx, misalnya izin kunci kurang) turun ke Snap. Jawaban
   tidak pasti (timeout, 5xx, atau tidak lengkap) membatalkan pesanan, karena tagihannya
   bisa saja sudah terbit. Metode lain tetap lewat Snap.
@@ -354,8 +358,8 @@ Permintaan pemilik 2026-12-25: pembeli tidak perlu lagi membuka halaman iPaymu.
 - `QrString` dari iPaymu sudah tersimpan di `topup_orders.qr_string`. Halaman
   invoice menggambarnya di browser (`src/lib/topup/qris.ts`, pustaka `uqr`). Isi QR
   tidak dikirim ke layanan pembuat QR.
-- Tampil hanya bila `pay_url` milik `ipaymu.com`. QRIS lewat Duitku, Midtrans, dan
-  DOKU (selain GoPay Midtrans, §4) tetap memakai tombol **Buka halaman pembayaran**.
+- Tampil hanya bila `pay_url` milik `ipaymu.com`. QRIS Midtrans juga
+  tampil di invoice (§4). QRIS lewat Duitku dan DOKU tetap memakai tombol **Buka halaman pembayaran**.
 - Ada hitung mundur sampai `pay_expires_at` (5 menit). Setelah habis, QR hilang dan
   pembeli diarahkan membuat pesanan baru. Tautan ke halaman iPaymu tidak tampil di
   bawah QR (keputusan pemilik 2026-12-25), hanya di pesan waktu habis untuk

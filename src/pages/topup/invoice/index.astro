@@ -22,7 +22,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
 
   import { akunDanSn, bisaCetak, rincian } from '@/lib/topup/invoice';
   import { bukaInvoice, POPUP_DIBLOKIR } from '@/lib/topup/invoice-print';
-  import { gopayMidtrans, kodeBayar } from '@/lib/topup/midtrans';
+  import { gopayMidtrans, kodeBayar, qrisMidtrans } from '@/lib/topup/midtrans';
   import { kotakQr, qrisIpaymu, sisaBayar } from '@/lib/topup/qris';
 
   const box = document.getElementById('box')!;
@@ -59,7 +59,7 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
       </div>`;
   }
 
-  // QRIS iPaymu digambar di perangkat pembeli, isinya tidak dikirim ke layanan lain.
+  // QRIS iPaymu dan Midtrans digambar di perangkat pembeli, isinya tidak dikirim ke layanan lain.
   // PNG (bukan SVG) supaya bisa disimpan dan diunggah ke aplikasi bank.
   const gambar = new Map<string, string | null>();
   function gambarQr(isi: string): string | null {
@@ -84,8 +84,11 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
   let hitung: number | undefined;
   /** Kotak QRIS, atau '' bila pesanan ini memakai halaman gateway seperti biasa. */
   function kotakQris(o: any): string {
-    const isi = qrisIpaymu(o);
-    const src = isi && gambarQr(isi);
+    const mt = qrisMidtrans(o);
+    const isi = mt ? mt.isi : qrisIpaymu(o);
+    const lokal = isi && gambarQr(isi);
+    // Midtrans bisa hanya memberi alamat gambar: tampilkan gambarnya, simpan lewat tab baru.
+    const src = lokal || (mt ? esc(mt.gambar) : null);
     if (!src) return '';
     const sisa = sisaBayar(o.pay_expires_at);
     if (sisa === null) {
@@ -94,10 +97,10 @@ const CARD = 'rounded-2xl border border-ink-900/10 dark:border-cream-100/10 bg-c
     }
     return `
       <div class="flex flex-col items-center gap-3 text-center">
-        <img src="${src}" width="256" height="256" alt="Kode QRIS untuk membayar ${rupiah(o.total)}" class="h-64 w-64 max-w-full rounded-lg bg-white" style="image-rendering: pixelated" />
+        <img src="${src}" width="256" height="256" alt="Kode QRIS untuk membayar ${rupiah(o.total)}" referrerpolicy="no-referrer" class="h-64 w-64 max-w-full rounded-lg bg-white" ${lokal ? 'style="image-rendering: pixelated" ' : ''}/>
         ${sisa ? `<p>Sisa waktu <b id="qr-sisa" class="font-mono">${sisa}</b></p>` : ''}
         <p>Pindai dengan aplikasi bank atau e-wallet apa pun. Bayar dari HP ini? Simpan gambarnya, lalu unggah dari galeri di menu QRIS aplikasimu.</p>
-        <a href="${src}" download="QRIS-${esc(o.invoice)}.png" class="inline-block rounded-xl bg-amber-500 px-4 py-2.5 font-semibold text-ink-900 hover:bg-amber-400">Simpan gambar QR</a>
+        <a href="${src}" ${lokal ? `download="QRIS-${esc(o.invoice)}.png"` : 'target="_blank" rel="noopener noreferrer"'} class="inline-block rounded-xl bg-amber-500 px-4 py-2.5 font-semibold text-ink-900 hover:bg-amber-400">${lokal ? 'Simpan gambar QR' : 'Buka gambar QR untuk disimpan'}</a>
       </div>`;
   }
   // GoPay lewat Midtrans: HP membuka aplikasinya, komputer memindai QR.
