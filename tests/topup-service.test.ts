@@ -1082,6 +1082,7 @@ test('RierBux otomatis: cek status processing lewat GET /rierbux/order/:id dan t
       topup_order_claim_dispatch: () => ({ ...rbOrder, status: 'paid' }),
       topup_order_fulfill: (args) => ({ ok: true, became_final: true, order: { ...rbOrder, status: args.p_status } }),
       topup_order_claim_notify: () => true,
+      topup_order_apply: (args) => ({ became_final: true, order: { ...rbOrder, status: args.p_status } }),
     },
     relay: (method, path) => {
       if (method === 'GET' && path === '/rierbux/order/RB-PEND9') {
@@ -1123,4 +1124,33 @@ test('RierBux: terkirim yang menunggu izin orang tua langsung berhasil dan batas
   assert.equal(ord?.status, 'success');
   const call = f.calls.find((c) => c.name === 'topup_order_fulfill');
   assert.match(String(call?.args.p_message), /persetujuan orang tua sampai 2027-01-09T08:15:00\.000Z/);
+});
+
+test('RierBux gagal: pembeli mendapat pesan umum, alasan asli hanya di catatan admin', async () => {
+  const rbOrder = { ...ORDER, invoice: 'VT270102RBGAGAL1', product_id: 1000000000, supplier_id: 1, target: 'contoh_1', cost: 1390, status: 'paid' };
+  for (const relay of [
+    { status: 200, data: { ok: true, ref: 'RB-GAGAL1', state: 'canceled', failure_reason: 'RierCoins dikembalikan, stok kami habis' } },
+    { status: 409, data: { ok: false, retryable: false, error_code: 'PARENT_APPROVAL_REQUIRED', message: 'Kirim parentApprovalAcknowledged' } },
+  ]) {
+    const f = fakeIO({
+      select: (q) => {
+        if (q.startsWith('topup_orders?invoice=eq.VT270102RBGAGAL1')) return [{ supplier_id: 1, product_id: 1000000000 }];
+        if (q.startsWith('topup_suppliers?id=eq.1')) return [{ name: 'RierBux', active: true }];
+        if (q.startsWith('topup_products?id=eq.1000000000')) return [{ code: 'robux:10' }];
+        return [];
+      },
+      rpc: {
+        topup_order_claim_dispatch: () => rbOrder,
+        topup_order_claim_notify: () => false,
+        topup_order_apply: (args) => ({ became_final: true, order: { ...rbOrder, status: args.p_status } }),
+      },
+      relay: () => relay,
+    });
+    const ord = await dispatch(f.io, rbOrder.invoice);
+    assert.equal(ord?.status, 'failed');
+    const call = f.calls.find((c) => c.name === 'topup_order_apply');
+    assert.doesNotMatch(String(call?.args.p_public), /rierbux|riercoin|parentApproval|stok kami/i);
+    assert.match(String(call?.args.p_message), /RierCoins|PARENT_APPROVAL_REQUIRED/);
+    assert.equal(f.calls.some((c) => c.name === 'topup_order_fulfill'), false);
+  }
 });

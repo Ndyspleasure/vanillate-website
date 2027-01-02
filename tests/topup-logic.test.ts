@@ -252,3 +252,14 @@ test('publicOrder: batas persetujuan orang tua hanya untuk pesanan berhasil yang
   assert.equal(publicOrder({ status: 'success', message: 'Terkirim otomatis lewat RierBux.' }).parent_approval_until, null);
   assert.equal(publicOrder({ status: 'failed', message: pesan }).parent_approval_until, null);
 });
+
+test('publicOrder: nama dan kode supplier tidak pernah sampai ke pembeli', () => {
+  for (const nama of ['RierBux', 'RierCoins', 'Sancay', 'Eragim', 'GameMarket', 'VCGamers']) {
+    const o = publicOrder({ status: 'failed', public_message: `Ditolak ${nama}: stok habis` });
+    assert.doesNotMatch(String(o.message), new RegExp(nama, 'i'));
+    assert.match(String(o.message), /gagal diproses/i);
+  }
+  assert.equal(publicOrder({ status: 'failed', public_message: 'ID akun salah.' }).message, 'ID akun salah.');
+  assert.equal(publicOrder({ status: 'success', sn: 'RB-AUTO1' }).sn, null);
+  assert.equal(publicOrder({ status: 'success', sn: 'SN123' }).sn, 'SN123');
+});

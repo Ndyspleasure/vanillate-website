@@ -783,8 +783,8 @@ async function applyRierbuxState(io: IO, invoice: string, d: any): Promise<any> 
   }
   if (st === 'failed' || st === 'canceled') {
     const reason = String(d?.failure_reason || `Pesanan ditolak RierBux (${st}).`).slice(0, 300);
-    const r = await fulfillSupplierOrder(io, { invoice, status: 'failed', ref, message: reason, actor: null });
-    return r.ok ? r.order : apply(io, invoice, 'failed', { ref, error_code: 'RIERBUX_FAILED' }, reason);
+    // Bukan lewat fulfill: di sana alasan ikut menjadi pesan untuk pembeli. apply() hanya menyimpannya di catatan admin.
+    return apply(io, invoice, 'failed', { ref, error_code: 'RIERBUX_FAILED' }, reason);
   }
   const r = await fulfillSupplierOrder(io, {
     invoice,
@@ -810,8 +810,7 @@ async function dispatchRierbux(io: IO, o: any, quantity: number): Promise<any> {
   const code = String(data?.error_code ?? data?.error ?? `HTTP_${status}`);
   const msg = String(data?.message ?? data?.error ?? `Relay RierBux ${status}`).slice(0, 240);
   if (data && data.retryable === false) {
-    const r = await fulfillSupplierOrder(io, { invoice: o.invoice, status: 'failed', message: `Ditolak RierBux (${code}): ${msg}`, actor: null });
-    return r.ok ? r.order : apply(io, o.invoice, 'failed', { error_code: code }, `Ditolak RierBux (${code}): ${msg}`);
+    return apply(io, o.invoice, 'failed', { error_code: code }, `Ditolak RierBux (${code}): ${msg}`);
   }
   const note = `Belum terkirim ke RierBux (${status} ${code}): ${msg}. Dicoba ulang otomatis.`;
   await apply(io, o.invoice, o.status === 'processing' ? 'processing' : 'paid', { error_code: code }, note);
